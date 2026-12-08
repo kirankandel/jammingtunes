@@ -18,12 +18,11 @@ that tab open — it's the speaker for the room.
 The terminal shows the session code, a QR code, and the address guests open:
 
 ```
-  Guests join at http://jammingtunes.local:5001
-             or http://192.168.1.20:5001   (en0)
+  Guests join at http://192.168.1.20:5001   (en0)
 ```
 
-`jammingtunes.local` keeps working if your computer's IP address changes; the IP address is there
-for devices that can't open `.local` names (some Android phones). The QR code uses the IP address.
+If your computer's IP address changes (for example after reconnecting to Wi-Fi), guests need the
+new address and have to join again.
 
 ### First launch
 
@@ -36,7 +35,7 @@ The files aren't signed with a paid developer certificate, so your computer warn
 - **Windows:** on "Windows protected your PC", choose *More info → Run anyway*. When the firewall
   asks, allow access on **private networks** — guests can't reach you otherwise.
 - **Linux:** `chmod +x jammingtunes-linux-*` and run it. If you use a firewall, allow the port
-  (5001 by default) and UDP 5353 for `jammingtunes.local`.
+  (5001 by default).
 
 ### Options
 

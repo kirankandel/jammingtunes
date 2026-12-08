@@ -6,7 +6,6 @@ import { findLanAddresses, isHostRequest, joinUrls } from "./network";
 import { openInBrowser } from "./browser";
 import { parseCli } from "./cli";
 import { DeviceNames } from "./device-names";
-import { LOCAL_NAME, startMdnsResponder } from "./mdns-responder";
 import { createDebouncedSaver, SnapshotStore, type HostSettings, type Snapshot } from "./persistence";
 import { Playback } from "./playback";
 import { buildPeopleView, handleBan, handleKick, handleRename, handleUnban, type RemoveAction } from "./people-api";
@@ -407,7 +406,6 @@ const server = listen();
 const port = server.port ?? options.port;
 if (port !== options.port) console.log(`\n  Port ${options.port} was busy, so JammingTunes is using ${port}.`);
 
-const localNameWorks = await startMdnsResponder();
 printBanner(port, sessions.accessCode, resumed);
 console.log(`  Session saved to ${snapshots.path}\n`);
 if (options.openBrowser) openInBrowser(`http://localhost:${port}/player.html`);
@@ -432,14 +430,8 @@ function printBanner(activePort: number, accessCode: string, resumedSession: boo
   console.log(resumedSession ? "\n  JammingTunes is live (resumed the saved session)\n" : "\n  JammingTunes is live (new session)\n");
   console.log(`  Session code   ${accessCode.slice(0, 3)} ${accessCode.slice(3)}`);
   console.log(`  Player         http://localhost:${activePort}/player.html   (open on this machine)\n`);
-  // The .local name survives the host's IP changing, so it's the one to share; the raw IPs are a
-  // fallback for devices that can't resolve .local names (some Android phones).
-  if (localNameWorks && addresses.length > 0) {
-    console.log(`  Guests join at http://${LOCAL_NAME}:${activePort}`);
-  }
   for (const { interfaceName, address } of addresses) {
-    const label = localNameWorks ? "           or" : "Guests join at";
-    console.log(`  ${label} http://${address}:${activePort}   (${interfaceName})`);
+    console.log(`  Guests join at http://${address}:${activePort}   (${interfaceName})`);
   }
   if (addresses.length === 0) {
     console.log("  No network connection found — only this machine can join.");
