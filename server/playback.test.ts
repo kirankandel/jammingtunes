@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Playback } from "./playback";
+import { MAX_HISTORY, Playback } from "./playback";
 import { TrackQueue } from "./queue";
 
 const guest = { seatId: "seat-1", name: "Kiran" };
@@ -130,5 +130,48 @@ describe("Playback", () => {
     expect(playback.current?.track.addedBy.name).toBe("Kiran K");
     playback.renameOwner("someone-else", "Nope");
     expect(playback.current?.track.addedBy.name).toBe("Kiran K");
+  });
+});
+
+describe("Playback history", () => {
+  test("records each song as it finishes, newest first", () => {
+    const { playback } = setup(true, true, true);
+    playback.startIfIdle();
+    playback.finish(playback.current!.track.id);
+    playback.finish(playback.current!.track.id);
+    expect(playback.history.map((played) => played.title)).toEqual(["Song 1", "Song 0"]);
+    expect(playback.history[0]?.addedBy).toEqual(guest);
+  });
+
+  test("keeps only the most recent songs", () => {
+    // One song each from many people, since a single person may only queue a few.
+    const queue = new TrackQueue();
+    for (let n = 0; n < MAX_HISTORY + 3; n++) {
+      const video = { videoId: `vid${String(n).padStart(8, "0")}`, title: `Song ${n}`, channel: "A", embeddable: true };
+      queue.add(video, { seatId: `seat-${n}`, name: `Guest ${n}` });
+    }
+    const playback = new Playback(queue);
+    playback.startIfIdle();
+    while (playback.current) playback.finish(playback.current.track.id);
+    expect(playback.history).toHaveLength(MAX_HISTORY);
+    expect(playback.history[0]?.title).toBe(`Song ${MAX_HISTORY + 2}`);
+  });
+
+  test("is saved, restored, and cleared with a new session", () => {
+    const { queue, playback } = setup(true, true);
+    playback.startIfIdle();
+    playback.finish(playback.current!.track.id);
+    const restored = new Playback(queue);
+    restored.restore(playback.toSnapshot());
+    expect(restored.history.map((played) => played.title)).toEqual(["Song 0"]);
+    restored.clear();
+    expect(restored.history).toEqual([]);
+  });
+
+  test("restores snapshots saved before history existed", () => {
+    const { queue } = setup();
+    const playback = new Playback(queue);
+    playback.restore({ mode: "embedded", current: null } as never);
+    expect(playback.history).toEqual([]);
   });
 });

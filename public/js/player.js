@@ -3,6 +3,7 @@ import { downloadInviteCard, fetchInvite } from "./invite.js";
 import { initPeople, renderPeople } from "./people.js";
 import { displayTitle } from "./titles.js";
 import { createUndoableRemoval } from "./undo.js";
+import { attachHistory } from "./history.js";
 
 // The host deck. The server owns "what is playing"; this page owns the actual YouTube player
 // and reports back what happened (ended, failed, progress). It never advances the queue itself.
@@ -184,6 +185,18 @@ function renderJoin(join) {
   ui.joinUrls.replaceChildren(...urls.map((url) => Object.assign(document.createElement("li"), { textContent: url })));
 }
 
+const renderHistory = attachHistory({
+  section: $("history"),
+  list: $("history-list"),
+  count: $("history-count"),
+  form: $("add-form"),
+  input: $("link"),
+});
+
+function queuedVideoIds(state) {
+  return new Set([...state.queue.map((track) => track.videoId), ...(state.nowPlaying ? [state.nowPlaying.track.videoId] : [])]);
+}
+
 function applyRoom(next) {
   room = next;
   renderModeSwitch(room.mode);
@@ -191,6 +204,7 @@ function applyRoom(next) {
   applyVolume(room.volume);
   renderUpNext(room.queue.filter((track) => !hostRemoval.isPending(track.id)));
   renderNowPlaying(room.nowPlaying);
+  renderHistory(room.history, queuedVideoIds(room));
   syncPlayer();
 }
 
@@ -432,7 +446,7 @@ ui.joinDownload.addEventListener("click", async () => {
 loadYouTubeApi();
 connect();
 loadInvite().then(() => room && renderSharing(room.sharedQr));
-initHostTools(() => new Set([...(room?.queue ?? []).map((track) => track.videoId), ...(room?.nowPlaying ? [room.nowPlaying.track.videoId] : [])]));
+initHostTools(() => (room ? queuedVideoIds(room) : new Set()));
 rememberFolds();
 document.addEventListener("keydown", onDeckShortcut);
 initPeople();

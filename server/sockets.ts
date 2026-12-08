@@ -1,7 +1,7 @@
 import type { ServerWebSocket } from "bun";
 import type { PeopleView } from "./people-api";
 import type { HostInviteView } from "./host-api";
-import type { NowPlaying, PlayMode } from "./playback";
+import type { NowPlaying, PlayedTrack, PlayMode } from "./playback";
 import type { QueuedTrack } from "./queue";
 
 export type SocketData = { role: "guest"; tokenHash: string; seatId: string; name: string } | { role: "player" };
@@ -9,6 +9,7 @@ export type SocketData = { role: "guest"; tokenHash: string; seatId: string; nam
 export interface RoomState {
   queue: readonly QueuedTrack[];
   nowPlaying: NowPlaying | null;
+  history: readonly PlayedTrack[];
   mode: PlayMode;
   // Host switch: whether guests may show and download the shared session QR.
   sharedQr: boolean;

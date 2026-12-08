@@ -1,6 +1,7 @@
 import { attachSearch } from "./search.js";
 import { displayTitle } from "./titles.js";
 import { createUndoableRemoval } from "./undo.js";
+import { attachHistory } from "./history.js";
 import { downloadInviteCard, fetchInvite, formatCode } from "./invite.js";
 
 const CLOSE_TAKEN_OVER = 4001;
@@ -49,6 +50,13 @@ function setStatus(state) {
 // --- Room rendering --------------------------------------------------------
 
 let queuedVideoIds = new Set();
+const renderHistory = attachHistory({
+  section: document.getElementById("history"),
+  list: document.getElementById("history-list"),
+  count: document.getElementById("history-count"),
+  form: document.getElementById("add-form"),
+  input: document.getElementById("link"),
+});
 let lastRoom = null;
 const removal = createUndoableRemoval({
   deleteUrl: (trackId) => `/api/queue/${encodeURIComponent(trackId)}`,
@@ -61,6 +69,7 @@ function renderRoom(serverRoom) {
   // Songs waiting behind an Undo are already gone as far as this guest is concerned.
   const room = { ...serverRoom, queue: serverRoom.queue.filter((track) => !removal.isPending(track.id)) };
   queuedVideoIds = new Set([...room.queue.map((track) => track.videoId), ...(room.nowPlaying ? [room.nowPlaying.track.videoId] : [])]);
+  renderHistory(room.history ?? [], queuedVideoIds);
   renderQueue(room.queue);
   renderNowPlaying(room.nowPlaying);
   renderYourTurn(room);

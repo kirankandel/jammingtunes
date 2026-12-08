@@ -19,9 +19,22 @@ export interface Progress {
   paused: boolean;
 }
 
+// "Played tonight": enough to show the song and add it again, newest first.
+export interface PlayedTrack {
+  videoId: string;
+  title: string;
+  channel: string;
+  addedBy: { seatId: string; name: string };
+  playedAt: number;
+}
+
+export const MAX_HISTORY = 50;
+
 export interface PlaybackSnapshot {
   mode: PlayMode;
   current: NowPlaying | null;
+  // Missing in sessions saved before history existed.
+  history?: PlayedTrack[];
 }
 
 // Every command names the track it is about. Two "ended" events for one song (a double
@@ -30,9 +43,12 @@ export class Playback {
   readonly #queue: TrackQueue;
   #mode: PlayMode = "embedded";
   #current: NowPlaying | null = null;
+  #history: PlayedTrack[] = [];
+  readonly #now: () => number;
 
-  constructor(queue: TrackQueue) {
+  constructor(queue: TrackQueue, now: () => number = Date.now) {
     this.#queue = queue;
+    this.#now = now;
   }
 
   get mode(): PlayMode {
@@ -43,8 +59,12 @@ export class Playback {
     return this.#current;
   }
 
+  get history(): readonly PlayedTrack[] {
+    return this.#history;
+  }
+
   toSnapshot(): PlaybackSnapshot {
-    return { mode: this.#mode, current: this.#current };
+    return { mode: this.#mode, current: this.#current, history: [...this.#history] };
   }
 
   // Nothing can be playing right after a restart, so a restored song comes back paused
@@ -52,12 +72,14 @@ export class Playback {
   restore(snapshot: PlaybackSnapshot): void {
     this.#mode = snapshot.mode;
     this.#current = snapshot.current;
+    this.#history = snapshot.history ?? [];
     this.hostDisconnected();
   }
 
   // New session: the song stops, but the host's mode preference stays.
   clear(): void {
     this.#current = null;
+    this.#history = [];
   }
 
   renameOwner(seatId: string, name: string): void {
@@ -109,6 +131,7 @@ export class Playback {
   }
 
   #advance(): void {
+    if (this.#current) this.#record(this.#current.track);
     const next = this.#queue.takeNext();
     this.#current = next ? this.#resolveStart(next) : null;
   }
@@ -127,6 +150,11 @@ export class Playback {
       positionSeconds: existing?.positionSeconds ?? 0,
       durationSeconds: existing?.durationSeconds ?? 0,
     };
+  }
+
+  #record(track: QueuedTrack): void {
+    const { videoId, title, channel, addedBy } = track;
+    this.#history = [{ videoId, title, channel, addedBy, playedAt: this.#now() }, ...this.#history].slice(0, MAX_HISTORY);
   }
 
   #isCurrent(trackId: string): boolean {

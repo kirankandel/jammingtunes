@@ -81,6 +81,7 @@ export class App {
     return {
       queue: this.queue.tracks,
       nowPlaying: this.playback.current,
+      history: this.playback.history,
       mode: this.playback.mode,
       sharedQr: this.settings.sharedQr,
       volume: this.settings.volume,

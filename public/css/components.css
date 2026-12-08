@@ -438,3 +438,90 @@
   border-color: var(--signal);
   color: var(--signal);
 }
+
+/* Foldable sections: the label doubles as the toggle, with a chevron after the title. */
+.fold > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold > summary > span:first-child::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: var(--space-2);
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: translateY(-2px) rotate(-45deg);
+  transition: transform 120ms ease;
+}
+
+.fold[open] > summary > span:first-child::after {
+  transform: translateY(-3px) rotate(45deg);
+}
+
+.fold > summary:hover,
+.fold > summary:focus-visible {
+  color: var(--ink);
+}
+
+.fold:not([open]) > summary {
+  margin-bottom: 0;
+}
+
+.text-button {
+  padding: var(--space-2);
+  border: 0;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  cursor: pointer;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.text-button:hover,
+.text-button:focus-visible {
+  color: var(--signal);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* "Played tonight": a quiet list under the queue. */
+.history {
+  margin-top: var(--space-7);
+}
+
+.history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.history-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.history-meta {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
