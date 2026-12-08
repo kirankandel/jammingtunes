@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { buildPtrQuery, DeviceNames, parsePtrAnswer, prettifyHostname, reverseLookupName } from "./device-names";
+import { buildPtrQuery, parsePtrAnswer } from "./dns-packet";
+import { DeviceNames, prettifyHostname, reverseLookupName } from "./device-names";
 
 // Builds a DNS response the way responders do: the question echoed, then a PTR answer whose
 // owner name is a compression pointer back to the question.

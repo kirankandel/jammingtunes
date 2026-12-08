@@ -3,7 +3,10 @@ import { JoinRequests } from "./join-requests";
 import { handleCreateInvite, handleRevokeInvite, listInviteViews } from "./host-api";
 import { buildInvite, inviteBaseUrl } from "./invite";
 import { findLanAddresses, isHostRequest, joinUrls } from "./network";
+import { openInBrowser } from "./browser";
+import { parseCli } from "./cli";
 import { DeviceNames } from "./device-names";
+import { LOCAL_NAME, startMdnsResponder } from "./mdns-responder";
 import { createDebouncedSaver, SnapshotStore, type HostSettings, type Snapshot } from "./persistence";
 import { Playback } from "./playback";
 import { buildPeopleView, handleBan, handleKick, handleRename, handleUnban, type RemoveAction } from "./people-api";
@@ -13,9 +16,16 @@ import { handleAddTrack, handleHostRemoveTrack, handleRemoveTrack, HOST_IDENTITY
 import { createAccessCode, SessionStore, type Session, type SharedCodePolicy } from "./sessions";
 import { SocketRegistry, type RoomState, type SocketData } from "./sockets";
 import { serveStatic } from "./static";
+import { renderTerminalQr } from "./terminal-qr";
 
-const DEFAULT_PORT = 5001;
-const port = Number(process.env.PORT ?? DEFAULT_PORT);
+const cli = parseCli(process.argv.slice(2), process.env);
+if (!cli.ok) {
+  (cli.exitCode === 0 ? console.log : console.error)(cli.message);
+  process.exit(cli.exitCode);
+}
+const options = cli.options;
+// How many ports after the default to try when it's busy (only when no port was chosen).
+const PORT_ATTEMPTS = 10;
 
 const sessions = new SessionStore(createAccessCode());
 const sockets = new SocketRegistry();
@@ -56,7 +66,7 @@ function startNewSession(): void {
   queue.clear();
   playback.clear();
   snapshots.save(takeSnapshot());
-  printBanner(server.port ?? port, sessions.accessCode, false);
+  printBanner(port, sessions.accessCode, false);
 }
 
 const TRACK_PATH = /^\/api\/queue\/([\w-]+)$/;
@@ -180,188 +190,190 @@ function onQueueChanged(): void {
   publishRoom();
 }
 
-const server = Bun.serve<SocketData>({
-  port,
-  hostname: "0.0.0.0",
-  async fetch(request, server) {
-    const { pathname } = new URL(request.url);
-    const ip = normalizeIp(server.requestIP(request)?.address ?? "unknown");
-    const seatToken = readCookie(request, SESSION_COOKIE);
-    const session = sessions.findByToken(seatToken);
+function serveOn(listenPort: number) {
+  return Bun.serve<SocketData>({
+    port: listenPort,
+    hostname: "0.0.0.0",
+    async fetch(request, server) {
+      const { pathname } = new URL(request.url);
+      const ip = normalizeIp(server.requestIP(request)?.address ?? "unknown");
+      const seatToken = readCookie(request, SESSION_COOKIE);
+      const session = sessions.findByToken(seatToken);
 
-    if (pathname === "/healthz") return Response.json({ ok: true });
+      if (pathname === "/healthz") return Response.json({ ok: true });
 
-    if (pathname === "/api/join" && request.method === "POST") {
-      const response = await handleJoin(request, ip, sessions, {
-        sharedCode: sharedCodePolicy(),
-        onTakeover: (replaced) => sockets.kickGuest(replaced.tokenHash),
-        requestApproval,
-      });
-      if (response.ok) onSessionsChanged();
-      return response;
-    }
-
-    const joinRequestMatch = JOIN_REQUEST_PATH.exec(pathname);
-    if (joinRequestMatch?.[1] && request.method === "GET") {
-      const outcome = joinRequests.check(joinRequestMatch[1], ip);
-      if (!outcome) return Response.json({ status: "gone" }, { status: 404 });
-      if (outcome.status !== "approved") return Response.json(outcome);
-      return Response.json({ status: "approved", name: outcome.name }, { headers: { "Set-Cookie": seatCookie(outcome.token) } });
-    }
-    if (joinRequestMatch?.[1] && request.method === "DELETE") {
-      if (joinRequests.cancel(joinRequestMatch[1], ip)) pushPeople();
-      return new Response(null, { status: 204 });
-    }
-
-    if (pathname === "/api/me" && request.method === "GET") {
-      if (session && sessions.touch(session)) saver.schedule();
-      return handleMe(session, seatToken);
-    }
-
-    // The shared session QR. Guests only get it while the host allows sharing; the host
-    // always can, so the deck can preview it before switching sharing back on.
-    if (pathname === "/api/invite" && request.method === "GET") {
-      const isHost = isHostRequest(request, ip);
-      if (!session && !isHost) return Response.json({ error: "Join the session first." }, { status: 401 });
-      if (!isHost && !settings.sharedQr) {
-        return Response.json({ error: "The host has turned off sharing." }, { status: 403 });
+      if (pathname === "/api/join" && request.method === "POST") {
+        const response = await handleJoin(request, ip, sessions, {
+          sharedCode: sharedCodePolicy(),
+          onTakeover: (replaced) => sockets.kickGuest(replaced.tokenHash),
+          requestApproval,
+        });
+        if (response.ok) onSessionsChanged();
+        return response;
       }
-      const baseUrl = inviteBaseUrl(request.headers.get("host"), joinUrls(port), port);
-      return Response.json(buildInvite(baseUrl, sessions.accessCode));
-    }
 
-    if (pathname.startsWith("/api/host/")) {
-      if (!isHostRequest(request, ip)) return Response.json({ error: "Only the host machine can do that." }, { status: 403 });
-
-      if (pathname === "/api/host/new-session" && request.method === "POST") {
-        startNewSession();
+      const joinRequestMatch = JOIN_REQUEST_PATH.exec(pathname);
+      if (joinRequestMatch?.[1] && request.method === "GET") {
+        const outcome = joinRequests.check(joinRequestMatch[1], ip);
+        if (!outcome) return Response.json({ status: "gone" }, { status: 404 });
+        if (outcome.status !== "approved") return Response.json(outcome);
+        return Response.json({ status: "approved", name: outcome.name }, { headers: { "Set-Cookie": seatCookie(outcome.token) } });
+      }
+      if (joinRequestMatch?.[1] && request.method === "DELETE") {
+        if (joinRequests.cancel(joinRequestMatch[1], ip)) pushPeople();
         return new Response(null, { status: 204 });
       }
-      if (pathname === "/api/host/queue" && request.method === "POST") {
-        return handleAddTrack(request, HOST_IDENTITY, queue, playback.current?.track ?? null, onQueueChanged);
-      }
-      if (pathname === "/api/host/invites" && request.method === "GET") {
-        return Response.json({ invites: listInviteViews(sessions, hostInviteBaseUrl()) });
-      }
-      if (pathname === "/api/host/invites" && request.method === "POST") {
-        return handleCreateInvite(request, sessions, hostInviteBaseUrl(), onSessionsChanged);
-      }
-      if (pathname === "/api/host/people" && request.method === "GET") {
-        return Response.json(peopleView());
-      }
-      const personMatch = HOST_PERSON_PATH.exec(pathname);
-      if (personMatch?.[1] && personMatch[2] && request.method === "POST") {
-        const [, seatId, action] = personMatch;
-        if (action === "rename") return handleRename(request, seatId, sessions, onPersonRenamed);
-        if (action === "ban") return handleBan(request, seatId, sessions, onPersonRemoved);
-        return handleKick(seatId, sessions, onPersonRemoved);
-      }
-      const requestMatch = HOST_REQUEST_PATH.exec(pathname);
-      if (requestMatch?.[1] && request.method === "POST") {
-        return decideRequest(requestMatch[1], requestMatch[2] === "approve" ? "approve" : "decline");
-      }
-      const banMatch = HOST_BAN_PATH.exec(pathname);
-      if (banMatch?.[1] && request.method === "DELETE") {
-        return handleUnban(banMatch[1], sessions, onSessionsChanged);
-      }
-      const hostTrackMatch = HOST_TRACK_PATH.exec(pathname);
-      if (hostTrackMatch?.[1] && request.method === "DELETE") {
-        return handleHostRemoveTrack(hostTrackMatch[1], queue, onQueueChanged);
-      }
-      const inviteMatch = HOST_INVITE_PATH.exec(pathname);
-      if (inviteMatch?.[1] && request.method === "DELETE") {
-        return handleRevokeInvite(inviteMatch[1], sessions, (unseated) => sockets.kickGuest(unseated.tokenHash, "revoked"), onSessionsChanged);
-      }
-      return Response.json({ error: "Unknown host action." }, { status: 404 });
-    }
 
-    if (pathname.startsWith("/api/queue") && !session) {
-      return Response.json({ error: "Join the session first." }, { status: 401 });
-    }
+      if (pathname === "/api/me" && request.method === "GET") {
+        if (session && sessions.touch(session)) saver.schedule();
+        return handleMe(session, seatToken);
+      }
 
-    if (pathname === "/api/queue" && request.method === "POST" && session) {
-      const addedBy = { seatId: session.seatId, name: session.name };
-      return handleAddTrack(request, addedBy, queue, playback.current?.track ?? null, onQueueChanged);
-    }
+      // The shared session QR. Guests only get it while the host allows sharing; the host
+      // always can, so the deck can preview it before switching sharing back on.
+      if (pathname === "/api/invite" && request.method === "GET") {
+        const isHost = isHostRequest(request, ip);
+        if (!session && !isHost) return Response.json({ error: "Join the session first." }, { status: 401 });
+        if (!isHost && !settings.sharedQr) {
+          return Response.json({ error: "The host has turned off sharing." }, { status: 403 });
+        }
+        const baseUrl = inviteBaseUrl(request.headers.get("host"), joinUrls(port), port);
+        return Response.json(buildInvite(baseUrl, sessions.accessCode));
+      }
 
-    const trackMatch = TRACK_PATH.exec(pathname);
-    if (trackMatch?.[1] && request.method === "DELETE" && session) {
-      return handleRemoveTrack(trackMatch[1], session.seatId, queue, onQueueChanged);
-    }
+      if (pathname.startsWith("/api/host/")) {
+        if (!isHostRequest(request, ip)) return Response.json({ error: "Only the host machine can do that." }, { status: 403 });
 
-    if (pathname === "/ws") {
-      if (!session || !sessions.touch(session)) return new Response("Not seated", { status: 401 });
-      saver.schedule();
-      const data: SocketData = { role: "guest", tokenHash: session.tokenHash, seatId: session.seatId, name: session.name };
-      return server.upgrade(request, { data }) ? undefined : new Response("Expected a WebSocket", { status: 426 });
-    }
+        if (pathname === "/api/host/new-session" && request.method === "POST") {
+          startNewSession();
+          return new Response(null, { status: 204 });
+        }
+        if (pathname === "/api/host/queue" && request.method === "POST") {
+          return handleAddTrack(request, HOST_IDENTITY, queue, playback.current?.track ?? null, onQueueChanged);
+        }
+        if (pathname === "/api/host/invites" && request.method === "GET") {
+          return Response.json({ invites: listInviteViews(sessions, hostInviteBaseUrl()) });
+        }
+        if (pathname === "/api/host/invites" && request.method === "POST") {
+          return handleCreateInvite(request, sessions, hostInviteBaseUrl(), onSessionsChanged);
+        }
+        if (pathname === "/api/host/people" && request.method === "GET") {
+          return Response.json(peopleView());
+        }
+        const personMatch = HOST_PERSON_PATH.exec(pathname);
+        if (personMatch?.[1] && personMatch[2] && request.method === "POST") {
+          const [, seatId, action] = personMatch;
+          if (action === "rename") return handleRename(request, seatId, sessions, onPersonRenamed);
+          if (action === "ban") return handleBan(request, seatId, sessions, onPersonRemoved);
+          return handleKick(seatId, sessions, onPersonRemoved);
+        }
+        const requestMatch = HOST_REQUEST_PATH.exec(pathname);
+        if (requestMatch?.[1] && request.method === "POST") {
+          return decideRequest(requestMatch[1], requestMatch[2] === "approve" ? "approve" : "decline");
+        }
+        const banMatch = HOST_BAN_PATH.exec(pathname);
+        if (banMatch?.[1] && request.method === "DELETE") {
+          return handleUnban(banMatch[1], sessions, onSessionsChanged);
+        }
+        const hostTrackMatch = HOST_TRACK_PATH.exec(pathname);
+        if (hostTrackMatch?.[1] && request.method === "DELETE") {
+          return handleHostRemoveTrack(hostTrackMatch[1], queue, onQueueChanged);
+        }
+        const inviteMatch = HOST_INVITE_PATH.exec(pathname);
+        if (inviteMatch?.[1] && request.method === "DELETE") {
+          return handleRevokeInvite(inviteMatch[1], sessions, (unseated) => sockets.kickGuest(unseated.tokenHash, "revoked"), onSessionsChanged);
+        }
+        return Response.json({ error: "Unknown host action." }, { status: 404 });
+      }
 
-    if (pathname === "/ws/player") {
-      if (!isHostRequest(request, ip)) return new Response("The player only runs on the host machine", { status: 403 });
-      const data: SocketData = { role: "player" };
-      return server.upgrade(request, { data }) ? undefined : new Response("Expected a WebSocket", { status: 426 });
-    }
+      if (pathname.startsWith("/api/queue") && !session) {
+        return Response.json({ error: "Join the session first." }, { status: 401 });
+      }
 
-    const asset = await serveStatic(pathname);
-    if (asset) return asset;
+      if (pathname === "/api/queue" && request.method === "POST" && session) {
+        const addedBy = { seatId: session.seatId, name: session.name };
+        return handleAddTrack(request, addedBy, queue, playback.current?.track ?? null, onQueueChanged);
+      }
 
-    return new Response("Not found", { status: 404 });
-  },
-  websocket: {
-    open(socket) {
-      if (socket.data.role === "guest") {
-        sockets.attachGuest(socket, roomState());
+      const trackMatch = TRACK_PATH.exec(pathname);
+      if (trackMatch?.[1] && request.method === "DELETE" && session) {
+        return handleRemoveTrack(trackMatch[1], session.seatId, queue, onQueueChanged);
+      }
+
+      if (pathname === "/ws") {
+        if (!session || !sessions.touch(session)) return new Response("Not seated", { status: 401 });
+        saver.schedule();
+        const data: SocketData = { role: "guest", tokenHash: session.tokenHash, seatId: session.seatId, name: session.name };
+        return server.upgrade(request, { data }) ? undefined : new Response("Expected a WebSocket", { status: 426 });
+      }
+
+      if (pathname === "/ws/player") {
+        if (!isHostRequest(request, ip)) return new Response("The player only runs on the host machine", { status: 403 });
+        const data: SocketData = { role: "player" };
+        return server.upgrade(request, { data }) ? undefined : new Response("Expected a WebSocket", { status: 426 });
+      }
+
+      const asset = await serveStatic(pathname);
+      if (asset) return asset;
+
+      return new Response("Not found", { status: 404 });
+    },
+    websocket: {
+      open(socket) {
+        if (socket.data.role === "guest") {
+          sockets.attachGuest(socket, roomState());
+          pushPeople();
+          return;
+        }
+        sockets.attachPlayer(socket, { accessCode: sessions.accessCode, joinUrls: joinUrls(port) }, roomState());
         pushPeople();
-        return;
-      }
-      sockets.attachPlayer(socket, { accessCode: sessions.accessCode, joinUrls: joinUrls(port) }, roomState());
-      pushPeople();
+      },
+      message(socket, raw) {
+        if (socket.data.role !== "player" || !sockets.isActivePlayer(socket)) return;
+
+        const command = parsePlayerCommand(raw);
+        if (!command) {
+          console.warn("Ignoring malformed player message:", String(raw).slice(0, 200));
+          return;
+        }
+
+        if (command.type === "shared-qr" || command.type === "volume") {
+          const changed =
+            command.type === "shared-qr" ? setSetting("sharedQr", command.enabled) : setSetting("volume", command.volume);
+          if (changed) publishRoom();
+          if (changed && command.type === "shared-qr" && !command.enabled) turnAwayWaiting();
+          return;
+        }
+
+        if (command.type === "ready") {
+          sockets.markPlayerReady(socket);
+          playback.startIfIdle();
+          publishRoom();
+          return;
+        }
+
+        if (applyPlayerCommand(command, playback)) {
+          // Only a started deck may begin the next song; changing the mode before pressing
+          // Start must not quietly pull a track out of the queue.
+          if (command.type !== "progress" && sockets.hasReadyPlayer) playback.startIfIdle();
+          publishRoom();
+        }
+      },
+      close(socket) {
+        if (socket.data.role === "guest") {
+          sockets.detach(socket);
+          pushPeople();
+          return;
+        }
+        if (sockets.detach(socket) && playback.hostDisconnected()) publishRoom();
+      },
     },
-    message(socket, raw) {
-      if (socket.data.role !== "player" || !sockets.isActivePlayer(socket)) return;
-
-      const command = parsePlayerCommand(raw);
-      if (!command) {
-        console.warn("Ignoring malformed player message:", String(raw).slice(0, 200));
-        return;
-      }
-
-      if (command.type === "shared-qr" || command.type === "volume") {
-        const changed =
-          command.type === "shared-qr" ? setSetting("sharedQr", command.enabled) : setSetting("volume", command.volume);
-        if (changed) publishRoom();
-        if (changed && command.type === "shared-qr" && !command.enabled) turnAwayWaiting();
-        return;
-      }
-
-      if (command.type === "ready") {
-        sockets.markPlayerReady(socket);
-        playback.startIfIdle();
-        publishRoom();
-        return;
-      }
-
-      if (applyPlayerCommand(command, playback)) {
-        // Only a started deck may begin the next song; changing the mode before pressing
-        // Start must not quietly pull a track out of the queue.
-        if (command.type !== "progress" && sockets.hasReadyPlayer) playback.startIfIdle();
-        publishRoom();
-      }
+    error(error) {
+      console.error("Request failed:", error);
+      return new Response("Internal server error", { status: 500 });
     },
-    close(socket) {
-      if (socket.data.role === "guest") {
-        sockets.detach(socket);
-        pushPeople();
-        return;
-      }
-      if (sockets.detach(socket) && playback.hostDisconnected()) publishRoom();
-    },
-  },
-  error(error) {
-    console.error("Request failed:", error);
-    return new Response("Internal server error", { status: 500 });
-  },
-});
+  });
+}
 
 // Suspensions lift and join requests expire on their own; refresh the deck when either happens.
 const EXPIRY_CHECK_MS = 15_000;
@@ -373,8 +385,32 @@ setInterval(() => {
   if (listSizes() !== lastListSizes) onSessionsChanged();
 }, EXPIRY_CHECK_MS).unref();
 
-printBanner(server.port ?? port, sessions.accessCode, resumed);
+function isAddressInUse(error: unknown): boolean {
+  return (error as { code?: string } | null)?.code === "EADDRINUSE";
+}
+
+function listen(): ReturnType<typeof serveOn> {
+  const attempts = options.portIsExplicit ? 1 : PORT_ATTEMPTS;
+  for (let offset = 0; offset < attempts; offset++) {
+    try {
+      return serveOn(options.port + offset);
+    } catch (error) {
+      if (!isAddressInUse(error)) throw error;
+    }
+  }
+  const tried = attempts === 1 ? `Port ${options.port} is` : `Ports ${options.port}–${options.port + attempts - 1} are`;
+  console.error(`\n  ${tried} already in use. Is JammingTunes already running? Choose another with --port.\n`);
+  process.exit(1);
+}
+
+const server = listen();
+const port = server.port ?? options.port;
+if (port !== options.port) console.log(`\n  Port ${options.port} was busy, so JammingTunes is using ${port}.`);
+
+const localNameWorks = await startMdnsResponder();
+printBanner(port, sessions.accessCode, resumed);
 console.log(`  Session saved to ${snapshots.path}\n`);
+if (options.openBrowser) openInBrowser(`http://localhost:${port}/player.html`);
 
 // Save whatever is pending before exiting, so Ctrl+C never loses the last change.
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -396,11 +432,22 @@ function printBanner(activePort: number, accessCode: string, resumedSession: boo
   console.log(resumedSession ? "\n  JammingTunes is live (resumed the saved session)\n" : "\n  JammingTunes is live (new session)\n");
   console.log(`  Session code   ${accessCode.slice(0, 3)} ${accessCode.slice(3)}`);
   console.log(`  Player         http://localhost:${activePort}/player.html   (open on this machine)\n`);
+  // The .local name survives the host's IP changing, so it's the one to share; the raw IPs are a
+  // fallback for devices that can't resolve .local names (some Android phones).
+  if (localNameWorks && addresses.length > 0) {
+    console.log(`  Guests join at http://${LOCAL_NAME}:${activePort}`);
+  }
   for (const { interfaceName, address } of addresses) {
-    console.log(`  Guests join at http://${address}:${activePort}   (${interfaceName})`);
+    const label = localNameWorks ? "           or" : "Guests join at";
+    console.log(`  ${label} http://${address}:${activePort}   (${interfaceName})`);
   }
   if (addresses.length === 0) {
     console.log("  No network connection found — only this machine can join.");
+  }
+  const first = addresses[0];
+  if (first) {
+    console.log("\n  Scan to join:\n");
+    console.log(renderTerminalQr(`http://${first.address}:${activePort}`));
   }
   console.log("");
 }

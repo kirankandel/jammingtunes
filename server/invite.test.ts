@@ -17,7 +17,11 @@ describe("inviteBaseUrl", () => {
 
   test("reuses the address a guest reached us at", () => {
     expect(inviteBaseUrl("192.168.1.138:5001", lan, 5001)).toBe("http://192.168.1.138:5001");
-    expect(inviteBaseUrl("jam.local:5001", lan, 5001)).toBe("http://jam.local:5001");
+  });
+
+  test("swaps .local names for the LAN IP, since not every phone resolves them", () => {
+    expect(inviteBaseUrl("jammingtunes.local:5001", lan, 5001)).toBe("http://192.168.1.138:5001");
+    expect(inviteBaseUrl("jam.local:5001", lan, 5001)).toBe("http://192.168.1.138:5001");
   });
 
   test("swaps localhost for the best LAN address", () => {

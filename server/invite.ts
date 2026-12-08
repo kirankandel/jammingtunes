@@ -53,6 +53,7 @@ export function renderQrSvg(text: string): string {
 // The host deck is opened at localhost, which is useless to a phone, so it falls back to the LAN.
 export function inviteBaseUrl(requestHost: string | null, lanUrls: string[], port: number): string {
   const hostname = requestHost ? hostnameOf(requestHost) : null;
-  if (hostname && !isLoopbackHostname(hostname)) return `http://${requestHost}`;
+  // .local names don't resolve on every phone (some Android), so shared links use the LAN IP.
+  if (hostname && !isLoopbackHostname(hostname) && !hostname.endsWith(".local")) return `http://${requestHost}`;
   return lanUrls[0] ?? `http://localhost:${port}`;
 }
