@@ -427,6 +427,27 @@ loadYouTubeApi();
 connect();
 loadInvite().then(() => room && renderSharing(room.sharedQr));
 initHostTools();
+rememberFolds();
 initPeople();
 setInterval(tickProgress, 1000);
 setInterval(reportProgress, PROGRESS_REPORT_MS);
+
+// Each foldable sidebar section remembers whether the host left it open, per browser.
+function rememberFolds() {
+  for (const fold of document.querySelectorAll("details[data-fold]")) {
+    const key = `jammingtunes.fold.${fold.dataset.fold}`;
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved !== null) fold.open = saved === "open";
+    } catch (error) {
+      console.warn("Could not read the saved sidebar layout:", error);
+    }
+    fold.addEventListener("toggle", () => {
+      try {
+        localStorage.setItem(key, fold.open ? "open" : "closed");
+      } catch (error) {
+        console.warn("Could not save the sidebar layout:", error);
+      }
+    });
+  }
+}
