@@ -5,6 +5,21 @@
 A shared music queue for everyone on your network. One computer plays the music; everyone else
 adds YouTube songs from their phone or laptop, and the queue takes turns so nobody hogs it.
 
+![The host deck: the song playing, the queue below it, and the QR code guests scan to join](docs/screenshots/host-deck.png)
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/screenshots/guest-room.png" alt="A guest's view on a phone: what's playing, when their song comes up, and the queue"></td>
+    <td width="33%"><img src="docs/screenshots/search.png" alt="Searching for a song by name, with the one already queued marked In queue"></td>
+    <td width="33%"><img src="docs/screenshots/join.png" alt="The join page: enter the session code and a name"></td>
+  </tr>
+  <tr>
+    <td>Guests see what's playing and when their song is up.</td>
+    <td>Search by name or paste a link.</td>
+    <td>Join with the code on the host's screen.</td>
+  </tr>
+</table>
+
 ## Run it
 
 Download the file for your computer and run it. It opens the **host deck** in your browser; keep
