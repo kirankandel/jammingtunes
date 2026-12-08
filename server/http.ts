@@ -2,6 +2,16 @@ import type { JoinFailure, Session, SessionStore } from "./sessions";
 
 export const SESSION_COOKIE = "jt_seat";
 
+// Long enough to outlast a party with the browser closed; renewed on every visit (see handleMe),
+// so an active guest never expires mid-session.
+const SEAT_COOKIE_MAX_AGE_SECONDS = 12 * 60 * 60;
+
+// Plain http on a LAN, so no Secure flag; HttpOnly keeps it from page scripts and
+// SameSite=Strict keeps other sites from riding on it.
+export function seatCookie(token: string): string {
+  return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SEAT_COOKIE_MAX_AGE_SECONDS}`;
+}
+
 const FAILURE_RESPONSES: Record<JoinFailure, { status: number; message: string }> = {
   "bad-code": { status: 401, message: "That code doesn't match this session." },
   "invalid-name": { status: 400, message: "Use 1–24 letters or numbers for your name." },
@@ -40,13 +50,14 @@ export async function handleJoin(request: Request, ip: string, store: SessionSto
 
   return Response.json(
     { name: result.session.name, returning: result.replaced.length > 0 },
-    { headers: { "Set-Cookie": `${SESSION_COOKIE}=${result.session.token}; HttpOnly; SameSite=Strict; Path=/` } },
+    { headers: { "Set-Cookie": seatCookie(result.token) } },
   );
 }
 
-export function handleMe(session: Session | null): Response {
-  if (!session) return Response.json({ error: "Not seated." }, { status: 401 });
-  return Response.json({ name: session.name });
+// The server only keeps token hashes, so renewal re-sends the token the browser just presented.
+export function handleMe(session: Session | null, token: string | undefined): Response {
+  if (!session || !token) return Response.json({ error: "Not seated." }, { status: 401 });
+  return Response.json({ name: session.name }, { headers: { "Set-Cookie": seatCookie(token) } });
 }
 
 async function readJsonBody(request: Request): Promise<Record<string, unknown> | null> {

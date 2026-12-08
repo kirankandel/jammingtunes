@@ -193,6 +193,36 @@ a.button-primary:hover,
   margin-top: var(--space-5);
 }
 
+.volume {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.volume-slider {
+  width: 140px;
+  accent-color: var(--signal);
+}
+
+.session-reset-body {
+  margin: var(--space-3) 0 var(--space-4);
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.button-danger:hover:enabled,
+.button-danger:focus-visible {
+  border-color: var(--signal);
+  background: var(--signal);
+  color: var(--signal-ink);
+}
+
 /* Sidebar */
 .sidebar {
   display: flex;

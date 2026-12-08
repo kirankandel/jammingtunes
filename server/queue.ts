@@ -34,6 +34,14 @@ export class TrackQueue {
     return { ok: true, track };
   }
 
+  restore(tracks: readonly QueuedTrack[]): void {
+    this.#tracks.splice(0, this.#tracks.length, ...tracks.slice(0, MAX_QUEUE_LENGTH));
+  }
+
+  clear(): void {
+    this.#tracks.length = 0;
+  }
+
   takeNext(): QueuedTrack | null {
     return this.#tracks.shift() ?? null;
   }

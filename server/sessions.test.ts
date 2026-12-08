@@ -23,7 +23,7 @@ describe("SessionStore.join", () => {
     if (!result.ok) return;
     expect(result.session.name).toBe("Kiran");
     expect(result.replaced).toEqual([]);
-    expect(store.findByToken(result.session.token)).toEqual(result.session);
+    expect(store.findByToken(result.token)).toEqual(result.session);
   });
 
   test("rejects a wrong code", () => {
@@ -52,9 +52,9 @@ describe("SessionStore.join", () => {
 
     expect(second.session.name).toBe("Kiran");
     expect(second.session.seatId).toBe(first.session.seatId);
-    expect(second.replaced.map((s) => s.token)).toEqual([first.session.token]);
-    expect(store.findByToken(first.session.token)).toBeNull();
-    expect(store.findByToken(second.session.token)).not.toBeNull();
+    expect(second.replaced.map((s) => s.tokenHash)).toEqual([first.session.tokenHash]);
+    expect(store.findByToken(first.token)).toBeNull();
+    expect(store.findByToken(second.token)).not.toBeNull();
   });
 
   test("locks an IP out after five wrong codes, then lets it retry after a minute", () => {
@@ -115,9 +115,9 @@ describe("SessionStore personal invites", () => {
     const phone = joined(store.join(invite.invite.code, "", "10.0.0.2"));
     const laptop = joined(store.join(invite.invite.code, "", "10.0.0.7"));
 
-    expect(laptop.replaced.map((s) => s.token)).toEqual([phone.session.token]);
+    expect(laptop.replaced.map((s) => s.tokenHash)).toEqual([phone.session.tokenHash]);
     expect(laptop.session.seatId).toBe(phone.session.seatId);
-    expect(store.findByToken(phone.session.token)).toBeNull();
+    expect(store.findByToken(phone.token)).toBeNull();
   });
 
   test("a device seated with the session code becomes the invited person", () => {
@@ -128,7 +128,7 @@ describe("SessionStore personal invites", () => {
 
     const result = joined(store.join(invite.invite.code, "", "10.0.0.2"));
     expect(result.session.name).toBe("Kiran");
-    expect(result.replaced.map((s) => s.token)).toEqual([walkIn.session.token]);
+    expect(result.replaced.map((s) => s.tokenHash)).toEqual([walkIn.session.tokenHash]);
   });
 
   test("lists invites with whether the person has joined", () => {
@@ -151,8 +151,8 @@ describe("SessionStore personal invites", () => {
 
     const result = store.revokeInvite(invite.invite.code);
     expect(result.revoked).toBe(true);
-    expect(result.unseated?.token).toBe(seated.session.token);
-    expect(store.findByToken(seated.session.token)).toBeNull();
+    expect(result.unseated?.tokenHash).toBe(seated.session.tokenHash);
+    expect(store.findByToken(seated.token)).toBeNull();
     expect(store.join(invite.invite.code, "", "10.0.0.2")).toEqual({ ok: false, reason: "bad-code" });
   });
 
@@ -164,5 +164,40 @@ describe("SessionStore personal invites", () => {
       store.join(CODE, "Mallory", "10.0.0.9");
     }
     expect(store.join("000002", "", "10.0.0.9")).toEqual({ ok: false, reason: "too-many-attempts" });
+  });
+
+  test("keeps only a hash of the token, which still finds the seat", () => {
+    const { store } = storeAt();
+    const result = joined(store.join(CODE, "Kiran", "10.0.0.2"));
+    expect(result.session.tokenHash).not.toContain(result.token);
+    expect(JSON.stringify(store.toSnapshot())).not.toContain(result.token);
+    expect(store.findByToken(result.token)?.name).toBe("Kiran");
+  });
+
+  test("a snapshot restores seats, invites and the code into a fresh store", () => {
+    const { store } = storeAt();
+    const invite = store.createInvite("Sita");
+    const kiran = joined(store.join(CODE, "Kiran", "10.0.0.2"));
+    if (!invite.ok) throw new Error("expected invite");
+
+    const restored = new SessionStore("000000");
+    restored.restore(JSON.parse(JSON.stringify(store.toSnapshot())));
+
+    expect(restored.accessCode).toBe(CODE);
+    expect(restored.findByToken(kiran.token)?.name).toBe("Kiran");
+    expect(restored.join(invite.invite.code, "", "10.0.0.5").ok).toBe(true);
+    expect(restored.join(CODE, "sita", "10.0.0.6")).toEqual({ ok: false, reason: "name-taken" });
+  });
+
+  test("reset forgets everyone and changes the code", () => {
+    const { store } = storeAt();
+    const kiran = joined(store.join(CODE, "Kiran", "10.0.0.2"));
+    store.createInvite("Sita");
+    store.reset("111111");
+
+    expect(store.accessCode).toBe("111111");
+    expect(store.findByToken(kiran.token)).toBeNull();
+    expect(store.listInvites()).toEqual([]);
+    expect(store.join(CODE, "Kiran", "10.0.0.2")).toEqual({ ok: false, reason: "bad-code" });
   });
 });

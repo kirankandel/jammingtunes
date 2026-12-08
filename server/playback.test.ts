@@ -100,4 +100,26 @@ describe("Playback", () => {
     expect(playback.hostDisconnected()).toBe(true);
     expect(playback.current?.status).toBe("paused");
   });
+
+  test("restores mode and the current song, paused until the host starts again", () => {
+    const { playback } = setup(true);
+    playback.setMode("youtube-music");
+    playback.setMode("embedded");
+    playback.startIfIdle();
+    playback.report(playback.current!.track.id, progress);
+
+    const { playback: restored } = setup();
+    restored.restore(JSON.parse(JSON.stringify(playback.toSnapshot())));
+    expect(restored.mode).toBe("embedded");
+    expect(restored.current).toMatchObject({ status: "paused", positionSeconds: 30 });
+  });
+
+  test("clear stops the song but keeps the mode", () => {
+    const { playback } = setup(true);
+    playback.setMode("youtube-music");
+    playback.startIfIdle();
+    playback.clear();
+    expect(playback.current).toBeNull();
+    expect(playback.mode).toBe("youtube-music");
+  });
 });

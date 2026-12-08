@@ -55,6 +55,10 @@
           <div class="controls">
             <button class="button" id="play-pause" type="button" disabled>Pause</button>
             <button class="button" id="skip" type="button" disabled>Skip</button>
+            <label class="volume">
+              <span class="volume-label">Volume</span>
+              <input class="volume-slider" id="volume" type="range" min="0" max="100" step="1" value="80" />
+            </label>
           </div>
         </div>
       </section>
@@ -99,6 +103,11 @@
           <p class="section-label"><span>Up next</span><span class="side" id="queue-count">0 tracks</span></p>
           <ol class="upnext" id="upnext"></ol>
           <p class="upnext-empty">Nothing queued.</p>
+        </section>
+        <section class="session-reset" aria-labelledby="session-label">
+          <p class="section-label" id="session-label"><span>Session</span><span class="side">saved on this machine</span></p>
+          <p class="session-reset-body">Restarting JammingTunes picks up where you left off. Start over to clear the queue, seats and invites and get a new code.</p>
+          <button class="button button-danger" id="new-session" type="button">Start a new session</button>
         </section>
       </aside>
     </main>

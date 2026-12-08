@@ -3,7 +3,7 @@ import type { HostInviteView } from "./host-api";
 import type { NowPlaying, PlayMode } from "./playback";
 import type { QueuedTrack } from "./queue";
 
-export type SocketData = { role: "guest"; token: string; seatId: string; name: string } | { role: "player" };
+export type SocketData = { role: "guest"; tokenHash: string; seatId: string; name: string } | { role: "player" };
 
 export interface RoomState {
   queue: readonly QueuedTrack[];
@@ -11,6 +11,8 @@ export interface RoomState {
   mode: PlayMode;
   // Host switch: whether guests may show and download the shared session QR.
   sharedQr: boolean;
+  // Host player volume, 0–100. Only the deck uses it; kept here so it is saved and restored.
+  volume: number;
 }
 
 export interface JoinInfo {
@@ -25,7 +27,7 @@ export type ServerMessage =
   | { type: "invites"; invites: HostInviteView[] }
   | { type: "kicked"; reason: KickReason };
 
-export type KickReason = "taken-over" | "revoked";
+export type KickReason = "taken-over" | "revoked" | "session-ended";
 
 type Socket = ServerWebSocket<SocketData>;
 
@@ -40,8 +42,8 @@ export class SocketRegistry {
 
   attachGuest(socket: Socket, room: RoomState): void {
     if (socket.data.role !== "guest") return;
-    this.kickGuest(socket.data.token);
-    this.#guests.set(socket.data.token, socket);
+    this.kickGuest(socket.data.tokenHash);
+    this.#guests.set(socket.data.tokenHash, socket);
     send(socket, { type: "welcome", name: socket.data.name, seatId: socket.data.seatId, room });
   }
 
@@ -69,7 +71,7 @@ export class SocketRegistry {
   // Returns true when the active player left.
   detach(socket: Socket): boolean {
     if (socket.data.role === "guest") {
-      if (this.#guests.get(socket.data.token) === socket) this.#guests.delete(socket.data.token);
+      if (this.#guests.get(socket.data.tokenHash) === socket) this.#guests.delete(socket.data.tokenHash);
       return false;
     }
     if (socket !== this.#player) return false;
@@ -78,11 +80,16 @@ export class SocketRegistry {
     return true;
   }
 
-  kickGuest(token: string, reason: KickReason = "taken-over"): void {
-    const existing = this.#guests.get(token);
+  kickGuest(tokenHash: string, reason: KickReason = "taken-over"): void {
+    const existing = this.#guests.get(tokenHash);
     if (!existing) return;
-    this.#guests.delete(token);
+    this.#guests.delete(tokenHash);
     kick(existing, reason);
+  }
+
+  kickAllGuests(reason: KickReason): void {
+    for (const socket of this.#guests.values()) kick(socket, reason);
+    this.#guests.clear();
   }
 
   sendToPlayer(message: ServerMessage): void {

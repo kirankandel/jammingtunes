@@ -1,6 +1,8 @@
 import { downloadInviteCard, fetchInvite, formatCode } from "./invite.js";
 
 const CLOSE_TAKEN_OVER = 4001;
+// Shared with join.js: the name this device last joined as, to pre-fill next time.
+const REMEMBERED_NAME_KEY = "jammingtunes.name";
 const RECONNECT_BASE_MS = 500;
 const RECONNECT_MAX_MS = 8000;
 
@@ -186,11 +188,15 @@ function handleMessage(event) {
   if (message.type === "welcome") {
     mySeatId = message.seatId;
     guestName.textContent = message.name;
+    rememberName(message.name);
     reconnectAttempts = 0;
     setStatus("live");
     renderRoom(message.room);
   } else if (message.type === "room") {
     renderRoom(message.room);
+  } else if (message.type === "kicked" && message.reason === "session-ended") {
+    seatMoved = true;
+    leaveRoom();
   } else if (message.type === "kicked" && message.reason === "revoked") {
     showRevoked();
   } else if (message.type === "kicked") {
@@ -226,7 +232,7 @@ function connect() {
   socket.addEventListener("message", handleMessage);
   socket.addEventListener("close", async (event) => {
     if (seatMoved || event.code === CLOSE_TAKEN_OVER) return showMoved();
-    if (!(await stillSeated())) return location.replace("/");
+    if (!(await stillSeated())) return leaveRoom();
     scheduleReconnect();
   });
 }
@@ -306,7 +312,28 @@ inviteOpen.addEventListener("click", openInvite);
 document.getElementById("invite-close").addEventListener("click", () => inviteDialog.close());
 inviteDownload.addEventListener("click", downloadInvite);
 
+// The seat no longer exists (new session, or expired): the join screen explains and pre-fills the name.
+function leaveRoom() {
+  location.replace("/?seat=ended");
+}
+
+// Storage can be unavailable (private mode, blocked storage); remembering is a convenience only.
+function rememberName(name) {
+  try {
+    localStorage.setItem(REMEMBERED_NAME_KEY, name);
+  } catch (error) {
+    console.warn("Could not remember the name on this device:", error);
+  }
+}
+
+// Checking in renews the 12-hour seat cookie, and catches a seat that no longer exists
+// (expired, or the host started a new session) before the socket even tries.
+async function checkIn() {
+  if (!(await stillSeated())) leaveRoom();
+}
+
 addForm.addEventListener("submit", addTrack);
 tracksEl.addEventListener("click", removeTrack);
 setInterval(tickProgress, 1000);
+checkIn();
 connect();

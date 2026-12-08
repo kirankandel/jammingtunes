@@ -19,6 +19,11 @@ export interface Progress {
   paused: boolean;
 }
 
+export interface PlaybackSnapshot {
+  mode: PlayMode;
+  current: NowPlaying | null;
+}
+
 // Every command names the track it is about. Two "ended" events for one song (a double
 // fire, or a second host tab) then advance once instead of silently skipping a track.
 export class Playback {
@@ -36,6 +41,23 @@ export class Playback {
 
   get current(): NowPlaying | null {
     return this.#current;
+  }
+
+  toSnapshot(): PlaybackSnapshot {
+    return { mode: this.#mode, current: this.#current };
+  }
+
+  // Nothing can be playing right after a restart, so a restored song comes back paused
+  // and resumes once the host presses Start.
+  restore(snapshot: PlaybackSnapshot): void {
+    this.#mode = snapshot.mode;
+    this.#current = snapshot.current;
+    this.hostDisconnected();
+  }
+
+  // New session: the song stops, but the host's mode preference stays.
+  clear(): void {
+    this.#current = null;
   }
 
   startIfIdle(): boolean {

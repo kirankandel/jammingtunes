@@ -1,4 +1,6 @@
 const CODE_LENGTH = 6;
+// Shared with room.js, which saves the name once the seat is confirmed.
+const REMEMBERED_NAME_KEY = "jammingtunes.name";
 
 const form = document.getElementById("join-form");
 const digits = [...document.querySelectorAll("#code .digit")];
@@ -57,6 +59,7 @@ const errorLine = document.getElementById("form-error");
 const ROOM_URL = "/room.html";
 
 function showError(message, { codeWasWrong = false } = {}) {
+  errorLine.dataset.tone = "error";
   errorLine.textContent = message;
   errorLine.hidden = false;
   if (!codeWasWrong) return;
@@ -124,7 +127,27 @@ function prefillFromInviteLink() {
   return true;
 }
 
+// Sent here by the room when a seat no longer exists, typically because the host started a new session.
+function explainEndedSeat() {
+  if (new URLSearchParams(location.search).get("seat") !== "ended") return;
+  errorLine.dataset.tone = "info";
+  errorLine.textContent = "That session has ended. Ask the host for the new code — your name is filled in.";
+  errorLine.hidden = false;
+  history.replaceState(null, "", location.pathname + location.hash);
+}
+
+function prefillRememberedName() {
+  try {
+    const remembered = localStorage.getItem(REMEMBERED_NAME_KEY);
+    if (remembered) nameInput.value = remembered;
+  } catch (error) {
+    console.warn("Could not read the remembered name:", error);
+  }
+}
+
 nameInput.addEventListener("input", refreshState);
+prefillRememberedName();
+explainEndedSeat();
 digits[0].focus();
 // An invite link always shows the form, even on a seated device: it may be switching person.
 if (!prefillFromInviteLink()) skipIfAlreadySeated().catch(() => {});

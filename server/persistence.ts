@@ -1,0 +1,116 @@
+import { Database } from "bun:sqlite";
+import { chmodSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import type { PlaybackSnapshot } from "./playback";
+import type { QueuedTrack } from "./queue";
+import type { SessionSnapshot } from "./sessions";
+
+// Bump when the snapshot shape changes incompatibly; older files are then ignored, not misread.
+const SNAPSHOT_VERSION = 1;
+
+export interface HostSettings {
+  sharedQr: boolean;
+  volume: number;
+}
+
+export interface Snapshot {
+  sessions: SessionSnapshot;
+  queue: QueuedTrack[];
+  playback: PlaybackSnapshot;
+  settings: HostSettings;
+}
+
+// Per-user app data, not next to the program: a single-file executable may live somewhere
+// read-only (Downloads, /Applications), and several users on one machine each get their own.
+export function defaultDataDir(): string {
+  if (process.env.JT_DATA_DIR) return process.env.JT_DATA_DIR;
+  const home = homedir();
+  if (process.platform === "darwin") return join(home, "Library", "Application Support", "JammingTunes");
+  if (process.platform === "win32") return join(process.env.APPDATA ?? join(home, "AppData", "Roaming"), "JammingTunes");
+  return join(process.env.XDG_DATA_HOME ?? join(home, ".local", "share"), "jammingtunes");
+}
+
+// One row holding the whole session as JSON: the state is small (at most a few hundred
+// tracks and seats) and always saved together, so tables per entity would add nothing.
+export class SnapshotStore {
+  readonly path: string;
+  readonly #db: Database;
+
+  constructor(dataDir: string = defaultDataDir()) {
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    this.path = join(dataDir, "session.db");
+    this.#db = new Database(this.path, { create: true });
+    restrictToOwner(this.path);
+    this.#db.run("PRAGMA journal_mode = WAL");
+    this.#db.run(
+      "CREATE TABLE IF NOT EXISTS snapshot (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL, saved_at INTEGER NOT NULL, data TEXT NOT NULL)",
+    );
+  }
+
+  load(): Snapshot | null {
+    const row = this.#db.query("SELECT version, data FROM snapshot WHERE id = 1").get() as
+      | { version: number; data: string }
+      | null;
+    if (!row) return null;
+    if (row.version !== SNAPSHOT_VERSION) {
+      console.warn(`Ignoring a saved session from an incompatible version (${row.version}).`);
+      return null;
+    }
+    try {
+      return JSON.parse(row.data) as Snapshot;
+    } catch (error) {
+      console.warn("Ignoring an unreadable saved session:", error);
+      return null;
+    }
+  }
+
+  save(snapshot: Snapshot): void {
+    this.#db
+      .query("INSERT OR REPLACE INTO snapshot (id, version, saved_at, data) VALUES (1, ?, ?, ?)")
+      .run(SNAPSHOT_VERSION, Date.now(), JSON.stringify(snapshot));
+  }
+
+  clear(): void {
+    this.#db.run("DELETE FROM snapshot");
+  }
+
+  close(): void {
+    this.#db.close();
+  }
+}
+
+// Seat hashes and invite codes are in here; other accounts on the machine have no business reading it.
+// Windows has no POSIX modes, and the per-user AppData folder already provides that isolation.
+function restrictToOwner(path: string): void {
+  if (process.platform === "win32") return;
+  try {
+    chmodSync(path, 0o600);
+  } catch (error) {
+    console.warn(`Could not restrict permissions on ${path}:`, error);
+  }
+}
+
+// Saves a moment after the last change, so a burst of updates (or progress reports every
+// few seconds) becomes one write instead of many.
+export function createDebouncedSaver(save: () => void, delayMs = 1000): { schedule: () => void; flush: () => void } {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const run = () => {
+    timer = null;
+    try {
+      save();
+    } catch (error) {
+      console.error("Could not save the session:", error);
+    }
+  };
+  return {
+    schedule() {
+      if (timer === null) timer = setTimeout(run, delayMs);
+    },
+    flush() {
+      if (timer === null) return;
+      clearTimeout(timer);
+      run();
+    },
+  };
+}

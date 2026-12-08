@@ -35,6 +35,8 @@ const ui = {
   joinCard: $("join-card"),
   joinDownload: $("join-download"),
   qrToggle: $("qr-toggle"),
+  volume: $("volume"),
+  newSession: $("new-session"),
   upnext: $("upnext"),
   queueCount: $("queue-count"),
   start: $("start"),
@@ -156,6 +158,12 @@ async function loadInvite() {
   }
 }
 
+// The saved volume is applied to the player and the slider, unless the host is mid-drag.
+function applyVolume(volume) {
+  if (document.activeElement !== ui.volume) ui.volume.value = String(volume);
+  if (ytReady) ytPlayer.setVolume(volume);
+}
+
 // One switch hides the whole join card here and the Invite button on every guest's screen.
 function renderSharing(enabled) {
   ui.qrToggle.setAttribute("aria-checked", String(enabled));
@@ -173,6 +181,7 @@ function applyRoom(next) {
   room = next;
   renderModeSwitch(room.mode);
   renderSharing(room.sharedQr);
+  applyVolume(room.volume);
   renderUpNext(room.queue);
   renderNowPlaying(room.nowPlaying);
   syncPlayer();
@@ -300,6 +309,7 @@ function loadYouTubeApi() {
       events: {
         onReady: () => {
           ytReady = true;
+          if (room) applyVolume(room.volume);
           syncPlayer();
         },
         onStateChange: onPlayerStateChange,
@@ -350,6 +360,27 @@ for (const option of ui.modeOptions) {
 }
 
 ui.blockedAction.addEventListener("click", () => location.reload());
+
+// Volume changes apply instantly; the server only hears the final value, to save it.
+ui.volume.addEventListener("input", () => {
+  if (ytReady) ytPlayer.setVolume(Number(ui.volume.value));
+});
+ui.volume.addEventListener("change", () => send({ type: "volume", volume: Number(ui.volume.value) }));
+
+ui.newSession.addEventListener("click", async () => {
+  const message = "Start a new session? The queue, everyone's seats and all personal invites are cleared, and the code changes.";
+  if (!window.confirm(message)) return;
+  ui.newSession.disabled = true;
+  try {
+    const response = await fetch("/api/host/new-session", { method: "POST" });
+    if (!response.ok) throw new Error(`New session failed with ${response.status}`);
+    location.reload();
+  } catch (error) {
+    console.error(error);
+    ui.newSession.disabled = false;
+    window.alert("Couldn't start a new session. Check that JammingTunes is still running.");
+  }
+});
 
 ui.qrToggle.addEventListener("click", () => {
   send({ type: "shared-qr", enabled: ui.qrToggle.getAttribute("aria-checked") !== "true" });

@@ -9,6 +9,7 @@ describe("parsePlayerCommand", () => {
     expect(parsePlayerCommand(json({ type: "ended", trackId: "t1" }))).toEqual({ type: "ended", trackId: "t1" });
     expect(parsePlayerCommand(json({ type: "mode", mode: "youtube-music" }))).toEqual({ type: "mode", mode: "youtube-music" });
     expect(parsePlayerCommand(json({ type: "shared-qr", enabled: false }))).toEqual({ type: "shared-qr", enabled: false });
+    expect(parsePlayerCommand(json({ type: "volume", volume: 65 }))).toEqual({ type: "volume", volume: 65 });
     expect(
       parsePlayerCommand(json({ type: "progress", trackId: "t1", positionSeconds: 4.2, durationSeconds: 180, paused: false })),
     ).toEqual({ type: "progress", trackId: "t1", positionSeconds: 4.2, durationSeconds: 180, paused: false });
@@ -21,6 +22,8 @@ describe("parsePlayerCommand", () => {
     ["a track command without a track", json({ type: "skip" })],
     ["an unknown mode", json({ type: "mode", mode: "spotify" })],
     ["a shared-qr toggle without a boolean", json({ type: "shared-qr", enabled: "yes" })],
+    ["a volume above 100", json({ type: "volume", volume: 101 })],
+    ["a fractional volume", json({ type: "volume", volume: 50.5 })],
     ["negative progress", json({ type: "progress", trackId: "t1", positionSeconds: -1, durationSeconds: 1, paused: false })],
     ["non-numeric progress", json({ type: "progress", trackId: "t1", positionSeconds: "5", durationSeconds: 1, paused: false })],
   ])("rejects %s", (_label, raw) => {

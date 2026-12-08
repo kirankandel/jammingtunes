@@ -48,3 +48,19 @@ describe("TrackQueue", () => {
     expect(queue.takeNext()).toBeNull();
   });
 });
+
+describe("TrackQueue snapshot", () => {
+  test("restore replaces the queue and clear empties it", () => {
+    const original = new TrackQueue();
+    original.add(video(1), kiran);
+    original.add(video(2), sita);
+
+    const restored = new TrackQueue();
+    restored.add(video(9), kiran);
+    restored.restore(JSON.parse(JSON.stringify(original.tracks)));
+    expect(restored.tracks.map((t) => t.title)).toEqual(["Song 1", "Song 2"]);
+
+    restored.clear();
+    expect(restored.tracks).toHaveLength(0);
+  });
+});

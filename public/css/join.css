@@ -189,6 +189,11 @@
   font-size: 14px;
 }
 
+.form-error[data-tone="info"] {
+  border-color: var(--ink-faint);
+  color: var(--ink-soft);
+}
+
 .digit.is-wrong {
   border-color: var(--signal);
   animation: nudge 280ms var(--ease-out);

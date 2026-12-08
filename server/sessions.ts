@@ -1,9 +1,11 @@
-import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 
 export interface Session {
   // Stable for the person across take-overs, unlike the token, so "your songs" follow you.
   seatId: string;
-  token: string;
+  // Only the hash of the cookie token is kept (in memory and on disk), so a copied save file
+  // can't be used to take over anyone's seat.
+  tokenHash: string;
   name: string;
   ip: string;
   joinedAt: number;
@@ -25,7 +27,7 @@ export interface InviteStatus extends PersonalInvite {
 export type JoinFailure = "bad-code" | "invalid-name" | "name-taken" | "too-many-attempts";
 
 export type JoinResult =
-  | { ok: true; session: Session; replaced: Session[] }
+  | { ok: true; session: Session; token: string; replaced: Session[] }
   | { ok: false; reason: JoinFailure };
 
 export type CreateInviteResult =
@@ -49,17 +51,53 @@ function nameKey(name: string): string {
   return name.toLocaleLowerCase();
 }
 
+export interface SessionSnapshot {
+  accessCode: string;
+  sessions: Session[];
+  invites: PersonalInvite[];
+}
+
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
 export class SessionStore {
-  readonly accessCode: string;
+  #accessCode: string;
   readonly #now: () => number;
-  readonly #byToken = new Map<string, Session>();
+  readonly #byTokenHash = new Map<string, Session>();
   readonly #byIp = new Map<string, Session>();
   readonly #invites = new Map<string, PersonalInvite>();
   readonly #failedAttempts = new Map<string, number[]>();
 
   constructor(accessCode: string, now: () => number = Date.now) {
-    this.accessCode = accessCode;
+    this.#accessCode = accessCode;
     this.#now = now;
+  }
+
+  get accessCode(): string {
+    return this.#accessCode;
+  }
+
+  // "New session": everyone and every invite is forgotten and the code changes.
+  // Wrong-guess counters are kept, so a reset can't be used to dodge a lockout.
+  reset(accessCode: string): void {
+    this.#accessCode = accessCode;
+    this.#byTokenHash.clear();
+    this.#byIp.clear();
+    this.#invites.clear();
+  }
+
+  toSnapshot(): SessionSnapshot {
+    return { accessCode: this.#accessCode, sessions: [...this.#byIp.values()], invites: [...this.#invites.values()] };
+  }
+
+  restore(snapshot: SessionSnapshot): void {
+    this.reset(snapshot.accessCode);
+    for (const session of snapshot.sessions) {
+      this.#byTokenHash.set(session.tokenHash, session);
+      this.#byIp.set(session.ip, session);
+    }
+    for (const invite of snapshot.invites) this.#invites.set(invite.code, invite);
   }
 
   join(code: string, requestedName: string, ip: string): JoinResult {
@@ -68,7 +106,7 @@ export class SessionStore {
     const invite = this.#invites.get(code);
     // Failures age out of the window but are never cleared by a success: anyone who knows the
     // shared code could otherwise reset their counter between guesses at personal codes.
-    if (code !== this.accessCode && !invite) {
+    if (code !== this.#accessCode && !invite) {
       this.#recordFailure(ip);
       return { ok: false, reason: "bad-code" };
     }
@@ -82,13 +120,13 @@ export class SessionStore {
     const previous = this.#byIp.get(ip) ?? null;
     if (previous) {
       this.#remove(previous);
-      return { ok: true, session: this.#seat(previous.seatId, previous.name, ip), replaced: [previous] };
+      return { ok: true, ...this.#seat(previous.seatId, previous.name, ip), replaced: [previous] };
     }
 
     const name = normalizeName(requestedName);
     if (!isValidName(name)) return { ok: false, reason: "invalid-name" };
     if (this.#isNameTaken(name)) return { ok: false, reason: "name-taken" };
-    return { ok: true, session: this.#seat(randomUUID(), name, ip), replaced: [] };
+    return { ok: true, ...this.#seat(randomUUID(), name, ip), replaced: [] };
   }
 
   // One seat per person: the invite's seat moves to this device, and whatever this device
@@ -101,11 +139,11 @@ export class SessionStore {
     if (sameDevice) replaced.add(sameDevice);
     for (const session of replaced) this.#remove(session);
 
-    return { ok: true, session: this.#seat(invite.seatId, invite.name, ip), replaced: [...replaced] };
+    return { ok: true, ...this.#seat(invite.seatId, invite.name, ip), replaced: [...replaced] };
   }
 
   findByToken(token: string | undefined): Session | null {
-    return token ? (this.#byToken.get(token) ?? null) : null;
+    return token ? (this.#byTokenHash.get(hashToken(token)) ?? null) : null;
   }
 
   createInvite(requestedName: string): CreateInviteResult {
@@ -134,15 +172,16 @@ export class SessionStore {
       .sort((a, b) => a.createdAt - b.createdAt);
   }
 
-  #seat(seatId: string, name: string, ip: string): Session {
-    const session: Session = { seatId, token: randomBytes(24).toString("base64url"), name, ip, joinedAt: this.#now() };
-    this.#byToken.set(session.token, session);
+  #seat(seatId: string, name: string, ip: string): { session: Session; token: string } {
+    const token = randomBytes(24).toString("base64url");
+    const session: Session = { seatId, tokenHash: hashToken(token), name, ip, joinedAt: this.#now() };
+    this.#byTokenHash.set(session.tokenHash, session);
     this.#byIp.set(ip, session);
-    return session;
+    return { session, token };
   }
 
   #remove(session: Session): void {
-    this.#byToken.delete(session.token);
+    this.#byTokenHash.delete(session.tokenHash);
     if (this.#byIp.get(session.ip) === session) this.#byIp.delete(session.ip);
   }
 
@@ -168,7 +207,7 @@ export class SessionStore {
   #unusedCode(): string {
     let code: string;
     do code = createAccessCode();
-    while (code === this.accessCode || this.#invites.has(code));
+    while (code === this.#accessCode || this.#invites.has(code));
     return code;
   }
 
