@@ -155,4 +155,14 @@ describe("SessionStore personal invites", () => {
     expect(store.findByToken(seated.session.token)).toBeNull();
     expect(store.join(invite.invite.code, "", "10.0.0.2")).toEqual({ ok: false, reason: "bad-code" });
   });
+
+  test("joining with the shared code does not reset the guess counter for personal codes", () => {
+    const { store } = storeAt();
+    store.createInvite("Kiran");
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < 2; i++) store.join("000001", "", "10.0.0.9");
+      store.join(CODE, "Mallory", "10.0.0.9");
+    }
+    expect(store.join("000002", "", "10.0.0.9")).toEqual({ ok: false, reason: "too-many-attempts" });
+  });
 });

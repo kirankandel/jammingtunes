@@ -66,11 +66,12 @@ export class SessionStore {
     if (this.#isLockedOut(ip)) return { ok: false, reason: "too-many-attempts" };
 
     const invite = this.#invites.get(code);
+    // Failures age out of the window but are never cleared by a success: anyone who knows the
+    // shared code could otherwise reset their counter between guesses at personal codes.
     if (code !== this.accessCode && !invite) {
       this.#recordFailure(ip);
       return { ok: false, reason: "bad-code" };
     }
-    this.#failedAttempts.delete(ip);
 
     return invite ? this.#joinWithInvite(invite, ip) : this.#joinWithSessionCode(requestedName, ip);
   }
