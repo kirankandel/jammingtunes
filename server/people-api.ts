@@ -1,3 +1,4 @@
+import type { JoinRequest } from "./join-requests";
 import type { TrackQueue } from "./queue";
 import type { BanRecord, Session, SessionStore } from "./sessions";
 
@@ -16,9 +17,18 @@ export interface PersonRow {
 
 export type BanRow = Omit<BanRecord, "seatId">;
 
+export interface WaitingRow {
+  id: string;
+  name: string;
+  ip: string;
+  device: string | null;
+  createdAt: number;
+}
+
 export interface PeopleView {
   people: PersonRow[];
   bans: BanRow[];
+  waiting: WaitingRow[];
 }
 
 export interface PeopleLookups {
@@ -26,7 +36,12 @@ export interface PeopleLookups {
   isOnline: (tokenHash: string) => boolean;
 }
 
-export function buildPeopleView(sessions: SessionStore, queue: TrackQueue, lookups: PeopleLookups): PeopleView {
+export function buildPeopleView(
+  sessions: SessionStore,
+  queue: TrackQueue,
+  waiting: readonly JoinRequest[],
+  lookups: PeopleLookups,
+): PeopleView {
   const queuedBySeat = new Map<string, number>();
   for (const track of queue.tracks) {
     queuedBySeat.set(track.addedBy.seatId, (queuedBySeat.get(track.addedBy.seatId) ?? 0) + 1);
@@ -39,6 +54,7 @@ export function buildPeopleView(sessions: SessionStore, queue: TrackQueue, looku
       queued: queuedBySeat.get(person.seatId) ?? 0,
     })),
     bans: sessions.listBans().map(({ seatId: _seatId, ...ban }) => ban),
+    waiting: waiting.map((request) => ({ ...request, device: lookups.deviceName(request.ip) })),
   };
 }
 

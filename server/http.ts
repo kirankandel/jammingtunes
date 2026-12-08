@@ -1,4 +1,4 @@
-import { SEAT_LIFETIME_MS, type JoinFailure, type Session, type SessionStore } from "./sessions";
+import { SEAT_LIFETIME_MS, type JoinFailure, type Session, type SessionStore, type SharedCodePolicy } from "./sessions";
 
 export const SESSION_COOKIE = "jt_seat";
 
@@ -12,12 +12,17 @@ export function seatCookie(token: string): string {
   return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SEAT_COOKIE_MAX_AGE_SECONDS}`;
 }
 
+export function joinFailureMessage(reason: JoinFailure): string {
+  return FAILURE_RESPONSES[reason].message;
+}
+
 const FAILURE_RESPONSES: Record<JoinFailure, { status: number; message: string }> = {
   "bad-code": { status: 401, message: "That code doesn't match this session." },
   "invalid-name": { status: 400, message: "Use 1–24 letters or numbers for your name." },
   "name-taken": { status: 409, message: "Someone in the room already has that name." },
   "too-many-attempts": { status: 429, message: "Too many wrong codes. Wait a minute and try again." },
   banned: { status: 403, message: "The host has removed you from this session." },
+  "invite-only": { status: 403, message: "This session is invite-only. Ask the host for a personal invite." },
 };
 
 export function readCookie(request: Request, name: string): string | undefined {
@@ -35,19 +40,27 @@ export function normalizeIp(address: string): string {
   return address.startsWith("::ffff:") ? address.slice(7) : address;
 }
 
-export async function handleJoin(request: Request, ip: string, store: SessionStore, onTakeover: (replaced: Session) => void): Promise<Response> {
+export interface JoinHooks {
+  sharedCode: SharedCodePolicy;
+  onTakeover: (replaced: Session) => void;
+  // Files a request for the host and answers the guest (202 with the request id, or an error).
+  requestApproval: (name: string, ip: string) => Response;
+}
+
+export async function handleJoin(request: Request, ip: string, store: SessionStore, hooks: JoinHooks): Promise<Response> {
   const body = await readJsonBody(request);
   if (!body || typeof body.code !== "string" || typeof body.name !== "string") {
     return Response.json({ error: "Send a code and a name." }, { status: 400 });
   }
 
-  const result = store.join(body.code, body.name, ip);
+  const result = store.join(body.code, body.name, ip, hooks.sharedCode);
+  if (!result.ok && result.reason === "needs-approval") return hooks.requestApproval(result.name, ip);
   if (!result.ok) {
     const { status, message } = FAILURE_RESPONSES[result.reason];
     return Response.json({ error: message, reason: result.reason }, { status });
   }
 
-  for (const replaced of result.replaced) onTakeover(replaced);
+  for (const replaced of result.replaced) hooks.onTakeover(replaced);
 
   return Response.json(
     { name: result.session.name, returning: result.replaced.length > 0 },

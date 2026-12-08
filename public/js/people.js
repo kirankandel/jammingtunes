@@ -3,7 +3,8 @@
 
 const $ = (id) => document.getElementById(id);
 
-let latestView = { people: [], bans: [] };
+let latestView = { people: [], bans: [], waiting: [] };
+const baseTitle = document.title;
 const BLOCK_CHOICES = [
   { label: "15 min", minutes: 15 },
   { label: "1 hour", minutes: 60 },
@@ -17,10 +18,48 @@ let editingSeatId = null;
 export function initPeople() {
   $("people-list").addEventListener("click", onPeopleClick);
   $("ban-list").addEventListener("click", onBanClick);
+  $("waiting-list").addEventListener("click", onWaitingClick);
+}
+
+// Rendered even while renaming: someone at the door shouldn't wait on the host's typing.
+function renderWaiting(waiting) {
+  $("waiting").hidden = waiting.length === 0;
+  $("waiting-list").replaceChildren(...waiting.map(renderWaitingRow));
+  document.title = waiting.length > 0 ? `(${waiting.length}) ${baseTitle}` : baseTitle;
+}
+
+function renderWaitingRow(request) {
+  const row = document.createElement("li");
+  row.className = "person-row";
+  row.dataset.requestId = request.id;
+  const text = document.createElement("div");
+  text.className = "person-text";
+  text.append(
+    Object.assign(document.createElement("div"), { className: "invite-row-name", textContent: request.name }),
+    Object.assign(document.createElement("div"), { className: "person-meta", textContent: request.device ?? "Unknown device" }),
+    Object.assign(document.createElement("div"), { className: "person-meta", textContent: request.ip }),
+  );
+  const letIn = actionButton("Let in", "approve", request);
+  const turnAway = actionButton("Turn away", "decline", request);
+  row.append(text, letIn, turnAway);
+  return row;
+}
+
+async function onWaitingClick(event) {
+  const button = event.target.closest("button[data-action]");
+  const row = button?.closest(".person-row");
+  if (!row) return;
+  button.disabled = true;
+  const error = await send(`/api/host/requests/${encodeURIComponent(row.dataset.requestId)}/${button.dataset.action}`, "POST");
+  if (error) {
+    showPeopleMessage(error);
+    button.disabled = false;
+  }
 }
 
 export function renderPeople(view) {
   latestView = view;
+  renderWaiting(view.waiting);
   if (editingSeatId) return;
 
   const { people, bans } = view;

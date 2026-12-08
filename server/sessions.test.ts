@@ -398,3 +398,41 @@ describe("SessionStore suspensions", () => {
     expect(restored.listBans()).toEqual([]);
   });
 });
+
+describe("SessionStore shared-code policy", () => {
+  test("closed: the shared code is refused, personal invites still work", () => {
+    const { store } = storeAt();
+    const invite = store.createInvite("Kiran");
+    if (!invite.ok) throw new Error("expected invite");
+    expect(store.join(CODE, "Sita", "10.0.0.2", "closed")).toEqual({ ok: false, reason: "invite-only" });
+    expect(store.join(invite.invite.code, "", "10.0.0.3", "closed").ok).toBe(true);
+  });
+
+  test("approval: a valid newcomer is sent to the host, with the name already checked", () => {
+    const { store } = storeAt();
+    store.join(CODE, "Ravi", "10.0.0.5");
+    expect(store.join(CODE, "  Sita ", "10.0.0.2", "approval")).toEqual({ ok: false, reason: "needs-approval", name: "Sita" });
+    expect(store.join(CODE, "ravi", "10.0.0.2", "approval")).toEqual({ ok: false, reason: "name-taken" });
+    expect(store.join("000001", "Sita", "10.0.0.2", "approval")).toEqual({ ok: false, reason: "bad-code" });
+    expect(store.listPeople()).toHaveLength(1);
+  });
+
+  test("a device that already has a seat takes it back without asking", () => {
+    const { store } = storeAt();
+    const first = store.join(CODE, "Sita", "10.0.0.2");
+    if (!first.ok) throw new Error("expected join");
+    const again = store.join(CODE, "", "10.0.0.2", "approval");
+    expect(again.ok && again.session.seatId).toBe(first.session.seatId);
+  });
+
+  test("admit seats an approved person, re-checking name and bans", () => {
+    const { store } = storeAt();
+    expect(store.admit("Sita", "10.0.0.2").ok).toBe(true);
+    expect(store.admit("sita", "10.0.0.3")).toEqual({ ok: false, reason: "name-taken" });
+
+    const ravi = store.join(CODE, "Ravi", "10.0.0.4");
+    if (!ravi.ok) throw new Error("expected join");
+    store.ban(ravi.session.seatId);
+    expect(store.admit("Ravi Again", "10.0.0.4")).toEqual({ ok: false, reason: "banned" });
+  });
+});

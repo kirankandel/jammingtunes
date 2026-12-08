@@ -26,7 +26,11 @@ export interface InviteStatus extends PersonalInvite {
   joined: boolean;
 }
 
-export type JoinFailure = "bad-code" | "invalid-name" | "name-taken" | "too-many-attempts" | "banned";
+export type JoinFailure = "bad-code" | "invalid-name" | "name-taken" | "too-many-attempts" | "banned" | "invite-only";
+
+// What the shared code does for a device without a seat. Personal invites always join directly,
+// and a device that already has a seat may always take it back.
+export type SharedCodePolicy = "open" | "approval" | "closed";
 
 // A ban blocks both the device (IP) and the person (seat, which personal invites reuse), so a
 // banned guest can neither rejoin with the shared code nor with their invite from another device.
@@ -56,7 +60,9 @@ export type RenameResult =
 
 export type JoinResult =
   | { ok: true; session: Session; token: string; replaced: Session[] }
-  | { ok: false; reason: JoinFailure };
+  | { ok: false; reason: JoinFailure }
+  // The code and name are fine; the host has to let them in (see `admit`).
+  | { ok: false; reason: "needs-approval"; name: string };
 
 export type CreateInviteResult =
   | { ok: true; invite: PersonalInvite }
@@ -152,7 +158,7 @@ export class SessionStore {
     return true;
   }
 
-  join(code: string, requestedName: string, ip: string): JoinResult {
+  join(code: string, requestedName: string, ip: string, sharedCode: SharedCodePolicy = "open"): JoinResult {
     if (this.#isLockedOut(ip)) return { ok: false, reason: "too-many-attempts" };
     this.#dropExpired();
 
@@ -165,6 +171,14 @@ export class SessionStore {
     }
     // Checked only after the code is known to be right, so a ban doesn't reveal valid codes.
     if (this.#isBanned(ip, invite?.seatId)) return { ok: false, reason: "banned" };
+
+    if (!invite && sharedCode !== "open" && !this.#byIp.has(ip)) {
+      if (sharedCode === "closed") return { ok: false, reason: "invite-only" };
+      const name = normalizeName(requestedName);
+      if (!isValidName(name)) return { ok: false, reason: "invalid-name" };
+      if (this.#isNameTaken(name)) return { ok: false, reason: "name-taken" };
+      return { ok: false, reason: "needs-approval", name };
+    }
 
     return invite ? this.#joinWithInvite(invite, ip) : this.#joinWithSessionCode(requestedName, ip);
   }
@@ -195,6 +209,13 @@ export class SessionStore {
     for (const session of replaced) this.#remove(session);
 
     return { ok: true, ...this.#seat(invite.seatId, invite.name, ip), replaced: [...replaced] };
+  }
+
+  // Seats someone the host approved. Checks run again: things may have changed while they waited.
+  admit(requestedName: string, ip: string): JoinResult {
+    this.#dropExpired();
+    if (this.#isBanned(ip, undefined)) return { ok: false, reason: "banned" };
+    return this.#joinWithSessionCode(requestedName, ip);
   }
 
   findByToken(token: string | undefined): Session | null {

@@ -423,6 +423,20 @@ a.button-primary:hover,
   align-items: center;
 }
 
+.waiting-list {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--signal);
+}
+
+.waiting-list .bans-label {
+  color: var(--signal);
+}
+
+.waiting-list .person-row:last-child {
+  border-bottom: 0;
+}
+
 .bans {
   margin-top: var(--space-4);
 }

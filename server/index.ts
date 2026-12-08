@@ -1,4 +1,5 @@
-import { handleJoin, handleMe, normalizeIp, readCookie, SESSION_COOKIE } from "./http";
+import { handleJoin, handleMe, joinFailureMessage, normalizeIp, readCookie, seatCookie, SESSION_COOKIE } from "./http";
+import { JoinRequests } from "./join-requests";
 import { handleCreateInvite, handleRevokeInvite, listInviteViews } from "./host-api";
 import { buildInvite, inviteBaseUrl } from "./invite";
 import { findLanAddresses, isHostRequest, joinUrls } from "./network";
@@ -9,7 +10,7 @@ import { buildPeopleView, handleBan, handleKick, handleRename, handleUnban, type
 import { applyPlayerCommand, parsePlayerCommand } from "./player-commands";
 import { TrackQueue } from "./queue";
 import { handleAddTrack, handleHostRemoveTrack, handleRemoveTrack, HOST_IDENTITY } from "./queue-api";
-import { createAccessCode, SessionStore, type Session } from "./sessions";
+import { createAccessCode, SessionStore, type Session, type SharedCodePolicy } from "./sessions";
 import { SocketRegistry, type RoomState, type SocketData } from "./sockets";
 import { serveStatic } from "./static";
 
@@ -22,6 +23,7 @@ const queue = new TrackQueue();
 const playback = new Playback(queue);
 const settings: HostSettings = { sharedQr: true, volume: 80 };
 const devices = new DeviceNames(pushPeople);
+const joinRequests = new JoinRequests();
 
 const snapshots = new SnapshotStore();
 const resumed = restoreSavedSession(snapshots.load());
@@ -49,6 +51,7 @@ function restoreSavedSession(snapshot: Snapshot | null): boolean {
 // preferences (mode, sharing, volume) carry over because they belong to the host, not the party.
 function startNewSession(): void {
   sockets.kickAllGuests("session-ended");
+  joinRequests.clear();
   sessions.reset(createAccessCode());
   queue.clear();
   playback.clear();
@@ -59,6 +62,8 @@ function startNewSession(): void {
 const TRACK_PATH = /^\/api\/queue\/([\w-]+)$/;
 const HOST_INVITE_PATH = /^\/api\/host\/invites\/(\d{6})$/;
 const HOST_PERSON_PATH = /^\/api\/host\/people\/([\w-]+)\/(rename|kick|ban)$/;
+const HOST_REQUEST_PATH = /^\/api\/host\/requests\/([\w-]+)\/(approve|decline)$/;
+const JOIN_REQUEST_PATH = /^\/api\/join\/requests\/([\w-]+)$/;
 const HOST_BAN_PATH = /^\/api\/host\/bans\/([\w-]+)$/;
 const HOST_TRACK_PATH = /^\/api\/host\/queue\/([\w-]+)$/;
 
@@ -69,14 +74,14 @@ function hostInviteBaseUrl(): string {
 
 // Seats or invites changed: the deck's invite list needs refreshing and the session saving.
 function onSessionsChanged(): void {
-  activeBans = sessions.listBans().length;
+  lastListSizes = listSizes();
   sockets.sendToPlayer({ type: "invites", invites: listInviteViews(sessions, hostInviteBaseUrl()) });
   pushPeople();
   saver.schedule();
 }
 
 function peopleView() {
-  return buildPeopleView(sessions, queue, {
+  return buildPeopleView(sessions, queue, joinRequests.list(), {
     deviceName: (ip) => devices.get(ip),
     isOnline: (tokenHash) => sockets.isOnline(tokenHash),
   });
@@ -100,6 +105,56 @@ function onPersonRenamed(person: Session): void {
   playback.renameOwner(person.seatId, person.name);
   onSessionsChanged();
   publishRoom();
+}
+
+// Shared QR on: the host lets each shared-code joiner in. Off: personal invites only.
+function sharedCodePolicy(): SharedCodePolicy {
+  return settings.sharedQr ? "approval" : "closed";
+}
+
+function requestApproval(name: string, ip: string): Response {
+  const created = joinRequests.create(name, ip);
+  if (!created.ok) {
+    const message =
+      created.reason === "too-many-requests"
+        ? "You've asked several times already. Wait a few minutes, or ask the host for a personal invite."
+        : "Too many people are waiting. Try again in a minute.";
+    return Response.json({ error: message, reason: created.reason }, { status: 429 });
+  }
+  pushPeople();
+  return Response.json({ pending: true, requestId: created.request.id, name: created.request.name }, { status: 202 });
+}
+
+function decideRequest(id: string, decision: "approve" | "decline"): Response {
+  const request = joinRequests.take(id);
+  if (!request) return Response.json({ error: "That request has expired or was withdrawn." }, { status: 404 });
+
+  if (decision === "decline") {
+    joinRequests.answer(request, { status: "declined" });
+    pushPeople();
+    return new Response(null, { status: 204 });
+  }
+
+  const result = sessions.admit(request.name, request.ip);
+  if (!result.ok) {
+    const message = result.reason === "needs-approval" ? "Couldn't seat them." : joinFailureMessage(result.reason);
+    joinRequests.answer(request, { status: "failed", message });
+    pushPeople();
+    return Response.json({ error: message }, { status: 409 });
+  }
+  for (const replaced of result.replaced) sockets.kickGuest(replaced.tokenHash);
+  joinRequests.answer(request, { status: "approved", token: result.token, name: result.session.name });
+  onSessionsChanged();
+  return new Response(null, { status: 204 });
+}
+
+// With sharing switched off, nobody can come in through the shared code, so the waiting are told.
+function turnAwayWaiting(): void {
+  for (const waiting of joinRequests.list()) {
+    const request = joinRequests.take(waiting.id);
+    if (request) joinRequests.answer(request, { status: "failed", message: joinFailureMessage("invite-only") });
+  }
+  pushPeople();
 }
 
 // A ban also clears the songs they had waiting; kicked or suspended people keep theirs, since they may return.
@@ -137,9 +192,25 @@ const server = Bun.serve<SocketData>({
     if (pathname === "/healthz") return Response.json({ ok: true });
 
     if (pathname === "/api/join" && request.method === "POST") {
-      const response = await handleJoin(request, ip, sessions, (replaced) => sockets.kickGuest(replaced.tokenHash));
+      const response = await handleJoin(request, ip, sessions, {
+        sharedCode: sharedCodePolicy(),
+        onTakeover: (replaced) => sockets.kickGuest(replaced.tokenHash),
+        requestApproval,
+      });
       if (response.ok) onSessionsChanged();
       return response;
+    }
+
+    const joinRequestMatch = JOIN_REQUEST_PATH.exec(pathname);
+    if (joinRequestMatch?.[1] && request.method === "GET") {
+      const outcome = joinRequests.check(joinRequestMatch[1], ip);
+      if (!outcome) return Response.json({ status: "gone" }, { status: 404 });
+      if (outcome.status !== "approved") return Response.json(outcome);
+      return Response.json({ status: "approved", name: outcome.name }, { headers: { "Set-Cookie": seatCookie(outcome.token) } });
+    }
+    if (joinRequestMatch?.[1] && request.method === "DELETE") {
+      if (joinRequests.cancel(joinRequestMatch[1], ip)) pushPeople();
+      return new Response(null, { status: 204 });
     }
 
     if (pathname === "/api/me" && request.method === "GET") {
@@ -184,6 +255,10 @@ const server = Bun.serve<SocketData>({
         if (action === "rename") return handleRename(request, seatId, sessions, onPersonRenamed);
         if (action === "ban") return handleBan(request, seatId, sessions, onPersonRemoved);
         return handleKick(seatId, sessions, onPersonRemoved);
+      }
+      const requestMatch = HOST_REQUEST_PATH.exec(pathname);
+      if (requestMatch?.[1] && request.method === "POST") {
+        return decideRequest(requestMatch[1], requestMatch[2] === "approve" ? "approve" : "decline");
       }
       const banMatch = HOST_BAN_PATH.exec(pathname);
       if (banMatch?.[1] && request.method === "DELETE") {
@@ -255,6 +330,7 @@ const server = Bun.serve<SocketData>({
         const changed =
           command.type === "shared-qr" ? setSetting("sharedQr", command.enabled) : setSetting("volume", command.volume);
         if (changed) publishRoom();
+        if (changed && command.type === "shared-qr" && !command.enabled) turnAwayWaiting();
         return;
       }
 
@@ -287,15 +363,15 @@ const server = Bun.serve<SocketData>({
   },
 });
 
-// Suspensions lift on their own; refresh the deck's list (and the save) when one does.
-const SUSPENSION_CHECK_MS = 30_000;
-let activeBans = sessions.listBans().length;
+// Suspensions lift and join requests expire on their own; refresh the deck when either happens.
+const EXPIRY_CHECK_MS = 15_000;
+function listSizes(): string {
+  return `${sessions.listBans().length}:${joinRequests.list().length}`;
+}
+let lastListSizes = listSizes();
 setInterval(() => {
-  const now = sessions.listBans().length;
-  if (now === activeBans) return;
-  activeBans = now;
-  onSessionsChanged();
-}, SUSPENSION_CHECK_MS).unref();
+  if (listSizes() !== lastListSizes) onSessionsChanged();
+}, EXPIRY_CHECK_MS).unref();
 
 printBanner(server.port ?? port, sessions.accessCode, resumed);
 console.log(`  Session saved to ${snapshots.path}\n`);

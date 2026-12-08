@@ -86,6 +86,11 @@ async function join(event) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code: readCode(), name: nameInput.value }),
     });
+    if (response.status === 202) {
+      const { requestId, name } = await response.json();
+      waitForHost(requestId, name);
+      return;
+    }
     if (response.ok) {
       location.replace(ROOM_URL);
       return;
@@ -97,6 +102,62 @@ async function join(event) {
   }
   refreshState();
 }
+
+// --- Waiting for the host's approval --------------------------------------------
+
+const WAIT_POLL_MS = 2000;
+const waitingPanel = document.getElementById("waiting");
+let pendingRequestId = null;
+
+function waitForHost(requestId, name) {
+  pendingRequestId = requestId;
+  document.getElementById("waiting-name").textContent = name;
+  form.hidden = true;
+  waitingPanel.hidden = false;
+  setTimeout(pollRequest, WAIT_POLL_MS);
+}
+
+function stopWaiting(message) {
+  pendingRequestId = null;
+  waitingPanel.hidden = true;
+  form.hidden = false;
+  refreshState();
+  if (message) showError(message);
+}
+
+async function pollRequest() {
+  const requestId = pendingRequestId;
+  if (!requestId) return;
+  let answer;
+  try {
+    const response = await fetch(`/api/join/requests/${encodeURIComponent(requestId)}`);
+    answer = await response.json();
+  } catch (error) {
+    // A blip on the Wi-Fi shouldn't end the wait; keep asking.
+    console.warn("Couldn't check the join request:", error);
+    if (pendingRequestId === requestId) setTimeout(pollRequest, WAIT_POLL_MS);
+    return;
+  }
+  if (pendingRequestId !== requestId) return;
+
+  if (answer.status === "waiting") return void setTimeout(pollRequest, WAIT_POLL_MS);
+  if (answer.status === "approved") return location.replace(ROOM_URL);
+  if (answer.status === "declined") return stopWaiting("The host didn't let you in this time.");
+  if (answer.status === "failed") return stopWaiting(answer.message);
+  stopWaiting("Your request expired. Ask again when the host is at the deck.");
+}
+
+async function cancelWaiting() {
+  const requestId = pendingRequestId;
+  stopWaiting(null);
+  try {
+    await fetch(`/api/join/requests/${encodeURIComponent(requestId)}`, { method: "DELETE" });
+  } catch (error) {
+    console.warn("Couldn't withdraw the join request:", error);
+  }
+}
+
+document.getElementById("waiting-cancel").addEventListener("click", cancelWaiting);
 
 async function skipIfAlreadySeated() {
   const response = await fetch("/api/me");

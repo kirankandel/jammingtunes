@@ -49,6 +49,12 @@
           </button>
         </form>
 
+        <div class="waiting" id="waiting" role="status" aria-live="polite" hidden>
+          <p class="waiting-label"><span class="waiting-dot" aria-hidden="true"></span>Waiting for the host</p>
+          <p class="waiting-body">You've asked to join as <strong id="waiting-name"></strong>. The host lets each new guest in. This page moves on by itself.</p>
+          <button class="text-link" id="waiting-cancel" type="button">Cancel</button>
+        </div>
+
         <p class="footnote">One device, one seat. Joining from a new tab moves your seat there.</p>
       </section>
     </main>
