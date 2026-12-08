@@ -272,6 +272,15 @@ a.button-primary:hover,
   gap: var(--space-7);
 }
 
+/* The sidebar's gap already separates sections; forms carry no extra margin here. */
+.sidebar .add {
+  margin-bottom: 0;
+}
+
+.sidebar .add + .invite-list {
+  margin-top: var(--space-3);
+}
+
 .join-card {
   padding: var(--space-5);
   border: 1px solid var(--ink);

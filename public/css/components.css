@@ -248,7 +248,9 @@
 }
 
 /* Add a track */
+/* Positioned so search results can drop below the field. */
 .add {
+  position: relative;
   margin-bottom: var(--space-7);
 }
 
@@ -299,10 +301,6 @@
 .add-button:disabled {
   cursor: progress;
   background: var(--ink-soft);
-}
-
-.add {
-  position: relative;
 }
 
 /* Search results drop below the field, like a record-shop card index. */
