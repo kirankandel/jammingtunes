@@ -9,6 +9,8 @@ export interface Session {
   name: string;
   ip: string;
   joinedAt: number;
+  // Refreshed whenever the guest checks in or reconnects; seats idle past SEAT_LIFETIME_MS are dropped.
+  lastSeenAt: number;
 }
 
 // A personal invite created by the host. The code *is* the identity: whoever joins with it
@@ -35,6 +37,10 @@ export type CreateInviteResult =
   | { ok: false; reason: "invalid-name" | "name-taken" };
 
 export const NAME_MAX_LENGTH = 24;
+// How long a seat survives without being seen. The seat cookie uses the same lifetime, so a seat
+// never outlives its cookie. Without this, a saved seat would stay bound to its IP indefinitely,
+// and whichever device the router later hands that IP to would inherit the name and songs.
+export const SEAT_LIFETIME_MS = 12 * 60 * 60 * 1000;
 const MAX_FAILED_ATTEMPTS = 5;
 const ATTEMPT_WINDOW_MS = 60_000;
 const VALID_NAME = /^[\p{L}\p{N}][\p{L}\p{N} '._-]*$/u;
@@ -93,15 +99,26 @@ export class SessionStore {
 
   restore(snapshot: SessionSnapshot): void {
     this.reset(snapshot.accessCode);
-    for (const session of snapshot.sessions) {
+    for (const saved of snapshot.sessions) {
+      // Saves from before lastSeenAt existed fall back to the join time.
+      const session = { ...saved, lastSeenAt: saved.lastSeenAt ?? saved.joinedAt };
       this.#byTokenHash.set(session.tokenHash, session);
       this.#byIp.set(session.ip, session);
     }
     for (const invite of snapshot.invites) this.#invites.set(invite.code, invite);
+    this.#dropExpired();
+  }
+
+  // Marks the seat as active, extending its lifetime. Returns false if it had already expired.
+  touch(session: Session): boolean {
+    if (this.#isExpired(session)) return false;
+    session.lastSeenAt = this.#now();
+    return true;
   }
 
   join(code: string, requestedName: string, ip: string): JoinResult {
     if (this.#isLockedOut(ip)) return { ok: false, reason: "too-many-attempts" };
+    this.#dropExpired();
 
     const invite = this.#invites.get(code);
     // Failures age out of the window but are never cleared by a success: anyone who knows the
@@ -143,10 +160,18 @@ export class SessionStore {
   }
 
   findByToken(token: string | undefined): Session | null {
-    return token ? (this.#byTokenHash.get(hashToken(token)) ?? null) : null;
+    if (!token) return null;
+    const session = this.#byTokenHash.get(hashToken(token));
+    if (!session) return null;
+    if (this.#isExpired(session)) {
+      this.#remove(session);
+      return null;
+    }
+    return session;
   }
 
   createInvite(requestedName: string): CreateInviteResult {
+    this.#dropExpired();
     const name = normalizeName(requestedName);
     if (!isValidName(name)) return { ok: false, reason: "invalid-name" };
     if (this.#isNameTaken(name)) return { ok: false, reason: "name-taken" };
@@ -167,6 +192,7 @@ export class SessionStore {
   }
 
   listInvites(): InviteStatus[] {
+    this.#dropExpired();
     return [...this.#invites.values()]
       .map((invite) => ({ ...invite, joined: this.#findBySeatId(invite.seatId) !== null }))
       .sort((a, b) => a.createdAt - b.createdAt);
@@ -174,7 +200,8 @@ export class SessionStore {
 
   #seat(seatId: string, name: string, ip: string): { session: Session; token: string } {
     const token = randomBytes(24).toString("base64url");
-    const session: Session = { seatId, tokenHash: hashToken(token), name, ip, joinedAt: this.#now() };
+    const now = this.#now();
+    const session: Session = { seatId, tokenHash: hashToken(token), name, ip, joinedAt: now, lastSeenAt: now };
     this.#byTokenHash.set(session.tokenHash, session);
     this.#byIp.set(ip, session);
     return { session, token };
@@ -183,6 +210,16 @@ export class SessionStore {
   #remove(session: Session): void {
     this.#byTokenHash.delete(session.tokenHash);
     if (this.#byIp.get(session.ip) === session) this.#byIp.delete(session.ip);
+  }
+
+  #isExpired(session: Session): boolean {
+    return this.#now() - session.lastSeenAt > SEAT_LIFETIME_MS;
+  }
+
+  #dropExpired(): void {
+    for (const session of [...this.#byIp.values()]) {
+      if (this.#isExpired(session)) this.#remove(session);
+    }
   }
 
   #findBySeatId(seatId: string): Session | null {

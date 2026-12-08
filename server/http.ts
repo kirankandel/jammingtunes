@@ -1,10 +1,10 @@
-import type { JoinFailure, Session, SessionStore } from "./sessions";
+import { SEAT_LIFETIME_MS, type JoinFailure, type Session, type SessionStore } from "./sessions";
 
 export const SESSION_COOKIE = "jt_seat";
 
 // Long enough to outlast a party with the browser closed; renewed on every visit (see handleMe),
 // so an active guest never expires mid-session.
-const SEAT_COOKIE_MAX_AGE_SECONDS = 12 * 60 * 60;
+const SEAT_COOKIE_MAX_AGE_SECONDS = SEAT_LIFETIME_MS / 1000;
 
 // Plain http on a LAN, so no Secure flag; HttpOnly keeps it from page scripts and
 // SameSite=Strict keeps other sites from riding on it.

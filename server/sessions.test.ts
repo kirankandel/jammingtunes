@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createAccessCode, SessionStore } from "./sessions";
+import { createAccessCode, SEAT_LIFETIME_MS, SessionStore } from "./sessions";
 
 const CODE = "482913";
 
@@ -180,7 +180,7 @@ describe("SessionStore personal invites", () => {
     const kiran = joined(store.join(CODE, "Kiran", "10.0.0.2"));
     if (!invite.ok) throw new Error("expected invite");
 
-    const restored = new SessionStore("000000");
+    const restored = new SessionStore("000000", () => 0);
     restored.restore(JSON.parse(JSON.stringify(store.toSnapshot())));
 
     expect(restored.accessCode).toBe(CODE);
@@ -199,5 +199,76 @@ describe("SessionStore personal invites", () => {
     expect(store.findByToken(kiran.token)).toBeNull();
     expect(store.listInvites()).toEqual([]);
     expect(store.join(CODE, "Kiran", "10.0.0.2")).toEqual({ ok: false, reason: "bad-code" });
+  });
+});
+
+describe("SessionStore seat expiry", () => {
+  function joined(result: ReturnType<SessionStore["join"]>) {
+    if (!result.ok) throw new Error(`expected join to succeed, got ${result.reason}`);
+    return result;
+  }
+
+  test("a seat idle for longer than its lifetime is gone, and its token stops working", () => {
+    const { store, advance } = storeAt();
+    const kiran = joined(store.join(CODE, "Kiran", "10.0.0.2"));
+    advance(SEAT_LIFETIME_MS + 1);
+    expect(store.findByToken(kiran.token)).toBeNull();
+  });
+
+  test("checking in keeps an active seat alive past the original lifetime", () => {
+    const { store, advance } = storeAt();
+    const kiran = joined(store.join(CODE, "Kiran", "10.0.0.2"));
+    advance(SEAT_LIFETIME_MS - 1000);
+    expect(store.touch(kiran.session)).toBe(true);
+    advance(SEAT_LIFETIME_MS - 1000);
+    expect(store.findByToken(kiran.token)?.name).toBe("Kiran");
+  });
+
+  test("a device that later gets a stale seat's IP joins as a new person, not as the old one", () => {
+    const { store, advance } = storeAt();
+    const kiran = joined(store.join(CODE, "Kiran", "10.0.0.2"));
+    advance(SEAT_LIFETIME_MS + 1);
+
+    const stranger = joined(store.join(CODE, "Mira", "10.0.0.2"));
+    expect(stranger.session.name).toBe("Mira");
+    expect(stranger.session.seatId).not.toBe(kiran.session.seatId);
+    expect(stranger.replaced).toEqual([]);
+  });
+
+  test("a stale seat frees its name", () => {
+    const { store, advance } = storeAt();
+    store.join(CODE, "Kiran", "10.0.0.2");
+    advance(SEAT_LIFETIME_MS + 1);
+    expect(store.join(CODE, "Kiran", "10.0.0.3").ok).toBe(true);
+  });
+
+  test("restoring a saved session drops seats that went stale while it was saved", () => {
+    const { store } = storeAt(0);
+    store.join(CODE, "Kiran", "10.0.0.2");
+    const saved = JSON.parse(JSON.stringify(store.toSnapshot()));
+
+    const restored = new SessionStore("000000", () => SEAT_LIFETIME_MS + 1);
+    restored.restore(saved);
+    expect(restored.toSnapshot().sessions).toEqual([]);
+    expect(restored.join(CODE, "Mira", "10.0.0.2")).toMatchObject({ ok: true, replaced: [] });
+  });
+
+  test("a stale seat can't be refreshed back to life", () => {
+    const { store, advance } = storeAt();
+    const kiran = joined(store.join(CODE, "Kiran", "10.0.0.2"));
+    advance(SEAT_LIFETIME_MS + 1);
+    expect(store.touch(kiran.session)).toBe(false);
+  });
+
+  test("personal invites outlive their seat: the person can come back with the code", () => {
+    const { store, advance } = storeAt();
+    const invite = store.createInvite("Kiran");
+    if (!invite.ok) throw new Error("expected invite");
+    joined(store.join(invite.invite.code, "", "10.0.0.2"));
+    advance(SEAT_LIFETIME_MS + 1);
+
+    const back = joined(store.join(invite.invite.code, "", "10.0.0.9"));
+    expect(back.session.name).toBe("Kiran");
+    expect(back.session.seatId).toBe(invite.invite.seatId);
   });
 });

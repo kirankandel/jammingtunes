@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { handleMe, seatCookie } from "./http";
 
-const session = { seatId: "s1", tokenHash: "hash-of-tok123", name: "Kiran", ip: "10.0.0.2", joinedAt: 0 };
+const session = { seatId: "s1", tokenHash: "hash-of-tok123", name: "Kiran", ip: "10.0.0.2", joinedAt: 0, lastSeenAt: 0 };
 
 describe("seat cookie", () => {
   test("survives closing the browser for 12 hours and stays out of reach of scripts and other sites", () => {

@@ -109,7 +109,10 @@ const server = Bun.serve<SocketData>({
       return response;
     }
 
-    if (pathname === "/api/me" && request.method === "GET") return handleMe(session, seatToken);
+    if (pathname === "/api/me" && request.method === "GET") {
+      if (session && sessions.touch(session)) saver.schedule();
+      return handleMe(session, seatToken);
+    }
 
     // The shared session QR. Guests only get it while the host allows sharing; the host
     // always can, so the deck can preview it before switching sharing back on.
@@ -161,7 +164,8 @@ const server = Bun.serve<SocketData>({
     }
 
     if (pathname === "/ws") {
-      if (!session) return new Response("Not seated", { status: 401 });
+      if (!session || !sessions.touch(session)) return new Response("Not seated", { status: 401 });
+      saver.schedule();
       const data: SocketData = { role: "guest", tokenHash: session.tokenHash, seatId: session.seatId, name: session.name };
       return server.upgrade(request, { data }) ? undefined : new Response("Expected a WebSocket", { status: 426 });
     }
