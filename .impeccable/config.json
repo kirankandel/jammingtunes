@@ -1,0 +1,80 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "public"
+        ],
+        "createdAt": "2026-12-08T17:50:25.584Z",
+        "reason": "Liner Notes paper-and-ink world chosen for this project; cream paper is the intended sleeve stock"
+      },
+      {
+        "rule": "italic-serif-display",
+        "value": "*",
+        "files": [
+          "public/room.html"
+        ],
+        "createdAt": "2026-12-08T17:50:25.666Z",
+        "reason": "Italic only on the guest's name in the greeting, the deliberate Liner Notes flourish"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "public/room.html"
+        ],
+        "createdAt": "2026-12-08T17:50:25.705Z",
+        "reason": "Now-playing art img is hidden until JS sets its src"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "public/player.html"
+        ],
+        "createdAt": "2026-12-08T17:50:25.742Z",
+        "reason": "The .screen frame holds a full-bleed video iframe by design"
+      },
+      {
+        "rule": "hard-offset-shadow",
+        "value": "*",
+        "files": [
+          "public"
+        ],
+        "createdAt": "2026-12-08T17:50:32.563Z",
+        "reason": "Liner Notes record-sleeve offset is the project's committed depth language"
+      },
+      {
+        "rule": "italic-serif-display",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-12-08T17:50:32.603Z",
+        "reason": "Italic only on 'record.' in the join headline, the deliberate Liner Notes flourish"
+      },
+      {
+        "rule": "repeating-stripes-gradient",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-12-08T17:50:32.642Z",
+        "reason": "Concentric grooves of the drawn vinyl record, not surface stripes"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-12-08T17:50:32.682Z",
+        "reason": "Pulses only while a real join request is waiting on the host"
+      }
+    ]
+  }
+}

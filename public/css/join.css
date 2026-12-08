@@ -17,7 +17,7 @@
   width: 360px;
   aspect-ratio: 1;
   top: -150px;
-  right: -190px;
+  right: -215px;
   border-radius: 50%;
   background:
     radial-gradient(circle, var(--signal) 0 13%, var(--paper) 13% 14%, transparent 14%),
@@ -42,7 +42,7 @@
   color: var(--ink-soft);
   border-bottom: 1px solid var(--ink);
   padding-bottom: var(--space-2);
-  margin-right: 120px;
+  margin-right: 160px;
 }
 
 .title {

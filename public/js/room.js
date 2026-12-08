@@ -103,8 +103,8 @@ function renderTrack(track, index) {
 
   const text = element("div");
   const isMine = track.addedBy.seatId === mySeatId;
-  const meta = element("p", "track-meta", `${track.channel} · `);
-  meta.append(element("span", isMine ? "by-you" : "", isMine ? "added by you" : `added by ${track.addedBy.name}`));
+  const meta = element("p", "track-meta", track.channel);
+  meta.append(element("span", isMine ? "track-owner by-you" : "track-owner", isMine ? "added by you" : `added by ${track.addedBy.name}`));
   text.append(element("p", "track-title", track.title), meta);
 
   item.append(number, art, text);

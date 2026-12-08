@@ -40,6 +40,7 @@ function renderWaitingRow(request) {
     Object.assign(document.createElement("div"), { className: "person-meta", textContent: request.ip }),
   );
   const letIn = actionButton("Let in", "approve", request);
+  letIn.className = "button button-primary button-small";
   const turnAway = actionButton("Turn away", "decline", request);
   row.append(text, letIn, turnAway);
   return row;
@@ -88,7 +89,7 @@ function renderPersonRow(person) {
     Object.assign(document.createElement("div"), { className: "person-meta", textContent: details }),
   );
 
-  row.append(text, actionButton("Rename", "rename", person), actionButton("Kick", "kick", person), actionButton("Block", "block", person));
+  row.append(text, actionButton("Rename", "rename", person), dangerButton("Kick", "kick", person), dangerButton("Block", "block", person));
   return row;
 }
 
@@ -114,6 +115,12 @@ function actionButton(label, action, subject) {
   button.textContent = label;
   button.dataset.action = action;
   button.setAttribute("aria-label", `${label} ${subject.name}`);
+  return button;
+}
+
+function dangerButton(label, action, subject) {
+  const button = actionButton(label, action, subject);
+  button.dataset.tone = "danger";
   return button;
 }
 

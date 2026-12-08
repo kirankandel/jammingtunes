@@ -28,7 +28,6 @@
           <div id="yt-player" class="yt-frame"></div>
 
           <div class="screen-card" id="idle-card">
-            <p class="screen-eyebrow">Side A · empty</p>
             <p class="screen-title">The needle is waiting.</p>
             <p class="screen-body">Anything added from a phone, laptop or this deck starts here automatically.</p>
           </div>
@@ -53,8 +52,8 @@
           <div class="progress-times"><span id="time-position">0:00</span><span id="time-duration">0:00</span></div>
 
           <div class="controls">
-            <button class="button" id="play-pause" type="button" disabled>Pause</button>
-            <button class="button" id="skip" type="button" disabled>Skip</button>
+            <button class="button" id="play-pause" type="button" title="Pause or play (Space)" aria-keyshortcuts="Space" disabled>Pause</button>
+            <button class="button" id="skip" type="button" title="Skip (N)" aria-keyshortcuts="N" disabled>Skip</button>
             <label class="volume">
               <span class="volume-label">Volume</span>
               <input class="volume-slider" id="volume" type="range" min="0" max="100" step="1" value="80" />
@@ -64,6 +63,10 @@
       </section>
 
       <aside class="sidebar">
+        <section class="waiting-list" id="waiting" aria-labelledby="waiting-label" hidden>
+          <p class="bans-label" id="waiting-label">Waiting to join</p>
+          <ul class="invite-list" id="waiting-list"></ul>
+        </section>
         <form class="add" id="add-form" novalidate>
           <label class="section-label" for="link"><span>Add a track</span><span class="side">as Host</span></label>
           <div class="add-row">
@@ -101,10 +104,6 @@
 
         <section aria-labelledby="people-label">
           <p class="section-label" id="people-label"><span>People</span><span class="side" id="people-count">nobody yet</span></p>
-          <div class="waiting-list" id="waiting" hidden>
-            <p class="bans-label">Waiting to join</p>
-            <ul class="invite-list" id="waiting-list"></ul>
-          </div>
           <ul class="invite-list" id="people-list"></ul>
           <p class="upnext-note" id="people-empty">Guests appear here when they join.</p>
           <p class="add-message" id="people-message" role="status" hidden></p>
@@ -130,7 +129,6 @@
 
     <div class="start" id="start">
       <div class="start-card">
-        <p class="screen-eyebrow">Host deck</p>
         <h2 class="start-title">Ready when you are.</h2>
         <p class="screen-body">Browsers need one click before they'll play sound. Keep this tab open — it's the speaker for the room.</p>
         <button class="button button-primary start-button" id="start-button" type="button">Start the session</button>
@@ -147,7 +145,6 @@
     </div>
 
     <dialog class="invite" id="invite-dialog" aria-labelledby="invite-dialog-title">
-      <p class="invite-eyebrow" id="invite-dialog-eyebrow">Personal invite</p>
       <h2 class="invite-title" id="invite-dialog-title">For Kiran</h2>
       <div class="invite-qr" id="invite-dialog-qr" aria-hidden="true"></div>
       <p class="invite-code" id="invite-dialog-code">— — —</p>

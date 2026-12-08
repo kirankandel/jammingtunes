@@ -142,6 +142,10 @@
   text-overflow: ellipsis;
 }
 
+.track-owner {
+  display: block;
+}
+
 .track-meta .by-you {
   color: var(--signal);
 }

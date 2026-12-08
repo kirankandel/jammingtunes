@@ -4,9 +4,9 @@
   --paper-deep: #e8e1d3;
   --ink: #1b1a17;
   --ink-soft: #5c574d;
-  --ink-faint: #a39c8e;
+  --ink-faint: #6b6355;
   --rule: #cfc6b4;
-  --signal: #e2462b;
+  --signal: #b83218;
   --signal-ink: #fff7ef;
 
   --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
@@ -31,7 +31,7 @@
     --paper-deep: #1f1d16;
     --ink: #efe8da;
     --ink-soft: #b3ab9b;
-    --ink-faint: #6f695d;
+    --ink-faint: #8c8577;
     --rule: #34312a;
     --signal: #ff5a3c;
     --signal-ink: #1a0d08;
@@ -62,6 +62,20 @@ body {
 /* Components set their own display, which would otherwise override the hidden attribute. */
 [hidden] {
   display: none !important;
+}
+
+::selection {
+  background: var(--signal);
+  color: var(--signal-ink);
+}
+
+input,
+textarea {
+  caret-color: var(--signal);
+}
+
+:root {
+  accent-color: var(--signal);
 }
 
 :focus-visible {
