@@ -1,3 +1,4 @@
+import { attachSearch } from "./search.js";
 import { downloadInviteCard, fetchInvite, formatCode } from "./invite.js";
 
 const CLOSE_TAKEN_OVER = 4001;
@@ -45,7 +46,10 @@ function setStatus(state) {
 
 // --- Room rendering --------------------------------------------------------
 
+let queuedVideoIds = new Set();
+
 function renderRoom(room) {
+  queuedVideoIds = new Set([...room.queue.map((track) => track.videoId), ...(room.nowPlaying ? [room.nowPlaying.track.videoId] : [])]);
   renderQueue(room.queue);
   renderNowPlaying(room.nowPlaying);
   renderSharing(room.sharedQr);
@@ -335,6 +339,7 @@ async function checkIn() {
   if (!(await stillSeated())) leaveRoom();
 }
 
+attachSearch({ form: addForm, input: linkInput, queuedIds: () => queuedVideoIds });
 addForm.addEventListener("submit", addTrack);
 tracksEl.addEventListener("click", removeTrack);
 setInterval(tickProgress, 1000);

@@ -48,6 +48,14 @@ The files aren't signed with a paid developer certificate, so your computer warn
 The session (code, guests, invites, queue, settings) is saved between runs in your user data
 folder. Set `JT_DATA_DIR` to keep it elsewhere.
 
+### Song search
+
+Guests and the host can type a song name instead of pasting a link. By default this reads
+YouTube's public search page: nothing to set up, but it can stop working if YouTube changes that
+page (pasting a link still works). For the official route, create a YouTube Data API key in
+Google Cloud and start with `JT_YOUTUBE_API_KEY=<key>`; the free quota covers about 100
+searches a day.
+
 ## Who can join
 
 The **Shared QR** switch on the host deck decides:

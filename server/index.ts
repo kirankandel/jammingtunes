@@ -14,6 +14,7 @@ import { TrackQueue } from "./queue";
 import { handleAddTrack, handleHostRemoveTrack, handleRemoveTrack, HOST_IDENTITY } from "./queue-api";
 import { createAccessCode, SessionStore, type Session, type SharedCodePolicy } from "./sessions";
 import { SocketRegistry, type RoomState, type SocketData } from "./sockets";
+import { MAX_QUERY_LENGTH, SearchLimiter, SongSearch } from "./search";
 import { serveStatic } from "./static";
 import { renderTerminalQr } from "./terminal-qr";
 
@@ -33,6 +34,8 @@ const playback = new Playback(queue);
 const settings: HostSettings = { sharedQr: true, volume: 80 };
 const devices = new DeviceNames(pushPeople);
 const joinRequests = new JoinRequests();
+const songSearch = new SongSearch({ apiKey: process.env.JT_YOUTUBE_API_KEY?.trim() || null });
+const searchLimiter = new SearchLimiter();
 
 const snapshots = new SnapshotStore();
 const resumed = restoreSavedSession(snapshots.load());
@@ -166,6 +169,18 @@ function turnAwayWaiting(): void {
   pushPeople();
 }
 
+async function handleSearch(query: string, who: string): Promise<Response> {
+  if (query.length > MAX_QUERY_LENGTH * 2) return Response.json({ error: "That search is too long." }, { status: 400 });
+  if (!searchLimiter.allow(who)) {
+    return Response.json({ error: "That's a lot of searching. Give it a minute." }, { status: 429 });
+  }
+  const outcome = await songSearch.search(query);
+  if (!outcome.ok) {
+    return Response.json({ error: "Search isn't working right now. Paste a YouTube link instead." }, { status: 503 });
+  }
+  return Response.json({ results: outcome.results });
+}
+
 // A ban also clears the songs they had waiting; kicked or suspended people keep theirs, since they may return.
 function onPersonRemoved(person: Session, action: RemoveAction): void {
   sockets.kickGuest(person.tokenHash, "removed");
@@ -285,7 +300,13 @@ function serveOn(listenPort: number) {
         return Response.json({ error: "Unknown host action." }, { status: 404 });
       }
 
-      if (pathname.startsWith("/api/queue") && !session) {
+      if (pathname === "/api/search" && request.method === "GET") {
+      const isHost = isHostRequest(request, ip);
+      if (!session && !isHost) return Response.json({ error: "Join the session first." }, { status: 401 });
+      return handleSearch(new URL(request.url).searchParams.get("q") ?? "", isHost ? "host" : session!.seatId);
+    }
+
+    if (pathname.startsWith("/api/queue") && !session) {
         return Response.json({ error: "Join the session first." }, { status: 401 });
       }
 

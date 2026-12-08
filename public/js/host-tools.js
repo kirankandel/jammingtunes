@@ -2,13 +2,15 @@
 // Playback lives in player.js; this module only talks to /api/host/*.
 
 import { downloadInviteCard, formatCode } from "./invite.js";
+import { attachSearch } from "./search.js";
 
 const $ = (id) => document.getElementById(id);
 
 let invitesByCode = new Map();
 let dialogInvite = null;
 
-export function initHostTools() {
+export function initHostTools(queuedIds) {
+  attachSearch({ form: $("add-form"), input: $("link"), queuedIds });
   $("add-form").addEventListener("submit", addTrackAsHost);
   $("invite-form").addEventListener("submit", createInvite);
   $("invite-list").addEventListener("click", onInviteListClick);

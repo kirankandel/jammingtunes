@@ -426,7 +426,7 @@ ui.joinDownload.addEventListener("click", async () => {
 loadYouTubeApi();
 connect();
 loadInvite().then(() => room && renderSharing(room.sharedQr));
-initHostTools();
+initHostTools(() => new Set([...(room?.queue ?? []).map((track) => track.videoId), ...(room?.nowPlaying ? [room.nowPlaying.track.videoId] : [])]));
 rememberFolds();
 document.addEventListener("keydown", onDeckShortcut);
 initPeople();

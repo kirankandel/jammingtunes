@@ -74,6 +74,33 @@
         ],
         "createdAt": "2026-12-08T17:50:32.682Z",
         "reason": "Pulses only while a real join request is waiting on the host"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-12-08T17:59:56.424Z",
+        "reason": "Liner Notes paper-and-ink world chosen for this project; cream paper is the intended sleeve stock"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "public/room.html"
+        ],
+        "createdAt": "2026-12-08T17:59:56.461Z",
+        "reason": "Liner Notes paper-and-ink world chosen for this project; cream paper is the intended sleeve stock"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "public/player.html"
+        ],
+        "createdAt": "2026-12-08T17:59:56.498Z",
+        "reason": "Liner Notes paper-and-ink world chosen for this project; cream paper is the intended sleeve stock"
       }
     ]
   }
