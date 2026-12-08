@@ -40,6 +40,11 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
     return react(app, request, session.seatId, session.name);
   }
 
+  if (pathname === "/api/skip-vote" && request.method === "POST") {
+    if (!session) return JOIN_FIRST();
+    return voteToSkip(app, session.seatId);
+  }
+
   if (!pathname.startsWith("/api/queue")) return null;
   if (!session) return JOIN_FIRST();
 
@@ -73,5 +78,22 @@ async function react(app: App, request: Request, seatId: string, name: string): 
   // Too fast is not an error worth showing; the tap is simply dropped.
   if (!app.reactionLimiter.allow(seatId)) return new Response(null, { status: 429 });
   app.sockets.sendToPlayer({ type: "reaction", reaction: body.reaction, name });
+  return new Response(null, { status: 204 });
+}
+
+function voteToSkip(app: App, seatId: string): Response {
+  const current = app.playback.current;
+  if (!current) return Response.json({ error: "Nothing is playing." }, { status: 409 });
+  if (current.track.addedBy.seatId === seatId) {
+    return Response.json({ error: "You can't vote to skip your own song." }, { status: 409 });
+  }
+  app.skipVotes.vote(current.track.id, seatId);
+  const { count, needed } = app.skipVotes.view(current.track.id, app.sockets.onlineGuestCount);
+  if (count >= needed) {
+    app.playback.finish(current.track.id);
+    app.onQueueChanged();
+  } else {
+    app.publishRoom();
+  }
   return new Response(null, { status: 204 });
 }

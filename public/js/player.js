@@ -207,6 +207,7 @@ function applyRoom(next) {
   renderUpNext(room.queue.filter((track) => !hostRemoval.isPending(track.id)));
   renderNowPlaying(room.nowPlaying);
   renderHistory(room.history, queuedVideoIds(room));
+  renderSkipVotes(room.skipVotes);
   syncPlayer();
 }
 
@@ -504,4 +505,10 @@ function showReaction(reaction, name) {
   // A timer, not animationend: background tabs pause animations, and the floats would pile up.
   setTimeout(() => float.remove(), REACTION_LIFETIME_MS);
   $("reaction-layer").append(float);
+}
+
+function renderSkipVotes({ count, needed }) {
+  const label = $("skip-votes");
+  label.hidden = count === 0;
+  label.textContent = `Skip votes ${count} of ${needed}`;
 }

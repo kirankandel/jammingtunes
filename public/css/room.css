@@ -273,3 +273,27 @@
     animation: none;
   }
 }
+
+.skip-vote {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-2);
+}
+
+.skip-vote .text-button {
+  padding-left: 0;
+}
+
+.skip-vote .text-button:disabled {
+  color: var(--signal);
+  text-decoration: none;
+  cursor: default;
+}
+
+.skip-vote-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-soft);
+}

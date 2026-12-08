@@ -73,6 +73,7 @@ function renderRoom(serverRoom) {
   renderQueue(room.queue);
   renderNowPlaying(room.nowPlaying);
   renderYourTurn(room);
+  renderSkipVote(room);
   renderSharing(room.sharedQr);
 }
 
@@ -411,3 +412,36 @@ async function sendReaction(event) {
 }
 
 document.getElementById("reactions").addEventListener("click", sendReaction);
+
+// Voting the playing song off. Your own song has no vote button: you'd just be skipping yourself.
+function renderSkipVote(room) {
+  const box = document.getElementById("skip-vote");
+  const now = room.nowPlaying;
+  box.hidden = !now || !mySeatId || now.track.addedBy.seatId === mySeatId;
+  if (box.hidden) return;
+  const { count, needed, voterIds } = room.skipVotes;
+  const voted = voterIds.includes(mySeatId);
+  const button = document.getElementById("skip-vote-button");
+  button.disabled = voted;
+  button.textContent = voted ? "You voted to skip" : "Vote to skip";
+  document.getElementById("skip-vote-count").textContent =
+    count > 0 ? `${count} of ${needed} votes` : `${needed} votes skip it`;
+}
+
+async function voteToSkip() {
+  const button = document.getElementById("skip-vote-button");
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/skip-vote", { method: "POST" });
+    if (!response.ok) {
+      showAddMessage((await response.json().catch(() => null))?.error ?? "Couldn't vote right now.", "error");
+      button.disabled = false;
+    }
+  } catch (error) {
+    console.error(error);
+    showAddMessage("Couldn't reach the host to vote.", "error");
+    button.disabled = false;
+  }
+}
+
+document.getElementById("skip-vote-button").addEventListener("click", voteToSkip);
