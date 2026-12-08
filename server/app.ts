@@ -1,0 +1,174 @@
+import { DeviceNames } from "./device-names";
+import { listInviteViews } from "./host-api";
+import { inviteBaseUrl } from "./invite";
+import { JoinRequests } from "./join-requests";
+import { joinUrls } from "./network";
+import { buildPeopleView, type RemoveAction } from "./people-api";
+import { createDebouncedSaver, SnapshotStore, type HostSettings, type Snapshot } from "./persistence";
+import { Playback } from "./playback";
+import { TrackQueue } from "./queue";
+import { SearchLimiter, SongSearch } from "./search";
+import { createAccessCode, SessionStore, type Session, type SharedCodePolicy } from "./sessions";
+import { SocketRegistry, type RoomState } from "./sockets";
+
+// Suspensions lift and join requests expire on their own; the deck is refreshed when either happens.
+const EXPIRY_CHECK_MS = 15_000;
+
+export interface AppOptions {
+  youtubeApiKey: string | null;
+  /** Called after the host starts a new session, with the new access code. */
+  onNewSession: (accessCode: string) => void;
+}
+
+/**
+ * The party's shared state and what happens when it changes: who is seated, the queue, playback,
+ * the host's settings, and keeping the deck, the guests and the saved snapshot in step.
+ */
+export class App {
+  readonly sessions = new SessionStore(createAccessCode());
+  readonly sockets = new SocketRegistry();
+  readonly queue = new TrackQueue();
+  readonly playback = new Playback(this.queue);
+  readonly settings: HostSettings = { sharedQr: true, volume: 80 };
+  readonly devices = new DeviceNames(() => this.pushPeople());
+  readonly joinRequests = new JoinRequests();
+  readonly searchLimiter = new SearchLimiter();
+  readonly snapshots = new SnapshotStore();
+  readonly saver = createDebouncedSaver(() => this.snapshots.save(this.#takeSnapshot()));
+  readonly songSearch: SongSearch;
+  readonly resumed: boolean;
+  /** The port the server is listening on; set once listening starts. */
+  port = 0;
+
+  #onNewSession: (accessCode: string) => void;
+  #lastListSizes: string;
+
+  constructor(options: AppOptions) {
+    this.songSearch = new SongSearch({ apiKey: options.youtubeApiKey });
+    this.#onNewSession = options.onNewSession;
+    this.resumed = this.#restore(this.snapshots.load());
+    this.#lastListSizes = this.#listSizes();
+  }
+
+  // Everyone, every invite and the queue are dropped and a new code is issued; the host's
+  // preferences (mode, sharing, volume) carry over because they belong to the host, not the party.
+  startNewSession(): void {
+    this.sockets.kickAllGuests("session-ended");
+    this.joinRequests.clear();
+    this.sessions.reset(createAccessCode());
+    this.queue.clear();
+    this.playback.clear();
+    this.snapshots.save(this.#takeSnapshot());
+    this.#onNewSession(this.sessions.accessCode);
+  }
+
+  // Invite links must work from other devices, so the host's links always use the LAN address.
+  hostInviteBaseUrl(): string {
+    return inviteBaseUrl(null, joinUrls(this.port), this.port);
+  }
+
+  // Shared QR on: the host lets each shared-code joiner in. Off: personal invites only.
+  sharedCodePolicy(): SharedCodePolicy {
+    return this.settings.sharedQr ? "approval" : "closed";
+  }
+
+  roomState(): RoomState {
+    return {
+      queue: this.queue.tracks,
+      nowPlaying: this.playback.current,
+      mode: this.playback.mode,
+      sharedQr: this.settings.sharedQr,
+      volume: this.settings.volume,
+    };
+  }
+
+  peopleView() {
+    return buildPeopleView(this.sessions, this.queue, this.joinRequests.list(), {
+      deviceName: (ip) => this.devices.get(ip),
+      isOnline: (tokenHash) => this.sockets.isOnline(tokenHash),
+    });
+  }
+
+  setSetting<K extends keyof HostSettings>(key: K, value: HostSettings[K]): boolean {
+    if (this.settings[key] === value) return false;
+    this.settings[key] = value;
+    return true;
+  }
+
+  // The handlers below are passed around as callbacks, so they are bound arrow functions.
+
+  // The deck's People list: who is seated, online, and how many songs each has waiting.
+  pushPeople = (): void => {
+    this.sockets.sendToPlayer({ type: "people", people: this.peopleView() });
+  };
+
+  // Seats or invites changed: the deck's invite list needs refreshing and the session saving.
+  onSessionsChanged = (): void => {
+    this.#lastListSizes = this.#listSizes();
+    this.sockets.sendToPlayer({ type: "invites", invites: listInviteViews(this.sessions, this.hostInviteBaseUrl()) });
+    this.pushPeople();
+    this.saver.schedule();
+  };
+
+  // Room state changed: tell everyone and save. Queue counts in People change with it.
+  publishRoom = (): void => {
+    this.sockets.broadcastRoom(this.roomState());
+    this.pushPeople();
+    this.saver.schedule();
+  };
+
+  onQueueChanged = (): void => {
+    if (this.sockets.hasReadyPlayer) this.playback.startIfIdle();
+    this.publishRoom();
+  };
+
+  onPersonRenamed = (person: Session): void => {
+    this.sockets.renameGuest(person.tokenHash, person.name);
+    this.queue.renameOwner(person.seatId, person.name);
+    this.playback.renameOwner(person.seatId, person.name);
+    this.onSessionsChanged();
+    this.publishRoom();
+  };
+
+  // A ban also clears the songs they had waiting; kicked or suspended people keep theirs, since they may return.
+  onPersonRemoved = (person: Session, action: RemoveAction): void => {
+    this.sockets.kickGuest(person.tokenHash, "removed");
+    if (action === "ban") this.queue.removeAllBy(person.seatId);
+    this.onSessionsChanged();
+    this.publishRoom();
+  };
+
+  startExpiryCheck(): void {
+    setInterval(() => {
+      if (this.#listSizes() !== this.#lastListSizes) this.onSessionsChanged();
+    }, EXPIRY_CHECK_MS).unref();
+  }
+
+  /** Saves anything pending and closes the store; call before exiting. */
+  shutdown(): void {
+    this.saver.flush();
+    this.snapshots.close();
+  }
+
+  #listSizes(): string {
+    return `${this.sessions.listBans().length}:${this.joinRequests.list().length}`;
+  }
+
+  #takeSnapshot(): Snapshot {
+    return {
+      sessions: this.sessions.toSnapshot(),
+      queue: [...this.queue.tracks],
+      playback: this.playback.toSnapshot(),
+      settings: { ...this.settings },
+    };
+  }
+
+  #restore(snapshot: Snapshot | null): boolean {
+    if (!snapshot) return false;
+    this.sessions.restore(snapshot.sessions);
+    this.queue.restore(snapshot.queue);
+    this.playback.restore(snapshot.playback);
+    Object.assign(this.settings, snapshot.settings);
+    return true;
+  }
+}
