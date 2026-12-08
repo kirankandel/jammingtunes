@@ -1,0 +1,106 @@
+import type { ServerWebSocket } from "bun";
+import type { HostInviteView } from "./host-api";
+import type { NowPlaying, PlayMode } from "./playback";
+import type { QueuedTrack } from "./queue";
+
+export type SocketData = { role: "guest"; token: string; seatId: string; name: string } | { role: "player" };
+
+export interface RoomState {
+  queue: readonly QueuedTrack[];
+  nowPlaying: NowPlaying | null;
+  mode: PlayMode;
+  // Host switch: whether guests may show and download the shared session QR.
+  sharedQr: boolean;
+}
+
+export interface JoinInfo {
+  accessCode: string;
+  joinUrls: string[];
+}
+
+export type ServerMessage =
+  | { type: "welcome"; name: string; seatId: string; room: RoomState }
+  | { type: "host-welcome"; join: JoinInfo; room: RoomState }
+  | { type: "room"; room: RoomState }
+  | { type: "invites"; invites: HostInviteView[] }
+  | { type: "kicked"; reason: KickReason };
+
+export type KickReason = "taken-over" | "revoked";
+
+type Socket = ServerWebSocket<SocketData>;
+
+// Custom close code (4000–4999 is reserved for applications) so clients can tell
+// "your seat moved" apart from a network drop and not auto-reconnect.
+export const CLOSE_TAKEN_OVER = 4001;
+
+export class SocketRegistry {
+  readonly #guests = new Map<string, Socket>();
+  #player: Socket | null = null;
+  #playerReady = false;
+
+  attachGuest(socket: Socket, room: RoomState): void {
+    if (socket.data.role !== "guest") return;
+    this.kickGuest(socket.data.token);
+    this.#guests.set(socket.data.token, socket);
+    send(socket, { type: "welcome", name: socket.data.name, seatId: socket.data.seatId, room });
+  }
+
+  // One player at a time: a second host tab takes over, so two players never fight over the queue.
+  attachPlayer(socket: Socket, join: JoinInfo, room: RoomState): void {
+    if (this.#player) kick(this.#player);
+    this.#player = socket;
+    this.#playerReady = false;
+    send(socket, { type: "host-welcome", join, room });
+  }
+
+  // Browsers only allow sound after a click, so the player counts once the host pressed Start.
+  markPlayerReady(socket: Socket): void {
+    if (socket === this.#player) this.#playerReady = true;
+  }
+
+  get hasReadyPlayer(): boolean {
+    return this.#player !== null && this.#playerReady;
+  }
+
+  isActivePlayer(socket: Socket): boolean {
+    return socket === this.#player;
+  }
+
+  // Returns true when the active player left.
+  detach(socket: Socket): boolean {
+    if (socket.data.role === "guest") {
+      if (this.#guests.get(socket.data.token) === socket) this.#guests.delete(socket.data.token);
+      return false;
+    }
+    if (socket !== this.#player) return false;
+    this.#player = null;
+    this.#playerReady = false;
+    return true;
+  }
+
+  kickGuest(token: string, reason: KickReason = "taken-over"): void {
+    const existing = this.#guests.get(token);
+    if (!existing) return;
+    this.#guests.delete(token);
+    kick(existing, reason);
+  }
+
+  sendToPlayer(message: ServerMessage): void {
+    if (this.#player) send(this.#player, message);
+  }
+
+  broadcastRoom(room: RoomState): void {
+    const payload = JSON.stringify({ type: "room", room } satisfies ServerMessage);
+    for (const socket of this.#guests.values()) socket.send(payload);
+    this.#player?.send(payload);
+  }
+}
+
+function kick(socket: Socket, reason: KickReason = "taken-over"): void {
+  send(socket, { type: "kicked", reason });
+  socket.close(CLOSE_TAKEN_OVER, reason);
+}
+
+function send(socket: Socket, message: ServerMessage): void {
+  socket.send(JSON.stringify(message));
+}

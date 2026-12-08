@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>JammingTunes — Join the session</title>
+    <link rel="stylesheet" href="/css/tokens.css" />
+    <link rel="stylesheet" href="/css/join.css" />
+  </head>
+  <body>
+    <main class="sleeve">
+      <header class="catalog" aria-hidden="true">
+        <span>JammingTunes</span>
+        <span>JT–001</span>
+      </header>
+
+      <section class="intro">
+        <h1 class="title">Get on the <em>record.</em></h1>
+        <p class="lede">Enter the session code from the host's screen, then pick the name the room will see next to your songs.</p>
+      </section>
+
+      <section class="panel">
+        <form class="form" id="join-form" novalidate>
+          <div>
+            <div class="field-label" id="code-label">
+              <span>Session code</span><span class="side">6 digits</span>
+            </div>
+            <fieldset class="code" aria-labelledby="code-label" id="code">
+              <input class="digit" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="Digit 1" />
+              <input class="digit" inputmode="numeric" maxlength="1" aria-label="Digit 2" />
+              <input class="digit" inputmode="numeric" maxlength="1" aria-label="Digit 3" />
+              <span class="code-divider" aria-hidden="true"></span>
+              <input class="digit" inputmode="numeric" maxlength="1" aria-label="Digit 4" />
+              <input class="digit" inputmode="numeric" maxlength="1" aria-label="Digit 5" />
+              <input class="digit" inputmode="numeric" maxlength="1" aria-label="Digit 6" />
+            </fieldset>
+          </div>
+
+          <div>
+            <label class="field-label" for="name"><span>Your name</span><span class="side">shown in the queue</span></label>
+            <input class="name" id="name" name="name" autocomplete="nickname" maxlength="24" spellcheck="false" />
+          </div>
+
+          <p class="form-error" id="form-error" role="alert" hidden></p>
+
+          <button class="submit" type="submit" disabled>
+            <span>Join the session</span><span class="arrow" aria-hidden="true">→</span>
+          </button>
+        </form>
+
+        <p class="footnote">One device, one seat. Joining from a new tab moves your seat there.</p>
+      </section>
+    </main>
+
+    <script type="module" src="/js/join.js"></script>
+  </body>
+</html>

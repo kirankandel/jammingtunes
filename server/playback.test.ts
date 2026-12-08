@@ -1,0 +1,103 @@
+import { describe, expect, test } from "bun:test";
+import { Playback } from "./playback";
+import { TrackQueue } from "./queue";
+
+const guest = { seatId: "seat-1", name: "Kiran" };
+
+function setup(...embeddable: boolean[]) {
+  const queue = new TrackQueue();
+  embeddable.forEach((ok, n) =>
+    queue.add({ videoId: `vid${String(n).padStart(8, "0")}`, title: `Song ${n}`, channel: "A", embeddable: ok }, guest),
+  );
+  return { queue, playback: new Playback(queue) };
+}
+
+const progress = { positionSeconds: 30, durationSeconds: 200, paused: false };
+
+describe("Playback", () => {
+  test("is idle with an empty queue", () => {
+    const { playback } = setup();
+    expect(playback.startIfIdle()).toBe(false);
+    expect(playback.current).toBeNull();
+  });
+
+  test("starts the first track and takes it out of the queue", () => {
+    const { queue, playback } = setup(true, true);
+    expect(playback.startIfIdle()).toBe(true);
+    expect(playback.current?.track.title).toBe("Song 0");
+    expect(playback.current?.status).toBe("playing");
+    expect(queue.tracks).toHaveLength(1);
+  });
+
+  test("does not restart while something is playing", () => {
+    const { playback } = setup(true, true);
+    playback.startIfIdle();
+    expect(playback.startIfIdle()).toBe(false);
+    expect(playback.current?.track.title).toBe("Song 0");
+  });
+
+  test("finishing advances exactly once, even if 'ended' arrives twice", () => {
+    const { playback } = setup(true, true, true);
+    playback.startIfIdle();
+    const firstId = playback.current!.track.id;
+
+    expect(playback.finish(firstId)).toBe(true);
+    expect(playback.finish(firstId)).toBe(false);
+    expect(playback.current?.track.title).toBe("Song 1");
+  });
+
+  test("goes idle after the last track", () => {
+    const { playback } = setup(true);
+    playback.startIfIdle();
+    playback.finish(playback.current!.track.id);
+    expect(playback.current).toBeNull();
+  });
+
+  test("hands tracks that block embedding to the host", () => {
+    const { playback } = setup(false);
+    playback.startIfIdle();
+    expect(playback.current).toMatchObject({ status: "needs-host", reason: "blocked-on-add" });
+  });
+
+  test("a playback failure hands the current track to the host", () => {
+    const { playback } = setup(true);
+    playback.startIfIdle();
+    expect(playback.failToEmbed(playback.current!.track.id)).toBe(true);
+    expect(playback.current).toMatchObject({ status: "needs-host", reason: "blocked-on-play" });
+  });
+
+  test("records progress and pause state, ignoring reports for other tracks", () => {
+    const { playback } = setup(true);
+    playback.startIfIdle();
+    expect(playback.report("someone-else", progress)).toBe(false);
+    expect(playback.report(playback.current!.track.id, { ...progress, paused: true })).toBe(true);
+    expect(playback.current).toMatchObject({ status: "paused", positionSeconds: 30, durationSeconds: 200 });
+  });
+
+  test("YouTube Music mode hands every track to the host, and switching back resumes the built-in player", () => {
+    const { playback } = setup(true);
+    playback.startIfIdle();
+
+    playback.setMode("youtube-music");
+    expect(playback.current).toMatchObject({ status: "needs-host", reason: "youtube-music-mode" });
+
+    playback.setMode("embedded");
+    expect(playback.current).toMatchObject({ status: "playing", reason: null });
+  });
+
+  test("a track that failed to embed stays with the host when switching modes", () => {
+    const { playback } = setup(true);
+    playback.startIfIdle();
+    playback.failToEmbed(playback.current!.track.id);
+    playback.setMode("youtube-music");
+    playback.setMode("embedded");
+    expect(playback.current?.reason).toBe("blocked-on-play");
+  });
+
+  test("shows a playing track as paused when the host disconnects", () => {
+    const { playback } = setup(true);
+    playback.startIfIdle();
+    expect(playback.hostDisconnected()).toBe(true);
+    expect(playback.current?.status).toBe("paused");
+  });
+});

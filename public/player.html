@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>JammingTunes — Host deck</title>
+    <link rel="stylesheet" href="/css/tokens.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/player.css" />
+  </head>
+  <body>
+    <main class="deck-console">
+      <header class="masthead">
+        <span class="masthead-brand">JammingTunes · Host deck</span>
+        <div class="mode-switch" role="radiogroup" aria-label="Where songs play">
+          <button type="button" role="radio" class="mode-option" data-mode="embedded" aria-checked="true">Built-in player</button>
+          <button type="button" role="radio" class="mode-option" data-mode="youtube-music" aria-checked="false">YouTube Music</button>
+        </div>
+        <span class="status" id="status" data-state="connecting">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="status-label" id="status-label">Connecting</span>
+        </span>
+      </header>
+
+      <section class="stage">
+        <div class="screen">
+          <div id="yt-player" class="yt-frame"></div>
+
+          <div class="screen-card" id="idle-card">
+            <p class="screen-eyebrow">Side A · empty</p>
+            <p class="screen-title">The needle is waiting.</p>
+            <p class="screen-body">Anything added from a phone, laptop or this deck starts here automatically.</p>
+          </div>
+
+          <div class="screen-card" id="handoff-card" hidden>
+            <p class="screen-eyebrow" id="handoff-eyebrow">Plays on YouTube</p>
+            <p class="screen-title" id="handoff-title">Open it, then come back.</p>
+            <p class="screen-body" id="handoff-body">Press Done when the song finishes and the deck moves on.</p>
+            <div class="handoff-actions">
+              <a class="button button-primary" id="handoff-open" target="jt-external" rel="noopener">Open ↗</a>
+              <button class="button" id="handoff-done" type="button">Done — next track</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="now">
+          <p class="section-label"><span>Now playing</span><span class="side" id="now-added-by"></span></p>
+          <h1 class="now-title" id="now-title">Nothing yet</h1>
+          <p class="now-meta" id="now-meta">Waiting for the first track</p>
+
+          <div class="progress" aria-hidden="true"><span class="progress-fill" id="progress-fill"></span></div>
+          <div class="progress-times"><span id="time-position">0:00</span><span id="time-duration">0:00</span></div>
+
+          <div class="controls">
+            <button class="button" id="play-pause" type="button" disabled>Pause</button>
+            <button class="button" id="skip" type="button" disabled>Skip</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <form class="add" id="add-form" novalidate>
+          <label class="section-label" for="link"><span>Add a track</span><span class="side">as Host</span></label>
+          <div class="add-row">
+            <input class="add-input" id="link" name="link" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube link" required />
+            <button class="add-button" type="submit">Add</button>
+          </div>
+          <p class="add-message" id="add-message" role="status" hidden></p>
+        </form>
+
+        <div class="join-block">
+          <button class="switch" id="qr-toggle" type="button" role="switch" aria-checked="true">
+            <span class="switch-label">Shared QR</span>
+            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+          </button>
+          <section class="join-card" id="join-card" aria-label="How to join">
+            <p class="section-label"><span>Join the session</span><span class="side">same Wi-Fi</span></p>
+            <div class="invite-qr join-qr" id="join-qr" aria-hidden="true"></div>
+            <p class="join-code" id="join-code">— — —</p>
+            <ul class="join-urls" id="join-urls"></ul>
+            <button class="button join-download" id="join-download" type="button" disabled>Download QR to share</button>
+          </section>
+        </div>
+
+        <section aria-labelledby="invites-label">
+          <p class="section-label" id="invites-label"><span>Personal invites</span><span class="side">name locked to the code</span></p>
+          <form class="add" id="invite-form" novalidate>
+            <div class="add-row">
+              <input class="add-input" id="invite-name" name="name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Who's it for? e.g. Kiran" required />
+              <button class="add-button" type="submit">Create</button>
+            </div>
+            <p class="add-message" id="invite-message" role="status" hidden></p>
+          </form>
+          <ul class="invite-list" id="invite-list"></ul>
+        </section>
+
+        <section>
+          <p class="section-label"><span>Up next</span><span class="side" id="queue-count">0 tracks</span></p>
+          <ol class="upnext" id="upnext"></ol>
+          <p class="upnext-empty">Nothing queued.</p>
+        </section>
+      </aside>
+    </main>
+
+    <div class="start" id="start">
+      <div class="start-card">
+        <p class="screen-eyebrow">Host deck</p>
+        <h2 class="start-title">Ready when you are.</h2>
+        <p class="screen-body">Browsers need one click before they'll play sound. Keep this tab open — it's the speaker for the room.</p>
+        <button class="button button-primary start-button" id="start-button" type="button">Start the session</button>
+      </div>
+    </div>
+
+    <div class="moved" id="blocked" hidden>
+      <div class="moved-card" role="alertdialog" aria-labelledby="blocked-title" aria-describedby="blocked-body">
+        <p class="moved-eyebrow" id="blocked-eyebrow">Host only</p>
+        <h2 class="moved-title" id="blocked-title">Open the deck on the host machine.</h2>
+        <p class="moved-body" id="blocked-body">The player only runs on the computer that started JammingTunes, at localhost.</p>
+        <button class="moved-action" id="blocked-action" type="button">Try again</button>
+      </div>
+    </div>
+
+    <dialog class="invite" id="invite-dialog" aria-labelledby="invite-dialog-title">
+      <p class="invite-eyebrow" id="invite-dialog-eyebrow">Personal invite</p>
+      <h2 class="invite-title" id="invite-dialog-title">For Kiran</h2>
+      <div class="invite-qr" id="invite-dialog-qr" aria-hidden="true"></div>
+      <p class="invite-code" id="invite-dialog-code">— — —</p>
+      <p class="invite-link" id="invite-dialog-link"></p>
+      <div class="invite-actions">
+        <button class="invite-button invite-button-primary" id="invite-dialog-download" type="button">Download QR</button>
+        <button class="invite-button" id="invite-dialog-close" type="button">Close</button>
+      </div>
+    </dialog>
+
+    <script type="module" src="/js/player.js"></script>
+  </body>
+</html>

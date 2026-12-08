@@ -1,0 +1,59 @@
+import type { JoinFailure, Session, SessionStore } from "./sessions";
+
+export const SESSION_COOKIE = "jt_seat";
+
+const FAILURE_RESPONSES: Record<JoinFailure, { status: number; message: string }> = {
+  "bad-code": { status: 401, message: "That code doesn't match this session." },
+  "invalid-name": { status: 400, message: "Use 1–24 letters or numbers for your name." },
+  "name-taken": { status: 409, message: "Someone in the room already has that name." },
+  "too-many-attempts": { status: 429, message: "Too many wrong codes. Wait a minute and try again." },
+};
+
+export function readCookie(request: Request, name: string): string | undefined {
+  const header = request.headers.get("cookie");
+  if (!header) return undefined;
+  for (const part of header.split(";")) {
+    const [key, ...value] = part.trim().split("=");
+    if (key === name) return value.join("=");
+  }
+  return undefined;
+}
+
+// Bun reports IPv4 clients on a dual-stack socket as "::ffff:192.168.1.5".
+export function normalizeIp(address: string): string {
+  return address.startsWith("::ffff:") ? address.slice(7) : address;
+}
+
+export async function handleJoin(request: Request, ip: string, store: SessionStore, onTakeover: (replaced: Session) => void): Promise<Response> {
+  const body = await readJsonBody(request);
+  if (!body || typeof body.code !== "string" || typeof body.name !== "string") {
+    return Response.json({ error: "Send a code and a name." }, { status: 400 });
+  }
+
+  const result = store.join(body.code, body.name, ip);
+  if (!result.ok) {
+    const { status, message } = FAILURE_RESPONSES[result.reason];
+    return Response.json({ error: message, reason: result.reason }, { status });
+  }
+
+  for (const replaced of result.replaced) onTakeover(replaced);
+
+  return Response.json(
+    { name: result.session.name, returning: result.replaced.length > 0 },
+    { headers: { "Set-Cookie": `${SESSION_COOKIE}=${result.session.token}; HttpOnly; SameSite=Strict; Path=/` } },
+  );
+}
+
+export function handleMe(session: Session | null): Response {
+  if (!session) return Response.json({ error: "Not seated." }, { status: 401 });
+  return Response.json({ name: session.name });
+}
+
+async function readJsonBody(request: Request): Promise<Record<string, unknown> | null> {
+  try {
+    const body: unknown = await request.json();
+    return body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}

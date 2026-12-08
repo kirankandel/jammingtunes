@@ -1,0 +1,312 @@
+import { downloadInviteCard, fetchInvite, formatCode } from "./invite.js";
+
+const CLOSE_TAKEN_OVER = 4001;
+const RECONNECT_BASE_MS = 500;
+const RECONNECT_MAX_MS = 8000;
+
+const statusEl = document.getElementById("status");
+const statusLabel = document.getElementById("status-label");
+const guestName = document.getElementById("guest-name");
+const movedOverlay = document.getElementById("moved");
+const tracksEl = document.getElementById("tracks");
+const trackCount = document.getElementById("track-count");
+const addForm = document.getElementById("add-form");
+const linkInput = document.getElementById("link");
+const addButton = addForm.querySelector(".add-button");
+const addMessage = document.getElementById("add-message");
+const nowCard = document.getElementById("now");
+const nowState = document.getElementById("now-state");
+const nowArt = document.getElementById("now-art");
+const nowTitle = document.getElementById("now-title");
+const nowMeta = document.getElementById("now-meta");
+const nowProgress = document.getElementById("now-progress");
+
+const STATUS_LABELS = { connecting: "Connecting", live: "Live", reconnecting: "Reconnecting", moved: "Seat moved" };
+
+const NOW_STATE_LABELS = { playing: "Playing", paused: "Paused", "needs-host": "On YouTube" };
+
+let mySeatId = null;
+// Progress arrives every few seconds; between reports we advance it locally from when it arrived,
+// using this device's clock only, so clock differences between devices don't matter.
+let nowPlaying = null;
+let nowReceivedAt = 0;
+let reconnectAttempts = 0;
+// The "kicked" message is the source of truth; close codes aren't reliably preserved
+// by every runtime, and reconnecting after a take-over would steal the seat right back.
+let seatMoved = false;
+let seatRevoked = false;
+
+function setStatus(state) {
+  statusEl.dataset.state = state;
+  statusLabel.textContent = STATUS_LABELS[state];
+}
+
+// --- Room rendering --------------------------------------------------------
+
+function renderRoom(room) {
+  renderQueue(room.queue);
+  renderNowPlaying(room.nowPlaying);
+  renderSharing(room.sharedQr);
+}
+
+function renderNowPlaying(now) {
+  nowPlaying = now;
+  nowReceivedAt = performance.now();
+  nowCard.dataset.status = now?.status ?? "idle";
+  nowState.textContent = now ? NOW_STATE_LABELS[now.status] : "Idle";
+
+  if (!now) {
+    nowArt.hidden = true;
+    nowTitle.textContent = "Silence, for now.";
+    nowMeta.textContent = "Add a track below to start the side.";
+    tickProgress();
+    return;
+  }
+
+  nowArt.hidden = false;
+  nowArt.src = `https://i.ytimg.com/vi/${encodeURIComponent(now.track.videoId)}/mqdefault.jpg`;
+  nowTitle.textContent = now.track.title;
+  const addedBy = now.track.addedBy.seatId === mySeatId ? "you" : now.track.addedBy.name;
+  nowMeta.textContent =
+    now.status === "needs-host"
+      ? `Playing on YouTube from the host · added by ${addedBy}`
+      : `${now.track.channel} · added by ${addedBy}`;
+  tickProgress();
+}
+
+function tickProgress() {
+  if (!nowPlaying || nowPlaying.durationSeconds <= 0 || nowPlaying.status === "needs-host") {
+    nowProgress.style.width = "0%";
+    return;
+  }
+  const elapsed = nowPlaying.status === "playing" ? (performance.now() - nowReceivedAt) / 1000 : 0;
+  const ratio = Math.min((nowPlaying.positionSeconds + elapsed) / nowPlaying.durationSeconds, 1);
+  nowProgress.style.width = `${ratio * 100}%`;
+}
+
+function renderQueue(queue) {
+  tracksEl.replaceChildren(...queue.map(renderTrack));
+  trackCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
+}
+
+function renderTrack(track, index) {
+  const item = element("li", "track");
+
+  const number = element("span", "track-number", String(index + 1).padStart(2, "0"));
+
+  const art = element("img", "track-art");
+  art.src = `https://i.ytimg.com/vi/${encodeURIComponent(track.videoId)}/mqdefault.jpg`;
+  art.alt = "";
+  art.loading = "lazy";
+
+  const text = element("div");
+  const isMine = track.addedBy.seatId === mySeatId;
+  const meta = element("p", "track-meta", `${track.channel} · `);
+  meta.append(element("span", isMine ? "by-you" : "", isMine ? "added by you" : `added by ${track.addedBy.name}`));
+  text.append(element("p", "track-title", track.title), meta);
+
+  item.append(number, art, text);
+
+  if (isMine) {
+    const remove = element("button", "track-remove", "Remove");
+    remove.type = "button";
+    remove.dataset.trackId = track.id;
+    remove.setAttribute("aria-label", `Remove ${track.title}`);
+    item.append(remove);
+  }
+  return item;
+}
+
+function element(tag, className = "", text = "") {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+// --- Adding and removing ---------------------------------------------------
+
+function showAddMessage(text, tone = "info") {
+  addMessage.textContent = text;
+  addMessage.dataset.tone = tone;
+  addMessage.hidden = false;
+}
+
+async function addTrack(event) {
+  event.preventDefault();
+  const link = linkInput.value.trim();
+  if (!link) return linkInput.focus();
+
+  addButton.disabled = true;
+  showAddMessage("Checking with YouTube…");
+  try {
+    const response = await fetch("/api/queue", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ link }),
+    });
+    const body = await response.json();
+    if (!response.ok) {
+      showAddMessage(body.error, "error");
+      return;
+    }
+    linkInput.value = "";
+    showAddMessage(`Added “${body.track.title}”.`);
+  } catch {
+    showAddMessage("Couldn't reach the host. Check you're on the same Wi-Fi.", "error");
+  } finally {
+    addButton.disabled = false;
+  }
+}
+
+async function removeTrack(event) {
+  const button = event.target.closest(".track-remove");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/queue/${encodeURIComponent(button.dataset.trackId)}`, { method: "DELETE" });
+    if (!response.ok) showAddMessage((await response.json()).error, "error");
+  } catch {
+    showAddMessage("Couldn't reach the host to remove that track.", "error");
+  }
+  button.disabled = false;
+}
+
+// --- Connection ------------------------------------------------------------
+
+function handleMessage(event) {
+  let message;
+  try {
+    message = JSON.parse(event.data);
+  } catch {
+    console.warn("Ignoring non-JSON message from server:", event.data);
+    return;
+  }
+
+  if (message.type === "welcome") {
+    mySeatId = message.seatId;
+    guestName.textContent = message.name;
+    reconnectAttempts = 0;
+    setStatus("live");
+    renderRoom(message.room);
+  } else if (message.type === "room") {
+    renderRoom(message.room);
+  } else if (message.type === "kicked" && message.reason === "revoked") {
+    showRevoked();
+  } else if (message.type === "kicked") {
+    showMoved();
+  }
+}
+
+function showMoved() {
+  seatMoved = true;
+  setStatus("moved");
+  movedOverlay.hidden = false;
+  document.getElementById("take-back").focus();
+}
+
+// The host revoked this person's invite: there is no seat to take back, so the only way is out.
+function showRevoked() {
+  seatMoved = true;
+  setStatus("moved");
+  document.querySelector(".moved-eyebrow").textContent = "Invite revoked";
+  document.getElementById("moved-title").textContent = "The host removed your invite.";
+  document.getElementById("moved-body").textContent = "Ask the host for a new one, or join with the session code.";
+  const action = document.getElementById("take-back");
+  action.textContent = "Back to the start";
+  seatRevoked = true;
+  movedOverlay.hidden = false;
+  action.focus();
+}
+
+function connect() {
+  const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  const socket = new WebSocket(`${protocol}//${location.host}/ws`);
+
+  socket.addEventListener("message", handleMessage);
+  socket.addEventListener("close", async (event) => {
+    if (seatMoved || event.code === CLOSE_TAKEN_OVER) return showMoved();
+    if (!(await stillSeated())) return location.replace("/");
+    scheduleReconnect();
+  });
+}
+
+function scheduleReconnect() {
+  setStatus("reconnecting");
+  const delay = Math.min(RECONNECT_BASE_MS * 2 ** reconnectAttempts, RECONNECT_MAX_MS);
+  reconnectAttempts += 1;
+  setTimeout(connect, delay);
+}
+
+// A dropped socket is either a network blip (retry) or a lost seat, e.g. the host restarted
+// and the cookie no longer matches anyone (go back to the join screen).
+async function stillSeated() {
+  try {
+    const response = await fetch("/api/me");
+    return response.ok;
+  } catch {
+    return true;
+  }
+}
+
+document.getElementById("take-back").addEventListener("click", () => {
+  if (seatRevoked) return location.replace("/");
+  seatMoved = false;
+  movedOverlay.hidden = true;
+  setStatus("connecting");
+  connect();
+});
+
+// --- Invite (shared QR, only while the host allows sharing) -----------------
+
+const inviteOpen = document.getElementById("invite-open");
+const inviteDialog = document.getElementById("invite");
+const inviteDownload = document.getElementById("invite-download");
+const inviteError = document.getElementById("invite-error");
+let invite = null;
+
+function renderSharing(enabled) {
+  inviteOpen.hidden = !enabled;
+  if (!enabled && inviteDialog.open) inviteDialog.close();
+}
+
+async function openInvite() {
+  inviteError.hidden = true;
+  inviteDialog.showModal();
+  try {
+    invite = await fetchInvite();
+    document.getElementById("invite-qr").innerHTML = invite.qrSvg; // server-generated SVG, no user input
+    document.getElementById("invite-code").textContent = formatCode(invite.accessCode);
+    document.getElementById("invite-link").textContent = invite.link.replace(/#.*$/, "");
+  } catch (error) {
+    console.error(error);
+    showInviteError("Couldn't load the invite. The host may have turned sharing off.");
+  }
+}
+
+async function downloadInvite() {
+  if (!invite) return;
+  inviteDownload.disabled = true;
+  try {
+    await downloadInviteCard(invite);
+  } catch (error) {
+    console.error(error);
+    showInviteError("Couldn't create the image. Take a screenshot of the QR instead.");
+  } finally {
+    inviteDownload.disabled = false;
+  }
+}
+
+function showInviteError(message) {
+  inviteError.textContent = message;
+  inviteError.hidden = false;
+}
+
+inviteOpen.addEventListener("click", openInvite);
+document.getElementById("invite-close").addEventListener("click", () => inviteDialog.close());
+inviteDownload.addEventListener("click", downloadInvite);
+
+addForm.addEventListener("submit", addTrack);
+tracksEl.addEventListener("click", removeTrack);
+setInterval(tickProgress, 1000);
+connect();

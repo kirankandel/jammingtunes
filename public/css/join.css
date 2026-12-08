@@ -1,0 +1,280 @@
+.sleeve {
+  position: relative;
+  max-width: 440px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-5) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* A record peeking out of the sleeve — drawn, not an image, so it ships inside the binary for free. */
+.sleeve::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 360px;
+  aspect-ratio: 1;
+  top: -150px;
+  right: -190px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--signal) 0 13%, var(--paper) 13% 14%, transparent 14%),
+    repeating-radial-gradient(circle, var(--ink) 0 1px, #2a2822 1px 3px);
+  animation: spin 9s linear infinite;
+  opacity: 0.92;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.catalog {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  border-bottom: 1px solid var(--ink);
+  padding-bottom: var(--space-2);
+  margin-right: 120px;
+}
+
+.title {
+  margin: var(--space-7) 0 var(--space-2);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(44px, 13vw, 58px);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+}
+
+.title em {
+  font-style: italic;
+  color: var(--signal);
+}
+
+.lede {
+  margin: 0 0 var(--space-6);
+  color: var(--ink-soft);
+  max-width: 30ch;
+}
+
+.form {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.field-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.field-label .side {
+  color: var(--ink-faint);
+}
+
+.code {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 14px repeat(3, 1fr);
+  gap: var(--space-2);
+  align-items: center;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.code-divider {
+  height: 2px;
+  background: var(--ink-faint);
+}
+
+.digit {
+  width: 100%;
+  height: 64px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-deep);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  caret-color: var(--signal);
+  transition: border-color 120ms var(--ease-out), transform 120ms var(--ease-out);
+}
+
+.digit:focus {
+  outline: none;
+  border-color: var(--ink);
+}
+
+.digit.is-filled {
+  border-color: var(--ink);
+  background: var(--paper);
+}
+
+.name {
+  width: 100%;
+  height: 52px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-deep);
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+}
+
+.name:read-only {
+  border-color: var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.name:focus {
+  outline: none;
+  border-color: var(--ink);
+}
+
+.submit {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 56px;
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+}
+
+.submit:enabled:hover,
+.submit:enabled:focus-visible {
+  background: var(--signal);
+  color: var(--signal-ink);
+}
+
+.submit:disabled {
+  background: var(--rule);
+  color: var(--ink-faint);
+  cursor: not-allowed;
+}
+
+.submit .arrow {
+  font-family: var(--font-mono);
+}
+
+.form-error {
+  margin: calc(var(--space-2) * -1) 0 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--signal);
+  color: var(--signal);
+  font-size: 14px;
+}
+
+.digit.is-wrong {
+  border-color: var(--signal);
+  animation: nudge 280ms var(--ease-out);
+}
+
+@keyframes nudge {
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+.footnote {
+  margin-top: auto;
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--rule);
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+
+/* Phones: the panel fills the remaining height so the footnote sits at the bottom. */
+.panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.sleeve {
+  padding-top: max(var(--space-5), env(safe-area-inset-top));
+  padding-left: max(var(--space-5), env(safe-area-inset-left));
+  padding-right: max(var(--space-5), env(safe-area-inset-right));
+  padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
+}
+
+/* Desktop: the sleeve opens up — editorial title and a large record on the left, form on the right. */
+@media (min-width: 900px) {
+  .sleeve {
+    --record-size: min(72vh, 640px);
+    max-width: 1200px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
+    grid-template-rows: auto 1fr;
+    column-gap: clamp(48px, 8vw, 128px);
+    padding: 40px 56px;
+  }
+
+  .sleeve::after {
+    width: var(--record-size);
+    top: auto;
+    right: auto;
+    left: calc(var(--record-size) * -0.3);
+    bottom: calc(var(--record-size) * -0.55);
+  }
+
+  .catalog {
+    grid-column: 1 / -1;
+    margin-right: 0;
+  }
+
+  .intro {
+    align-self: center;
+    margin-bottom: 18vh;
+  }
+
+  .title {
+    margin-top: 0;
+    font-size: clamp(72px, 8vw, 128px);
+  }
+
+  .lede {
+    margin-bottom: 0;
+    font-size: 18px;
+    max-width: 34ch;
+  }
+
+  .panel {
+    align-self: center;
+    flex: none;
+    display: block;
+    padding: var(--space-6);
+    border: 1px solid var(--ink);
+    border-radius: var(--radius);
+    background: var(--paper);
+    box-shadow: 8px 8px 0 var(--ink);
+  }
+
+  .footnote {
+    margin-top: var(--space-5);
+    padding-top: var(--space-4);
+  }
+}

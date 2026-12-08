@@ -1,0 +1,17 @@
+{
+  "name": "jammingtunes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch server/index.ts",
+    "start": "bun server/index.ts",
+    "typecheck": "bunx tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5"
+  },
+  "dependencies": {
+    "qrcode-generator": "^2.0.4"
+  }
+}

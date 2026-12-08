@@ -1,0 +1,375 @@
+import { initHostTools, renderInvites } from "./host-tools.js";
+import { downloadInviteCard, fetchInvite } from "./invite.js";
+
+// The host deck. The server owns "what is playing"; this page owns the actual YouTube player
+// and reports back what happened (ended, failed, progress). It never advances the queue itself.
+
+const PROGRESS_REPORT_MS = 5000;
+const YT_STATE = { ENDED: 0, PLAYING: 1, PAUSED: 2 };
+// 2 bad id · 5 HTML5 error · 100 removed/private · 101/150 embedding blocked · 153 missing referrer
+const YT_UNPLAYABLE = new Set([2, 5, 100, 101, 150, 153]);
+
+const $ = (id) => document.getElementById(id);
+const ui = {
+  status: $("status"),
+  statusLabel: $("status-label"),
+  modeOptions: [...document.querySelectorAll(".mode-option")],
+  idleCard: $("idle-card"),
+  handoffCard: $("handoff-card"),
+  handoffEyebrow: $("handoff-eyebrow"),
+  handoffTitle: $("handoff-title"),
+  handoffBody: $("handoff-body"),
+  handoffOpen: $("handoff-open"),
+  handoffDone: $("handoff-done"),
+  nowTitle: $("now-title"),
+  nowMeta: $("now-meta"),
+  nowAddedBy: $("now-added-by"),
+  progressFill: $("progress-fill"),
+  timePosition: $("time-position"),
+  timeDuration: $("time-duration"),
+  playPause: $("play-pause"),
+  skip: $("skip"),
+  joinCode: $("join-code"),
+  joinUrls: $("join-urls"),
+  joinQr: $("join-qr"),
+  joinCard: $("join-card"),
+  joinDownload: $("join-download"),
+  qrToggle: $("qr-toggle"),
+  upnext: $("upnext"),
+  queueCount: $("queue-count"),
+  start: $("start"),
+  startButton: $("start-button"),
+  blocked: $("blocked"),
+  blockedEyebrow: $("blocked-eyebrow"),
+  blockedTitle: $("blocked-title"),
+  blockedBody: $("blocked-body"),
+  blockedAction: $("blocked-action"),
+};
+
+const HANDOFF_COPY = {
+  "youtube-music-mode": {
+    eyebrow: "YouTube Music mode",
+    title: "Play it in YouTube Music.",
+    body: "Open the track, then press Done when it finishes and the deck moves on.",
+    open: "Open in YouTube Music ↗",
+    url: (id) => `https://music.youtube.com/watch?v=${id}`,
+  },
+  "blocked-on-add": {
+    eyebrow: "Plays on YouTube",
+    title: "This one won't play here.",
+    body: "Its owner blocks playback outside YouTube. Open it there, then press Done when it ends.",
+    open: "Open on YouTube ↗",
+    url: (id) => `https://www.youtube.com/watch?v=${id}`,
+  },
+  "blocked-on-play": {
+    eyebrow: "Plays on YouTube",
+    title: "YouTube refused to play this here.",
+    body: "It may be age-restricted or blocked for other sites. Open it on YouTube, then press Done when it ends.",
+    open: "Open on YouTube ↗",
+    url: (id) => `https://www.youtube.com/watch?v=${id}`,
+  },
+};
+
+let socket = null;
+let room = null;
+let ytPlayer = null;
+let ytReady = false;
+let loadedTrackId = null;
+let started = false;
+let connectedOnce = false;
+let invite = null;
+
+// --- Server connection -----------------------------------------------------
+
+function send(message) {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+}
+
+function connect() {
+  socket = new WebSocket(`ws://${location.host}/ws/player`);
+  let opened = false;
+
+  socket.addEventListener("open", () => {
+    opened = true;
+    connectedOnce = true;
+    ui.blocked.hidden = true;
+    setStatus("live", "Live");
+    if (started) send({ type: "ready" });
+  });
+
+  socket.addEventListener("message", (event) => {
+    const message = JSON.parse(event.data);
+    if (message.type === "host-welcome") {
+      renderJoin(message.join);
+      applyRoom(message.room);
+    } else if (message.type === "room") {
+      applyRoom(message.room);
+    } else if (message.type === "invites") {
+      renderInvites(message.invites);
+    } else if (message.type === "kicked") {
+      showBlocked("Deck moved", "The deck is open in another tab.", "Only one tab can be the speaker. Use this one instead?", "Use this tab");
+    }
+  });
+
+  socket.addEventListener("close", () => {
+    if (!ui.blocked.hidden) return;
+    // Never opened: the server refused the upgrade, which only happens off the host machine.
+    if (!opened && !connectedOnce) {
+      showBlocked(
+        "Host only",
+        "Open the deck on the host machine.",
+        `The player only runs on the computer that started JammingTunes, at http://localhost:${location.port}/player.html`,
+        "Try again",
+      );
+      return;
+    }
+    setStatus("reconnecting", "Reconnecting");
+    setTimeout(connect, 1500);
+  });
+}
+
+function setStatus(state, label) {
+  ui.status.dataset.state = state;
+  ui.statusLabel.textContent = label;
+}
+
+function showBlocked(eyebrow, title, body, action) {
+  ytPlayer?.pauseVideo?.();
+  setStatus("moved", eyebrow);
+  ui.blockedEyebrow.textContent = eyebrow;
+  ui.blockedTitle.textContent = title;
+  ui.blockedBody.textContent = body;
+  ui.blockedAction.textContent = action;
+  ui.blocked.hidden = false;
+}
+
+// --- Rendering -------------------------------------------------------------
+
+async function loadInvite() {
+  try {
+    invite = await fetchInvite();
+    ui.joinQr.innerHTML = invite.qrSvg; // server-generated SVG, no user input
+    ui.joinDownload.disabled = false;
+  } catch (error) {
+    console.error("Could not load the invite QR:", error);
+    ui.joinQr.hidden = true;
+  }
+}
+
+// One switch hides the whole join card here and the Invite button on every guest's screen.
+function renderSharing(enabled) {
+  ui.qrToggle.setAttribute("aria-checked", String(enabled));
+  ui.joinCard.hidden = !enabled;
+  ui.joinQr.hidden = invite === null;
+}
+
+function renderJoin(join) {
+  ui.joinCode.textContent = `${join.accessCode.slice(0, 3)} ${join.accessCode.slice(3)}`;
+  const urls = join.joinUrls.length ? join.joinUrls : ["No network found — connect to Wi-Fi"];
+  ui.joinUrls.replaceChildren(...urls.map((url) => Object.assign(document.createElement("li"), { textContent: url })));
+}
+
+function applyRoom(next) {
+  room = next;
+  renderModeSwitch(room.mode);
+  renderSharing(room.sharedQr);
+  renderUpNext(room.queue);
+  renderNowPlaying(room.nowPlaying);
+  syncPlayer();
+}
+
+function renderModeSwitch(mode) {
+  for (const option of ui.modeOptions) option.setAttribute("aria-checked", String(option.dataset.mode === mode));
+}
+
+function renderUpNext(queue) {
+  ui.queueCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
+  ui.upnext.replaceChildren(
+    ...queue.map((track) => {
+      const item = document.createElement("li");
+      const text = document.createElement("div");
+      text.append(
+        Object.assign(document.createElement("div"), { className: "upnext-title", textContent: track.title }),
+        Object.assign(document.createElement("div"), { className: "upnext-meta", textContent: `added by ${track.addedBy.name}` }),
+      );
+      item.append(text);
+      return item;
+    }),
+  );
+}
+
+function renderNowPlaying(now) {
+  ui.idleCard.hidden = now !== null;
+  ui.handoffCard.hidden = now?.status !== "needs-host";
+  ui.playPause.disabled = !now || now.status === "needs-host";
+  ui.skip.disabled = !now;
+
+  if (!now) {
+    ui.nowTitle.textContent = "Nothing yet";
+    ui.nowMeta.textContent = "Waiting for the first track";
+    ui.nowAddedBy.textContent = "";
+    renderProgress(0, 0);
+    return;
+  }
+
+  ui.nowTitle.textContent = now.track.title;
+  ui.nowMeta.textContent = now.track.channel;
+  ui.nowAddedBy.textContent = `added by ${now.track.addedBy.name}`;
+
+  if (now.status === "needs-host") {
+    const copy = HANDOFF_COPY[now.reason];
+    ui.handoffEyebrow.textContent = copy.eyebrow;
+    ui.handoffTitle.textContent = copy.title;
+    ui.handoffBody.textContent = copy.body;
+    ui.handoffOpen.textContent = copy.open;
+    ui.handoffOpen.href = copy.url(encodeURIComponent(now.track.videoId));
+    renderProgress(0, 0);
+  }
+}
+
+function renderProgress(position, duration) {
+  const ratio = duration > 0 ? Math.min(position / duration, 1) : 0;
+  ui.progressFill.style.width = `${ratio * 100}%`;
+  ui.timePosition.textContent = formatTime(position);
+  ui.timeDuration.textContent = formatTime(duration);
+}
+
+function formatTime(totalSeconds) {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+// --- YouTube player --------------------------------------------------------
+
+function currentTrackId() {
+  return room?.nowPlaying?.track.id ?? null;
+}
+
+function syncPlayer() {
+  if (!ytReady || !started) return;
+  const now = room?.nowPlaying;
+  const shouldPlayHere = now && now.status !== "needs-host";
+
+  if (!shouldPlayHere) {
+    if (loadedTrackId !== null) ytPlayer.stopVideo();
+    loadedTrackId = null;
+    return;
+  }
+  if (loadedTrackId !== now.track.id) {
+    loadedTrackId = now.track.id;
+    ytPlayer.loadVideoById(now.track.videoId);
+  }
+}
+
+function reportProgress() {
+  const trackId = currentTrackId();
+  if (!trackId || loadedTrackId !== trackId || !ytPlayer?.getCurrentTime) return;
+  const state = ytPlayer.getPlayerState();
+  send({
+    type: "progress",
+    trackId,
+    positionSeconds: ytPlayer.getCurrentTime() || 0,
+    durationSeconds: ytPlayer.getDuration() || 0,
+    paused: state !== YT_STATE.PLAYING,
+  });
+}
+
+function onPlayerStateChange(event) {
+  const trackId = currentTrackId();
+  if (!trackId || loadedTrackId !== trackId) return;
+
+  if (event.data === YT_STATE.ENDED) {
+    send({ type: "ended", trackId });
+  } else if (event.data === YT_STATE.PLAYING || event.data === YT_STATE.PAUSED) {
+    ui.playPause.textContent = event.data === YT_STATE.PLAYING ? "Pause" : "Play";
+    reportProgress();
+  }
+}
+
+function onPlayerError(event) {
+  const trackId = currentTrackId();
+  if (!trackId || !YT_UNPLAYABLE.has(event.data)) return;
+  console.warn(`YouTube error ${event.data} for track ${trackId}`);
+  send({ type: "failed", trackId });
+}
+
+function loadYouTubeApi() {
+  window.onYouTubeIframeAPIReady = () => {
+    ytPlayer = new YT.Player("yt-player", {
+      playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
+      events: {
+        onReady: () => {
+          ytReady = true;
+          syncPlayer();
+        },
+        onStateChange: onPlayerStateChange,
+        onError: onPlayerError,
+      },
+    });
+  };
+  const script = document.createElement("script");
+  script.src = "https://www.youtube.com/iframe_api";
+  script.onerror = () =>
+    showBlocked("Offline", "Can't reach YouTube.", "The host machine needs an internet connection to play songs.", "Reload");
+  document.head.append(script);
+}
+
+// Local clock for the host's own progress bar; the server only gets a report every few seconds.
+function tickProgress() {
+  if (ytReady && loadedTrackId && loadedTrackId === currentTrackId()) {
+    renderProgress(ytPlayer.getCurrentTime() || 0, ytPlayer.getDuration() || 0);
+  }
+}
+
+// --- Controls --------------------------------------------------------------
+
+ui.startButton.addEventListener("click", () => {
+  started = true;
+  ui.start.hidden = true;
+  send({ type: "ready" });
+  syncPlayer();
+});
+
+ui.playPause.addEventListener("click", () => {
+  if (ytPlayer.getPlayerState() === YT_STATE.PLAYING) ytPlayer.pauseVideo();
+  else ytPlayer.playVideo();
+});
+
+ui.skip.addEventListener("click", () => {
+  const trackId = currentTrackId();
+  if (trackId) send({ type: "skip", trackId });
+});
+
+ui.handoffDone.addEventListener("click", () => {
+  const trackId = currentTrackId();
+  if (trackId) send({ type: "done", trackId });
+});
+
+for (const option of ui.modeOptions) {
+  option.addEventListener("click", () => send({ type: "mode", mode: option.dataset.mode }));
+}
+
+ui.blockedAction.addEventListener("click", () => location.reload());
+
+ui.qrToggle.addEventListener("click", () => {
+  send({ type: "shared-qr", enabled: ui.qrToggle.getAttribute("aria-checked") !== "true" });
+});
+
+ui.joinDownload.addEventListener("click", async () => {
+  ui.joinDownload.disabled = true;
+  try {
+    await downloadInviteCard(invite);
+  } catch (error) {
+    console.error("Could not create the invite image:", error);
+  } finally {
+    ui.joinDownload.disabled = false;
+  }
+});
+
+
+loadYouTubeApi();
+connect();
+loadInvite().then(() => room && renderSharing(room.sharedQr));
+initHostTools();
+setInterval(tickProgress, 1000);
+setInterval(reportProgress, PROGRESS_REPORT_MS);

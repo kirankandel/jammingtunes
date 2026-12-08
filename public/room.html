@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>JammingTunes — In the room</title>
+    <link rel="stylesheet" href="/css/tokens.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/room.css" />
+  </head>
+  <body>
+    <main class="room">
+      <header class="masthead">
+        <span class="masthead-brand">JammingTunes</span>
+        <button class="masthead-action" id="invite-open" type="button" hidden>Invite</button>
+        <span class="status" id="status" data-state="connecting">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="status-label" id="status-label">Connecting</span>
+        </span>
+      </header>
+
+      <section class="deck">
+        <h1 class="greeting">You're in, <em id="guest-name">friend</em>.</h1>
+
+        <section class="now-card" id="now" aria-live="polite">
+          <p class="section-label"><span>Now playing</span><span class="side" id="now-state">Idle</span></p>
+          <div class="now-body">
+            <img class="now-art" id="now-art" alt="" hidden />
+            <div class="now-text">
+              <p class="now-title" id="now-title">Silence, for now.</p>
+              <p class="now-meta" id="now-meta">Add a track below to start the side.</p>
+            </div>
+          </div>
+          <div class="progress" aria-hidden="true"><span class="progress-fill" id="now-progress"></span></div>
+        </section>
+
+        <form class="add" id="add-form" novalidate>
+          <label class="section-label" for="link"><span>Add a track</span><span class="side">YouTube link</span></label>
+          <div class="add-row">
+            <input
+              class="add-input"
+              id="link"
+              name="link"
+              type="url"
+              inputmode="url"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Paste a YouTube link"
+              required
+            />
+            <button class="add-button" type="submit">Add</button>
+          </div>
+          <p class="add-message" id="add-message" role="status" hidden></p>
+        </form>
+      </section>
+
+      <section class="tracklist" aria-labelledby="up-next">
+        <h2 class="section-label" id="up-next"><span>Up next</span><span class="side" id="track-count">Side A</span></h2>
+        <ol class="tracks" id="tracks"></ol>
+        <p class="empty" id="empty">Nothing queued yet. The first track you add opens the side.</p>
+      </section>
+    </main>
+
+    <div class="moved" id="moved" hidden>
+      <div class="moved-card" role="alertdialog" aria-labelledby="moved-title" aria-describedby="moved-body">
+        <p class="moved-eyebrow">Seat moved</p>
+        <h2 class="moved-title" id="moved-title">You joined from somewhere else.</h2>
+        <p class="moved-body" id="moved-body">Your seat moved to another tab or device, and your songs went with it. One seat per person keeps the queue fair.</p>
+        <button class="moved-action" id="take-back" type="button">Use this tab instead</button>
+      </div>
+    </div>
+
+    <dialog class="invite" id="invite" aria-labelledby="invite-title">
+      <p class="invite-eyebrow">Invite a friend</p>
+      <h2 class="invite-title" id="invite-title">Scan to join.</h2>
+      <div class="invite-qr" id="invite-qr" aria-hidden="true"></div>
+      <p class="invite-code" id="invite-code">— — —</p>
+      <p class="invite-link" id="invite-link"></p>
+      <p class="invite-error" id="invite-error" role="alert" hidden></p>
+      <div class="invite-actions">
+        <button class="invite-button invite-button-primary" id="invite-download" type="button">Download QR</button>
+        <button class="invite-button" id="invite-close" type="button">Close</button>
+      </div>
+    </dialog>
+
+    <script type="module" src="/js/room.js"></script>
+  </body>
+</html>

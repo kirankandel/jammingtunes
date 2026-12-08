@@ -1,0 +1,465 @@
+/* The host deck: built for a laptop or a TV across the room — big type, few controls. */
+.deck-console {
+  max-width: 1440px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 32px 48px 40px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  grid-template-rows: auto 1fr;
+  column-gap: clamp(32px, 4vw, 64px);
+}
+
+.masthead {
+  grid-column: 1 / -1;
+  margin-bottom: var(--space-6);
+}
+
+/* Mode switch — a segmented control styled like a tape-deck selector */
+.mode-switch {
+  display: inline-flex;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.mode-option {
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.mode-option + .mode-option {
+  border-left: 1px solid var(--ink);
+}
+
+.mode-option[aria-checked="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* Screen */
+.screen {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: #0d0c0a;
+  overflow: hidden;
+}
+
+.yt-frame,
+.screen iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.screen-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: clamp(24px, 4vw, 56px);
+  background: var(--paper);
+}
+
+.screen-eyebrow {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--signal);
+}
+
+.screen-title {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: clamp(32px, 4vw, 60px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.screen-body {
+  margin: 0;
+  max-width: 46ch;
+  color: var(--ink-soft);
+}
+
+.handoff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+/* Buttons */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  padding: 0 var(--space-5);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover:enabled,
+a.button:hover,
+.button:focus-visible {
+  border-color: var(--signal);
+  color: var(--signal);
+}
+
+.button:disabled {
+  border-color: var(--rule);
+  color: var(--ink-faint);
+  cursor: not-allowed;
+}
+
+.button-primary {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.button-primary:hover:enabled,
+a.button-primary:hover,
+.button-primary:focus-visible {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: var(--signal-ink);
+}
+
+/* Now playing */
+.now {
+  margin-top: var(--space-5);
+}
+
+.now-title {
+  margin: var(--space-3) 0 var(--space-1);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(28px, 3vw, 44px);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+
+.now-meta {
+  margin: 0 0 var(--space-5);
+  color: var(--ink-soft);
+}
+
+.progress {
+  height: 3px;
+  background: var(--rule);
+}
+
+.progress-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--signal);
+  transition: width 900ms linear;
+}
+
+.progress-times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+
+.controls {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+/* Sidebar */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+}
+
+.join-card {
+  padding: var(--space-5);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: 6px 6px 0 var(--ink);
+}
+
+/* The switch sits above the card it controls, so it stays reachable when the card is hidden. */
+.join-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.join-block .join-card {
+  align-self: stretch;
+}
+
+/* On/off switch */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.switch-track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border: 1px solid var(--ink);
+  border-radius: 11px;
+  background: transparent;
+  transition: background-color 160ms var(--ease-out);
+}
+
+.switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+
+.switch[aria-checked="true"] {
+  color: var(--ink);
+}
+
+.switch[aria-checked="true"] .switch-track {
+  border-color: var(--signal);
+  background: var(--signal);
+}
+
+.switch[aria-checked="true"] .switch-knob {
+  transform: translateX(18px);
+  background: var(--signal-ink);
+}
+
+.switch:focus-visible {
+  outline: none;
+}
+
+.switch:focus-visible .switch-track {
+  outline: 2px solid var(--signal);
+  outline-offset: 3px;
+}
+
+.join-qr {
+  width: min(100%, 260px);
+  margin: var(--space-4) auto 0;
+}
+
+.join-download {
+  width: 100%;
+  margin-top: var(--space-4);
+}
+
+.join-code {
+  margin: var(--space-3) 0;
+  font-family: var(--font-mono);
+  font-size: clamp(40px, 4vw, 56px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+
+.join-urls {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+/* Personal invites */
+.invite-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invite-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.invite-row-name {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.invite-row-meta {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.invite-row-meta::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--ink-faint);
+}
+
+.invite-row[data-joined="true"] .invite-row-meta::before {
+  border-color: var(--signal);
+  background: var(--signal);
+}
+
+.text-button {
+  padding: var(--space-2);
+  border: 0;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.text-button:hover,
+.text-button:focus-visible {
+  color: var(--signal);
+}
+
+.upnext {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: upnext;
+}
+
+.upnext li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--rule);
+  counter-increment: upnext;
+}
+
+.upnext li::before {
+  content: counter(upnext, decimal-leading-zero);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-faint);
+  padding-top: 3px;
+}
+
+.upnext-title {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.upnext-meta {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.upnext-empty {
+  margin: var(--space-4) 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  color: var(--ink-faint);
+}
+
+.upnext:not(:empty) + .upnext-empty {
+  display: none;
+}
+
+/* Start overlay */
+.start {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+  background: var(--paper);
+}
+
+.start-card {
+  max-width: 520px;
+}
+
+.start-title {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(48px, 7vw, 88px);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+}
+
+.start-button {
+  margin-top: var(--space-6);
+  height: 56px;
+  padding: 0 var(--space-6);
+}
+
+.moved {
+  place-items: center;
+}
+
+/* Narrow windows (e.g. the deck snapped to half the screen): stack the sidebar below. */
+@media (max-width: 899px) {
+  .deck-console {
+    grid-template-columns: 1fr;
+    padding: var(--space-5);
+    row-gap: var(--space-6);
+  }
+
+  .masthead {
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-bottom: 0;
+  }
+}

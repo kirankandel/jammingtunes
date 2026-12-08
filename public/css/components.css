@@ -1,0 +1,315 @@
+/* Pieces shared by the guest room and the host player. */
+.masthead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+}
+
+.status[data-state="live"] .status-dot {
+  background: var(--signal);
+  animation: pulse 2.4s ease-in-out infinite;
+}
+
+.status[data-state="reconnecting"] .status-dot {
+  background: transparent;
+  border: 1px solid var(--ink-soft);
+}
+
+@keyframes pulse {
+  50% { opacity: 0.35; }
+}
+
+.section-label {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.section-label .side {
+  color: var(--ink-faint);
+}
+
+.moved {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: end center;
+  padding: var(--space-4);
+  background: color-mix(in srgb, var(--paper) 70%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.moved-card {
+  width: 100%;
+  max-width: 440px;
+  padding: var(--space-5);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: 6px 6px 0 var(--ink);
+  animation: rise 240ms var(--ease-out);
+}
+
+@keyframes rise {
+  from { transform: translateY(12px); opacity: 0; }
+}
+
+.moved-eyebrow {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--signal);
+}
+
+.moved-title {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.moved-body {
+  margin: 0 0 var(--space-5);
+  color: var(--ink-soft);
+}
+
+.moved-action {
+  width: 100%;
+  height: 52px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.moved-action:hover,
+.moved-action:focus-visible {
+  background: var(--signal);
+  color: var(--signal-ink);
+}
+
+.masthead-action {
+  margin-left: auto;
+  margin-right: var(--space-4);
+  padding: 4px 10px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.masthead-action:hover,
+.masthead-action:focus-visible {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* Invite — the QR always sits on paper, even in dark mode, because scanners need dark-on-light. */
+.invite-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 2px;
+}
+
+.invite {
+  width: min(92vw, 400px);
+  padding: var(--space-5);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 6px 6px 0 var(--ink);
+}
+
+.invite::backdrop {
+  background: color-mix(in srgb, var(--paper) 70%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.invite[open] {
+  animation: rise 240ms var(--ease-out);
+}
+
+.invite-eyebrow {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--signal);
+}
+
+.invite-title {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 30px;
+  line-height: 1;
+}
+
+.invite-code {
+  margin: var(--space-4) 0 var(--space-1);
+  font-family: var(--font-mono);
+  font-size: 32px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.invite-link {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink-soft);
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.invite-error {
+  margin: var(--space-3) 0 0;
+  color: var(--signal);
+  font-size: 14px;
+}
+
+.invite-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.invite-button {
+  height: 48px;
+  padding: 0 var(--space-5);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.invite-button-primary {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.invite-button:hover:enabled,
+.invite-button:focus-visible {
+  border-color: var(--signal);
+  background: var(--signal);
+  color: var(--signal-ink);
+}
+
+.invite-button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+/* Add a track */
+.add {
+  margin-bottom: var(--space-7);
+}
+
+.add-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.add-input {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-deep);
+  color: var(--ink);
+  font: inherit;
+}
+
+.add-input::placeholder {
+  color: var(--ink-faint);
+}
+
+.add-input:focus {
+  outline: none;
+  border-color: var(--ink);
+}
+
+.add-button {
+  height: 52px;
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.add-button:hover:enabled,
+.add-button:focus-visible {
+  background: var(--signal);
+  color: var(--signal-ink);
+}
+
+.add-button:disabled {
+  cursor: progress;
+  background: var(--ink-soft);
+}
+
+.add-message {
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--ink-faint);
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.add-message[data-tone="error"] {
+  border-color: var(--signal);
+  color: var(--signal);
+}
