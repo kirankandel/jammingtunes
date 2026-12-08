@@ -91,3 +91,11 @@ textarea {
     transition: none !important;
   }
 }
+
+/* The record mark that sits before the wordmark in every masthead. */
+.brand-mark {
+  width: 18px;
+  height: 18px;
+  margin-right: var(--space-2);
+  vertical-align: -4px;
+}

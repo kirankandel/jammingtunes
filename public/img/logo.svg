@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 80" role="img" aria-label="JammingTunes">
+  <circle cx="40" cy="40" r="30" fill="#1b1a17"/>
+  <g fill="none" stroke="#f3eee4" stroke-opacity="0.16" stroke-width="1">
+    <circle cx="40" cy="40" r="24"/>
+    <circle cx="40" cy="40" r="18.5"/>
+  </g>
+  <path d="M40 11A29 29 0 0 1 68.012 32.494L51.591 36.894A12 12 0 0 0 40 28Z" fill="#b83218"/>
+  <circle cx="40" cy="40" r="11" fill="#f3eee4"/>
+  <circle cx="40" cy="40" r="2.5" fill="#1b1a17"/>
+  <text x="88" y="53" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif" font-size="40" letter-spacing="-0.8" fill="#1b1a17">Jamming<tspan font-style="italic" fill="#b83218">Tunes</tspan></text>
+</svg>

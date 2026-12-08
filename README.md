@@ -1,3 +1,5 @@
+<p align="center"><img src="public/img/logo.svg" alt="JammingTunes" width="360"></p>
+
 # JammingTunes
 
 A shared music queue for everyone on your network. One computer plays the music; everyone else

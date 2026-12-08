@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    .rim { fill: none; stroke: none; }
+    @media (prefers-color-scheme: dark) { .rim { stroke: #f3eee4; stroke-width: 2.5; } }
+  </style>
+  <circle cx="32" cy="32" r="30" fill="#1b1a17"/>
+  <circle class="rim" cx="32" cy="32" r="29.75"/>
+  <g fill="none" stroke="#f3eee4" stroke-opacity="0.16" stroke-width="1">
+    <circle cx="32" cy="32" r="24"/>
+    <circle cx="32" cy="32" r="18.5"/>
+  </g>
+  <path d="M32 3A29 29 0 0 1 60.012 24.494L43.591 28.894A12 12 0 0 0 32 20Z" fill="#b83218"/>
+  <circle cx="32" cy="32" r="11" fill="#f3eee4"/>
+  <circle cx="32" cy="32" r="2.5" fill="#1b1a17"/>
+</svg>
