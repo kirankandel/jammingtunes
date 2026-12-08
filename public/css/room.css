@@ -234,3 +234,42 @@
     place-items: center;
   }
 }
+
+/* Reactions under the playing song: a row of four, big enough to hit in a dark room. */
+.reactions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.reaction {
+  flex: 1;
+  min-height: 48px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.reaction:hover,
+.reaction:focus-visible {
+  border-color: var(--ink);
+}
+
+.reaction.is-sent {
+  animation: reaction-pop 260ms var(--ease-out);
+}
+
+@keyframes reaction-pop {
+  40% {
+    transform: scale(1.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reaction.is-sent {
+    animation: none;
+  }
+}

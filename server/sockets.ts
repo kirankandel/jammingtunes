@@ -1,3 +1,4 @@
+import type { Reaction } from "./reactions";
 import type { ServerWebSocket } from "bun";
 import type { PeopleView } from "./people-api";
 import type { HostInviteView } from "./host-api";
@@ -30,6 +31,7 @@ export type ServerMessage =
   | { type: "invites"; invites: HostInviteView[] }
   | { type: "people"; people: PeopleView }
   | { type: "renamed"; name: string }
+  | { type: "reaction"; reaction: Reaction; name: string }
   | { type: "kicked"; reason: KickReason };
 
 // "removed" covers both kick and ban: the guest isn't told which, so a ban isn't advertised.

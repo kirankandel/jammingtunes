@@ -8,6 +8,7 @@ import { buildPeopleView, type RemoveAction } from "./people-api";
 import { createDebouncedSaver, SnapshotStore, type HostSettings, type Snapshot } from "./persistence";
 import { Playback } from "./playback";
 import { TrackQueue } from "./queue";
+import { ReactionLimiter } from "./reactions";
 import { SearchLimiter, SongSearch } from "./search";
 import { createAccessCode, SessionStore, type Session, type SharedCodePolicy } from "./sessions";
 import { SocketRegistry, type RoomState } from "./sockets";
@@ -36,6 +37,7 @@ export class App {
   readonly devices = new DeviceNames(() => this.pushPeople());
   readonly joinRequests = new JoinRequests();
   readonly searchLimiter = new SearchLimiter();
+  readonly reactionLimiter = new ReactionLimiter();
   readonly snapshots = new SnapshotStore();
   readonly saver = createDebouncedSaver(() => this.snapshots.save(this.#takeSnapshot()));
   readonly songSearch: SongSearch;

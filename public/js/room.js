@@ -77,6 +77,7 @@ function renderRoom(serverRoom) {
 }
 
 function renderNowPlaying(now) {
+  document.getElementById("reactions").hidden = !now;
   nowPlaying = now;
   nowReceivedAt = performance.now();
   nowCard.dataset.status = now?.status ?? "idle";
@@ -386,3 +387,27 @@ function renderYourTurn(room) {
   void line.offsetWidth;
   line.classList.add("is-new");
 }
+
+// Reactions float across the deck for a moment. A tap sent too soon after the last is dropped
+// by the host (429), which needs no message: the button's own pop already acknowledged it.
+async function sendReaction(event) {
+  const button = event.target.closest("button[data-reaction]");
+  if (!button) return;
+  button.classList.remove("is-sent");
+  void button.offsetWidth;
+  button.classList.add("is-sent");
+  try {
+    const response = await fetch("/api/react", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reaction: button.dataset.reaction }),
+    });
+    if (!response.ok && response.status !== 429 && response.status !== 409) {
+      console.error("Reaction failed with", response.status);
+    }
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+document.getElementById("reactions").addEventListener("click", sendReaction);

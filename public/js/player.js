@@ -115,6 +115,8 @@ function connect() {
       applyRoom(message.room);
     } else if (message.type === "invites") {
       renderInvites(message.invites);
+    } else if (message.type === "reaction") {
+      showReaction(message.reaction, message.name);
     } else if (message.type === "people") {
       renderPeople(message.people);
     } else if (message.type === "kicked") {
@@ -482,4 +484,24 @@ function onDeckShortcut(event) {
   if (!target || target.disabled) return;
   event.preventDefault();
   target.click();
+}
+
+const REACTION_EMOJI = { love: "❤️", dislike: "👎", angry: "😠", laugh: "😂" };
+// Matches the reaction-rise animation in player.css.
+const REACTION_LIFETIME_MS = 2600;
+
+// A guest's reaction rises over the video with their name, then disappears.
+function showReaction(reaction, name) {
+  const emoji = REACTION_EMOJI[reaction];
+  if (!emoji) return;
+  const float = document.createElement("div");
+  float.className = "reaction-float";
+  float.style.left = `${8 + Math.random() * 78}%`;
+  float.append(
+    Object.assign(document.createElement("span"), { className: "reaction-emoji", textContent: emoji }),
+    Object.assign(document.createElement("span"), { className: "reaction-name", textContent: name }),
+  );
+  // A timer, not animationend: background tabs pause animations, and the floats would pile up.
+  setTimeout(() => float.remove(), REACTION_LIFETIME_MS);
+  $("reaction-layer").append(float);
 }
