@@ -67,6 +67,31 @@ describe("SongSearch", () => {
     expect(second).toMatchObject({ ok: true, results: [{ videoId: "aaaaaaaaaaa" }] });
   });
 
+  test("tries the results page again when it comes back empty, and doesn't cache the empty one", async () => {
+    let calls = 0;
+    const search = new SongSearch({
+      fetchImpl: (async () => {
+        calls++;
+        return new Response(page(calls === 1 ? [] : [video("bbbbbbbbbbb", "Song")]));
+      }) as unknown as typeof fetch,
+    });
+    expect(await search.search("song")).toMatchObject({ ok: true, results: [{ videoId: "bbbbbbbbbbb" }] });
+    expect(calls).toBe(2);
+  });
+
+  test("answers no results when the page is empty twice, without caching", async () => {
+    let calls = 0;
+    const search = new SongSearch({
+      fetchImpl: (async () => {
+        calls++;
+        return new Response(page([]));
+      }) as unknown as typeof fetch,
+    });
+    expect(await search.search("zzqx nothing")).toEqual({ ok: true, results: [] });
+    await search.search("zzqx nothing");
+    expect(calls).toBe(4);
+  });
+
   test("reports unavailable on network failure or an unreadable page, and doesn't cache it", async () => {
     let calls = 0;
     const search = new SongSearch({

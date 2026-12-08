@@ -126,16 +126,26 @@ export class SongSearch {
 
     let results: SearchResult[] | null;
     try {
-      results = this.#apiKey ? await this.#searchApi(query, this.#apiKey) : await this.#searchPage(query);
+      results = this.#apiKey ? await this.#searchApi(query, this.#apiKey) : await this.#searchPageWithRetry(query);
     } catch (error) {
       console.warn(`Song search failed for "${query}":`, error);
       return { ok: false, reason: "unavailable" };
     }
     if (!results) return { ok: false, reason: "unavailable" };
+    // An empty page may be YouTube having a moment rather than a real "no results": don't keep it.
+    if (results.length === 0) return { ok: true, results };
 
     if (this.#cache.size >= MAX_CACHE_ENTRIES) this.#cache.delete(this.#cache.keys().next().value!);
     this.#cache.set(key, { results, at: this.#now() });
     return { ok: true, results };
+  }
+
+  // YouTube now and then serves a results page with no videos for a query that has plenty;
+  // asking once more almost always gets the real page.
+  async #searchPageWithRetry(query: string): Promise<SearchResult[] | null> {
+    const first = await this.#searchPage(query);
+    if (first === null || first.length > 0) return first;
+    return this.#searchPage(query);
   }
 
   async #searchPage(query: string): Promise<SearchResult[] | null> {
