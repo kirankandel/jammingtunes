@@ -3,6 +3,7 @@
 
 import { downloadInviteCard, formatCode } from "./invite.js";
 import { attachSearch } from "./search.js";
+import { displayTitle } from "./titles.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -34,7 +35,7 @@ async function addTrackAsHost(event) {
     const { ok, body } = await postJson("/api/host/queue", { link });
     if (!ok) return showMessage("add-message", body.error, "error");
     input.value = "";
-    showMessage("add-message", `Added “${body.track.title}”.`);
+    showMessage("add-message", `Added “${displayTitle(body.track.title)}”.`);
   } catch (error) {
     console.error(error);
     showMessage("add-message", "Couldn't reach the server.", "error");

@@ -1,6 +1,8 @@
 import { initHostTools, renderInvites } from "./host-tools.js";
 import { downloadInviteCard, fetchInvite } from "./invite.js";
 import { initPeople, renderPeople } from "./people.js";
+import { displayTitle } from "./titles.js";
+import { createUndoableRemoval } from "./undo.js";
 
 // The host deck. The server owns "what is playing"; this page owns the actual YouTube player
 // and reports back what happened (ended, failed, progress). It never advances the queue itself.
@@ -185,7 +187,7 @@ function applyRoom(next) {
   renderModeSwitch(room.mode);
   renderSharing(room.sharedQr);
   applyVolume(room.volume);
-  renderUpNext(room.queue);
+  renderUpNext(room.queue.filter((track) => !hostRemoval.isPending(track.id)));
   renderNowPlaying(room.nowPlaying);
   syncPlayer();
 }
@@ -201,7 +203,7 @@ function renderUpNext(queue) {
       const item = document.createElement("li");
       const text = document.createElement("div");
       text.append(
-        Object.assign(document.createElement("div"), { className: "upnext-title", textContent: track.title }),
+        Object.assign(document.createElement("div"), { className: "upnext-title", textContent: displayTitle(track.title), title: track.title }),
         Object.assign(document.createElement("div"), { className: "upnext-meta", textContent: `added by ${track.addedBy.name}` }),
       );
       const remove = Object.assign(document.createElement("button"), {
@@ -218,17 +220,18 @@ function renderUpNext(queue) {
 }
 
 // Host moderation: remove anyone's song. The queue re-renders from the server's broadcast.
-async function removeTrackAsHost(event) {
+const hostRemoval = createUndoableRemoval({
+  deleteUrl: (trackId) => `/api/host/queue/${encodeURIComponent(trackId)}`,
+  // Only the list changes; the player itself must not be touched by an undo.
+  onChange: () => room && renderUpNext(room.queue.filter((track) => !hostRemoval.isPending(track.id))),
+  onError: (message) => console.error(message),
+});
+
+function removeTrackAsHost(event) {
   const button = event.target.closest("button[data-track-id]");
   if (!button) return;
-  button.disabled = true;
-  try {
-    const response = await fetch(`/api/host/queue/${encodeURIComponent(button.dataset.trackId)}`, { method: "DELETE" });
-    if (!response.ok) throw new Error(`Remove failed with ${response.status}`);
-  } catch (error) {
-    console.error(error);
-    button.disabled = false;
-  }
+  const track = room?.queue.find((t) => t.id === button.dataset.trackId);
+  if (track) hostRemoval.remove(track.id, displayTitle(track.title));
 }
 
 function renderNowPlaying(now) {
@@ -245,7 +248,8 @@ function renderNowPlaying(now) {
     return;
   }
 
-  ui.nowTitle.textContent = now.track.title;
+  ui.nowTitle.textContent = displayTitle(now.track.title);
+  ui.nowTitle.title = now.track.title;
   ui.nowMeta.textContent = now.track.channel;
   ui.nowAddedBy.textContent = `added by ${now.track.addedBy.name}`;
 

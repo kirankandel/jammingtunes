@@ -542,6 +542,11 @@ a.button-primary:hover,
   counter-reset: upnext;
 }
 
+/* Up next lives under the player, so the deck reads as a sleeve: now spinning, then the side. */
+.stage-upnext {
+  margin-top: var(--space-7);
+}
+
 .upnext-note {
   margin: var(--space-2) 0 0;
   font-size: 13px;

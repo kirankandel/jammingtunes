@@ -1,4 +1,6 @@
 import { attachSearch } from "./search.js";
+import { displayTitle } from "./titles.js";
+import { createUndoableRemoval } from "./undo.js";
 import { downloadInviteCard, fetchInvite, formatCode } from "./invite.js";
 
 const CLOSE_TAKEN_OVER = 4001;
@@ -47,11 +49,21 @@ function setStatus(state) {
 // --- Room rendering --------------------------------------------------------
 
 let queuedVideoIds = new Set();
+let lastRoom = null;
+const removal = createUndoableRemoval({
+  deleteUrl: (trackId) => `/api/queue/${encodeURIComponent(trackId)}`,
+  onChange: () => lastRoom && renderRoom(lastRoom),
+  onError: (message) => showAddMessage(message, "error"),
+});
 
-function renderRoom(room) {
+function renderRoom(serverRoom) {
+  lastRoom = serverRoom;
+  // Songs waiting behind an Undo are already gone as far as this guest is concerned.
+  const room = { ...serverRoom, queue: serverRoom.queue.filter((track) => !removal.isPending(track.id)) };
   queuedVideoIds = new Set([...room.queue.map((track) => track.videoId), ...(room.nowPlaying ? [room.nowPlaying.track.videoId] : [])]);
   renderQueue(room.queue);
   renderNowPlaying(room.nowPlaying);
+  renderYourTurn(room);
   renderSharing(room.sharedQr);
 }
 
@@ -71,7 +83,8 @@ function renderNowPlaying(now) {
 
   nowArt.hidden = false;
   nowArt.src = `https://i.ytimg.com/vi/${encodeURIComponent(now.track.videoId)}/mqdefault.jpg`;
-  nowTitle.textContent = now.track.title;
+  nowTitle.textContent = displayTitle(now.track.title);
+  nowTitle.title = now.track.title;
   const addedBy = now.track.addedBy.seatId === mySeatId ? "you" : now.track.addedBy.name;
   nowMeta.textContent =
     now.status === "needs-host"
@@ -109,7 +122,9 @@ function renderTrack(track, index) {
   const isMine = track.addedBy.seatId === mySeatId;
   const meta = element("p", "track-meta", track.channel);
   meta.append(element("span", isMine ? "track-owner by-you" : "track-owner", isMine ? "added by you" : `added by ${track.addedBy.name}`));
-  text.append(element("p", "track-title", track.title), meta);
+  const title = element("p", "track-title", displayTitle(track.title));
+  title.title = track.title;
+  text.append(title, meta);
 
   item.append(number, art, text);
 
@@ -157,7 +172,7 @@ async function addTrack(event) {
       return;
     }
     linkInput.value = "";
-    showAddMessage(`Added “${body.track.title}”.`);
+    showAddMessage(`Added “${displayTitle(body.track.title)}”.`);
   } catch {
     showAddMessage("Couldn't reach the host. Check you're on the same Wi-Fi.", "error");
   } finally {
@@ -165,17 +180,11 @@ async function addTrack(event) {
   }
 }
 
-async function removeTrack(event) {
+function removeTrack(event) {
   const button = event.target.closest(".track-remove");
   if (!button) return;
-  button.disabled = true;
-  try {
-    const response = await fetch(`/api/queue/${encodeURIComponent(button.dataset.trackId)}`, { method: "DELETE" });
-    if (!response.ok) showAddMessage((await response.json()).error, "error");
-  } catch {
-    showAddMessage("Couldn't reach the host to remove that track.", "error");
-  }
-  button.disabled = false;
+  const track = lastRoom?.queue.find((t) => t.id === button.dataset.trackId);
+  if (track) removal.remove(track.id, displayTitle(track.title));
 }
 
 // --- Connection ------------------------------------------------------------
@@ -345,3 +354,27 @@ tracksEl.addEventListener("click", removeTrack);
 setInterval(tickProgress, 1000);
 checkIn();
 connect();
+
+// Where the guest's next song stands. The fair queue is the point of the room, so each guest
+// should see it working for them: "plays after 2 tracks", then "up next", then "now playing".
+function yourTurnText(room) {
+  if (!mySeatId) return null;
+  if (room.nowPlaying?.track.addedBy.seatId === mySeatId) return "Now playing your pick.";
+  const ahead = room.queue.findIndex((track) => track.addedBy.seatId === mySeatId);
+  if (ahead === -1) return null;
+  if (ahead === 0) return "Your song is up next.";
+  return `Your next song plays after ${ahead} ${ahead === 1 ? "track" : "tracks"}.`;
+}
+
+function renderYourTurn(room) {
+  const line = document.getElementById("your-turn");
+  const text = yourTurnText(room);
+  line.hidden = !text;
+  if (!text || line.textContent === text) return;
+  line.textContent = text;
+  line.dataset.playing = String(text.startsWith("Now playing"));
+  // Restart the arrival animation so each change is noticed.
+  line.classList.remove("is-new");
+  void line.offsetWidth;
+  line.classList.add("is-new");
+}
