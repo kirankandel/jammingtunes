@@ -6,6 +6,7 @@ type LookupFailure = Extract<LookupResult, { ok: false }>["reason"];
 const FAILURES: Record<AddFailure | LookupFailure | "bad-link" | "now-playing", { status: number; message: string }> = {
   "bad-link": { status: 400, message: "That doesn't look like a YouTube link." },
   "not-found": { status: 404, message: "YouTube couldn't find that video." },
+  unavailable: { status: 422, message: "That video is private or unavailable." },
   unreachable: { status: 502, message: "The host couldn't reach YouTube. Check the host's internet connection." },
   duplicate: { status: 409, message: "That song is already in the queue." },
   "now-playing": { status: 409, message: "That song is playing right now." },
