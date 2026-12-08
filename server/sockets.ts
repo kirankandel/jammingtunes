@@ -24,6 +24,7 @@ export interface JoinInfo {
 export type ServerMessage =
   | { type: "welcome"; name: string; seatId: string; room: RoomState }
   | { type: "host-welcome"; join: JoinInfo; room: RoomState }
+  | { type: "join"; join: JoinInfo }
   | { type: "room"; room: RoomState }
   | { type: "invites"; invites: HostInviteView[] }
   | { type: "people"; people: PeopleView }

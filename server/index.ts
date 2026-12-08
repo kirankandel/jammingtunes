@@ -17,12 +17,15 @@ const PORT_ATTEMPTS = 10;
 const app = new App({
   youtubeApiKey: process.env.JT_YOUTUBE_API_KEY?.trim() || null,
   onNewSession: (accessCode) => printBanner(app.port, accessCode, false),
+  onNetworkChange: (urls) =>
+    console.log(urls.length ? `\n  Network changed. Guests now join at ${urls.join(", ")}\n` : "\n  Network lost: guests can't reach this machine until it reconnects.\n"),
 });
 
 const server = listen();
 app.port = server.port ?? options.port;
 if (app.port !== options.port) console.log(`\n  Port ${options.port} was busy, so JammingTunes is using ${app.port}.`);
 app.startExpiryCheck();
+app.watchNetwork();
 
 printBanner(app.port, app.sessions.accessCode, app.resumed);
 console.log(`  Session saved to ${app.snapshots.path}\n`);

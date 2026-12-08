@@ -3,6 +3,7 @@ import { listInviteViews } from "./host-api";
 import { inviteBaseUrl } from "./invite";
 import { JoinRequests } from "./join-requests";
 import { joinUrls } from "./network";
+import { NetworkWatcher } from "./network-watch";
 import { buildPeopleView, type RemoveAction } from "./people-api";
 import { createDebouncedSaver, SnapshotStore, type HostSettings, type Snapshot } from "./persistence";
 import { Playback } from "./playback";
@@ -18,6 +19,8 @@ export interface AppOptions {
   youtubeApiKey: string | null;
   /** Called after the host starts a new session, with the new access code. */
   onNewSession: (accessCode: string) => void;
+  /** Called when this machine's network addresses change, e.g. it moved to another Wi-Fi. */
+  onNetworkChange: (joinUrls: string[]) => void;
 }
 
 /**
@@ -41,11 +44,13 @@ export class App {
   port = 0;
 
   #onNewSession: (accessCode: string) => void;
+  #onNetworkChange: (joinUrls: string[]) => void;
   #lastListSizes: string;
 
   constructor(options: AppOptions) {
     this.songSearch = new SongSearch({ apiKey: options.youtubeApiKey });
     this.#onNewSession = options.onNewSession;
+    this.#onNetworkChange = options.onNetworkChange;
     this.resumed = this.#restore(this.snapshots.load());
     this.#lastListSizes = this.#listSizes();
   }
@@ -137,6 +142,19 @@ export class App {
     this.onSessionsChanged();
     this.publishRoom();
   };
+
+  // The deck's QR code and every invite link carry the LAN address, so all of them are refreshed.
+  watchNetwork(): void {
+    const watcher = new NetworkWatcher(
+      () => joinUrls(this.port),
+      (urls) => {
+        this.sockets.sendToPlayer({ type: "join", join: { accessCode: this.sessions.accessCode, joinUrls: urls } });
+        this.onSessionsChanged();
+        this.#onNetworkChange(urls);
+      },
+    );
+    watcher.start();
+  }
 
   startExpiryCheck(): void {
     setInterval(() => {

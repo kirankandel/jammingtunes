@@ -106,6 +106,10 @@ function connect() {
     if (message.type === "host-welcome") {
       renderJoin(message.join);
       applyRoom(message.room);
+    } else if (message.type === "join") {
+      // This machine changed networks: the address and the QR code built from it are stale.
+      renderJoin(message.join);
+      loadInvite().then(() => room && renderSharing(room.sharedQr));
     } else if (message.type === "room") {
       applyRoom(message.room);
     } else if (message.type === "invites") {
