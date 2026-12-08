@@ -407,9 +407,16 @@ a.button-primary:hover,
   counter-reset: upnext;
 }
 
+.upnext-note {
+  margin: var(--space-2) 0 0;
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+
 .upnext li {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: start;
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--rule);
   counter-increment: upnext;

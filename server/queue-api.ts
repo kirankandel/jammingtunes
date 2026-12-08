@@ -1,4 +1,4 @@
-import type { AddFailure, QueuedTrack, TrackQueue } from "./queue";
+import { MAX_QUEUED_PER_PERSON, type AddFailure, type QueuedTrack, type TrackQueue } from "./queue";
 import { lookupVideo, parseVideoId, type LookupResult } from "./youtube";
 
 type LookupFailure = Extract<LookupResult, { ok: false }>["reason"];
@@ -10,6 +10,10 @@ const FAILURES: Record<AddFailure | LookupFailure | "bad-link" | "now-playing", 
   duplicate: { status: 409, message: "That song is already in the queue." },
   "now-playing": { status: 409, message: "That song is playing right now." },
   "queue-full": { status: 409, message: "The queue is full. Wait for a few songs to play." },
+  "too-many-queued": {
+    status: 409,
+    message: `You have ${MAX_QUEUED_PER_PERSON} songs waiting. Add more once some have played.`,
+  },
 };
 
 function failure(reason: keyof typeof FAILURES): Response {
@@ -24,22 +28,28 @@ export async function handleAddTrack(
   request: Request,
   addedBy: QueuedTrack["addedBy"],
   queue: TrackQueue,
-  isNowPlaying: (videoId: string) => boolean,
+  playing: QueuedTrack | null,
   onChange: () => void,
 ): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { link?: unknown } | null;
   const videoId = typeof body?.link === "string" ? parseVideoId(body.link) : null;
   if (!videoId) return failure("bad-link");
-  if (isNowPlaying(videoId)) return failure("now-playing");
+  if (playing?.videoId === videoId) return failure("now-playing");
 
   const lookup = await lookupVideo(videoId);
   if (!lookup.ok) return failure(lookup.reason);
 
-  const added = queue.add(lookup.video, addedBy);
+  const added = queue.add(lookup.video, addedBy, playing?.addedBy.seatId ?? null);
   if (!added.ok) return failure(added.reason);
 
   onChange();
   return Response.json({ track: added.track }, { status: 201 });
+}
+
+export function handleHostRemoveTrack(trackId: string, queue: TrackQueue, onChange: () => void): Response {
+  if (!queue.removeAny(trackId)) return Response.json({ error: "That track is already gone." }, { status: 404 });
+  onChange();
+  return new Response(null, { status: 204 });
 }
 
 export function handleRemoveTrack(trackId: string, seatId: string, queue: TrackQueue, onChange: () => void): Response {

@@ -6,7 +6,7 @@ import { createDebouncedSaver, SnapshotStore, type HostSettings, type Snapshot }
 import { Playback } from "./playback";
 import { applyPlayerCommand, parsePlayerCommand } from "./player-commands";
 import { TrackQueue } from "./queue";
-import { handleAddTrack, handleRemoveTrack, HOST_IDENTITY } from "./queue-api";
+import { handleAddTrack, handleHostRemoveTrack, handleRemoveTrack, HOST_IDENTITY } from "./queue-api";
 import { createAccessCode, SessionStore } from "./sessions";
 import { SocketRegistry, type RoomState, type SocketData } from "./sockets";
 import { serveStatic } from "./static";
@@ -55,6 +55,7 @@ function startNewSession(): void {
 
 const TRACK_PATH = /^\/api\/queue\/([\w-]+)$/;
 const HOST_INVITE_PATH = /^\/api\/host\/invites\/(\d{6})$/;
+const HOST_TRACK_PATH = /^\/api\/host\/queue\/([\w-]+)$/;
 
 // Invite links must work from other devices, so the host's links always use the LAN address.
 function hostInviteBaseUrl(): string {
@@ -71,10 +72,6 @@ function onSessionsChanged(): void {
 function publishRoom(): void {
   sockets.broadcastRoom(roomState());
   saver.schedule();
-}
-
-function isNowPlaying(videoId: string): boolean {
-  return playback.current?.track.videoId === videoId;
 }
 
 function roomState(): RoomState {
@@ -134,13 +131,17 @@ const server = Bun.serve<SocketData>({
         return new Response(null, { status: 204 });
       }
       if (pathname === "/api/host/queue" && request.method === "POST") {
-        return handleAddTrack(request, HOST_IDENTITY, queue, isNowPlaying, onQueueChanged);
+        return handleAddTrack(request, HOST_IDENTITY, queue, playback.current?.track ?? null, onQueueChanged);
       }
       if (pathname === "/api/host/invites" && request.method === "GET") {
         return Response.json({ invites: listInviteViews(sessions, hostInviteBaseUrl()) });
       }
       if (pathname === "/api/host/invites" && request.method === "POST") {
         return handleCreateInvite(request, sessions, hostInviteBaseUrl(), onSessionsChanged);
+      }
+      const hostTrackMatch = HOST_TRACK_PATH.exec(pathname);
+      if (hostTrackMatch?.[1] && request.method === "DELETE") {
+        return handleHostRemoveTrack(hostTrackMatch[1], queue, onQueueChanged);
       }
       const inviteMatch = HOST_INVITE_PATH.exec(pathname);
       if (inviteMatch?.[1] && request.method === "DELETE") {
@@ -155,7 +156,7 @@ const server = Bun.serve<SocketData>({
 
     if (pathname === "/api/queue" && request.method === "POST" && session) {
       const addedBy = { seatId: session.seatId, name: session.name };
-      return handleAddTrack(request, addedBy, queue, isNowPlaying, onQueueChanged);
+      return handleAddTrack(request, addedBy, queue, playback.current?.track ?? null, onQueueChanged);
     }
 
     const trackMatch = TRACK_PATH.exec(pathname);

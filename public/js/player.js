@@ -201,10 +201,31 @@ function renderUpNext(queue) {
         Object.assign(document.createElement("div"), { className: "upnext-title", textContent: track.title }),
         Object.assign(document.createElement("div"), { className: "upnext-meta", textContent: `added by ${track.addedBy.name}` }),
       );
-      item.append(text);
+      const remove = Object.assign(document.createElement("button"), {
+        type: "button",
+        className: "text-button",
+        textContent: "Remove",
+      });
+      remove.dataset.trackId = track.id;
+      remove.setAttribute("aria-label", `Remove ${track.title}`);
+      item.append(text, remove);
       return item;
     }),
   );
+}
+
+// Host moderation: remove anyone's song. The queue re-renders from the server's broadcast.
+async function removeTrackAsHost(event) {
+  const button = event.target.closest("button[data-track-id]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/host/queue/${encodeURIComponent(button.dataset.trackId)}`, { method: "DELETE" });
+    if (!response.ok) throw new Error(`Remove failed with ${response.status}`);
+  } catch (error) {
+    console.error(error);
+    button.disabled = false;
+  }
 }
 
 function renderNowPlaying(now) {
@@ -360,6 +381,7 @@ for (const option of ui.modeOptions) {
 }
 
 ui.blockedAction.addEventListener("click", () => location.reload());
+ui.upnext.addEventListener("click", removeTrackAsHost);
 
 // Volume changes apply instantly; the server only hears the final value, to save it.
 ui.volume.addEventListener("input", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { MAX_QUEUE_LENGTH, TrackQueue } from "./queue";
+import { fairInsertIndex, MAX_QUEUE_LENGTH, MAX_QUEUED_PER_PERSON, TrackQueue } from "./queue";
 
 const kiran = { seatId: "seat-kiran", name: "Kiran" };
 const sita = { seatId: "seat-sita", name: "Sita" };
@@ -24,8 +24,11 @@ describe("TrackQueue", () => {
 
   test("stops at the maximum length", () => {
     const queue = new TrackQueue();
-    for (let i = 0; i < MAX_QUEUE_LENGTH; i++) queue.add(video(i), kiran);
-    expect(queue.add(video(MAX_QUEUE_LENGTH), kiran)).toEqual({ ok: false, reason: "queue-full" });
+    for (let i = 0; i < MAX_QUEUE_LENGTH; i++) {
+      const person = { seatId: `seat-${i % 20}`, name: `Guest ${i % 20}` };
+      expect(queue.add(video(i), person).ok).toBe(true);
+    }
+    expect(queue.add(video(MAX_QUEUE_LENGTH), { seatId: "late", name: "Late" })).toEqual({ ok: false, reason: "queue-full" });
   });
 
   test("lets a guest remove only their own track", () => {
@@ -62,5 +65,94 @@ describe("TrackQueue snapshot", () => {
 
     restored.clear();
     expect(restored.tracks).toHaveLength(0);
+  });
+});
+
+describe("fair queue", () => {
+  const mira = { seatId: "seat-mira", name: "Mira" };
+  const host = { seatId: "host", name: "Host" };
+  let n = 0;
+  const add = (queue: TrackQueue, person: { seatId: string; name: string }, label: string, playing: string | null = null) =>
+    queue.add({ videoId: `v${String(n++).padStart(10, "0")}`, title: label, channel: "A", embeddable: true }, person, playing);
+  const order = (queue: TrackQueue) => queue.tracks.map((t) => t.title).join(" ");
+
+  test("gives each person one song per round (the example from the plan)", () => {
+    const queue = new TrackQueue();
+    add(queue, sita, "S1");
+    add(queue, sita, "S2");
+    add(queue, sita, "S3");
+    add(queue, kiran, "K1");
+    expect(order(queue)).toBe("S1 K1 S2 S3");
+    add(queue, mira, "M1");
+    add(queue, mira, "M2");
+    expect(order(queue)).toBe("S1 K1 M1 S2 M2 S3");
+    add(queue, kiran, "K2");
+    expect(order(queue)).toBe("S1 K1 M1 S2 M2 K2 S3");
+  });
+
+  test("with one person it is plain first-come order", () => {
+    const queue = new TrackQueue();
+    for (const label of ["A", "B", "C"]) add(queue, kiran, label);
+    expect(order(queue)).toBe("A B C");
+  });
+
+  test("never moves songs that are already queued", () => {
+    const queue = new TrackQueue();
+    add(queue, sita, "S1");
+    add(queue, sita, "S2");
+    const before = queue.tracks.map((t) => t.id);
+    add(queue, kiran, "K1");
+    const after = queue.tracks.map((t) => t.id).filter((id) => before.includes(id));
+    expect(after).toEqual(before);
+  });
+
+  test("the song playing now counts as its owner's song for this round", () => {
+    const queue = new TrackQueue();
+    add(queue, sita, "S1");
+    add(queue, kiran, "K2", kiran.seatId);
+    expect(order(queue)).toBe("S1 K2");
+  });
+
+  test("removing your own song gives up its place; nothing else is reshuffled", () => {
+    const queue = new TrackQueue();
+    add(queue, sita, "S1");
+    add(queue, kiran, "K1");
+    add(queue, sita, "S2");
+    add(queue, kiran, "K2");
+    const k1 = queue.tracks.find((t) => t.title === "K1")!;
+    queue.remove(k1.id, kiran.seatId);
+    expect(order(queue)).toBe("S1 S2 K2");
+    add(queue, kiran, "K3");
+    expect(order(queue)).toBe("S1 S2 K2 K3");
+  });
+
+  test("the host takes part in rounds like everyone else", () => {
+    const queue = new TrackQueue();
+    add(queue, host, "H1");
+    add(queue, host, "H2");
+    add(queue, sita, "S1");
+    expect(order(queue)).toBe("H1 S1 H2");
+  });
+
+  test(`caps each person at ${MAX_QUEUED_PER_PERSON} queued songs, the host included`, () => {
+    const queue = new TrackQueue();
+    for (let i = 0; i < MAX_QUEUED_PER_PERSON; i++) expect(add(queue, host, `H${i}`).ok).toBe(true);
+    expect(add(queue, host, "one too many")).toEqual({ ok: false, reason: "too-many-queued" });
+    expect(add(queue, sita, "S1").ok).toBe(true);
+  });
+
+  test("fairInsertIndex appends to an empty queue", () => {
+    expect(fairInsertIndex([], "anyone", null)).toBe(0);
+  });
+});
+
+describe("host removal", () => {
+  test("removes anyone's track", () => {
+    const queue = new TrackQueue();
+    const added = queue.add(video(1), sita);
+    if (!added.ok) throw new Error("expected add");
+    expect(queue.removeAny(added.track.id)).toBe(true);
+    expect(queue.tracks).toHaveLength(0);
+    expect(queue.removeAny(added.track.id)).toBe(false);
   });
 });

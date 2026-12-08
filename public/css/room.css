@@ -18,6 +18,12 @@
   color: var(--signal);
 }
 
+.fair-note {
+  margin: 0 0 var(--space-2);
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+
 .tracks {
   margin: 0;
   padding: 0;
