@@ -105,10 +105,20 @@ function lookupMdns(ip: string): Promise<string | null> {
   return new Promise((resolve) => {
     const socket = createSocket("udp4");
     const id = Math.floor(Math.random() * 0xffff);
+    // Most devices never answer, so the socket needs its own deadline or it would stay open forever.
+    let done = false;
     const finish = (result: string | null) => {
-      socket.close();
+      if (done) return;
+      done = true;
+      clearTimeout(deadline);
+      try {
+        socket.close();
+      } catch (error) {
+        console.warn("Could not close the mDNS lookup socket:", error);
+      }
       resolve(result);
     };
+    const deadline = setTimeout(() => finish(null), LOOKUP_TIMEOUT_MS);
     socket.on("error", () => finish(null));
     socket.on("message", (message, remote) => {
       if (remote.address !== ip) return;
