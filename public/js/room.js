@@ -231,7 +231,6 @@ function showMoved() {
 function showRevoked() {
   seatMoved = true;
   setStatus("moved");
-  document.querySelector(".moved-eyebrow").textContent = "Invite revoked";
   document.getElementById("moved-title").textContent = "The host removed your invite.";
   document.getElementById("moved-body").textContent = "Ask the host for a new one, or join with the session code.";
   const action = document.getElementById("take-back");

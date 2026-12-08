@@ -82,15 +82,6 @@
   from { transform: translateY(12px); opacity: 0; }
 }
 
-.moved-eyebrow {
-  margin: 0 0 var(--space-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--signal);
-}
-
 .moved-title {
   margin: 0 0 var(--space-2);
   font-family: var(--font-display);

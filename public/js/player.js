@@ -45,7 +45,6 @@ const ui = {
   start: $("start"),
   startButton: $("start-button"),
   blocked: $("blocked"),
-  blockedEyebrow: $("blocked-eyebrow"),
   blockedTitle: $("blocked-title"),
   blockedBody: $("blocked-body"),
   blockedAction: $("blocked-action"),
@@ -143,7 +142,6 @@ function setStatus(state, label) {
 function showBlocked(eyebrow, title, body, action) {
   ytPlayer?.pauseVideo?.();
   setStatus("moved", eyebrow);
-  ui.blockedEyebrow.textContent = eyebrow;
   ui.blockedTitle.textContent = title;
   ui.blockedBody.textContent = body;
   ui.blockedAction.textContent = action;
