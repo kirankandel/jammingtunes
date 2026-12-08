@@ -272,3 +272,91 @@ describe("SessionStore seat expiry", () => {
     expect(back.session.seatId).toBe(invite.invite.seatId);
   });
 });
+
+describe("SessionStore moderation", () => {
+  function joined(result: ReturnType<SessionStore["join"]>) {
+    if (!result.ok) throw new Error(`expected join to succeed, got ${result.reason}`);
+    return result;
+  }
+
+  test("lists people with how they joined, in join order", () => {
+    const { store, advance } = storeAt();
+    const invite = store.createInvite("Kiran");
+    if (!invite.ok) throw new Error("expected invite");
+    store.join(CODE, "Sita", "10.0.0.2");
+    advance(10);
+    store.join(invite.invite.code, "", "10.0.0.3");
+    expect(store.listPeople().map((p) => [p.name, p.ip, p.via])).toEqual([
+      ["Sita", "10.0.0.2", "code"],
+      ["Kiran", "10.0.0.3", "invite"],
+    ]);
+  });
+
+  test("rename changes the seat and the person's invite, and keeps uniqueness", () => {
+    const { store } = storeAt();
+    const invite = store.createInvite("Kiran");
+    if (!invite.ok) throw new Error("expected invite");
+    const kiran = joined(store.join(invite.invite.code, "", "10.0.0.2"));
+    store.join(CODE, "Sita", "10.0.0.3");
+
+    expect(store.rename(kiran.session.seatId, "sita")).toEqual({ ok: false, reason: "name-taken" });
+    expect(store.rename(kiran.session.seatId, "<b>")).toEqual({ ok: false, reason: "invalid-name" });
+    expect(store.rename("nobody", "Ravi")).toEqual({ ok: false, reason: "not-found" });
+
+    expect(store.rename(kiran.session.seatId, "KIRAN").ok).toBe(true);
+    expect(store.rename(kiran.session.seatId, "Kiran K").ok).toBe(true);
+    expect(store.findByToken(kiran.token)?.name).toBe("Kiran K");
+    expect(store.listInvites()[0]?.name).toBe("Kiran K");
+  });
+
+  test("kick removes the seat but the person may rejoin", () => {
+    const { store } = storeAt();
+    const sita = joined(store.join(CODE, "Sita", "10.0.0.2"));
+    expect(store.kick(sita.session.seatId)?.name).toBe("Sita");
+    expect(store.findByToken(sita.token)).toBeNull();
+    expect(store.join(CODE, "Sita", "10.0.0.2").ok).toBe(true);
+  });
+
+  test("ban blocks the device from the shared code", () => {
+    const { store } = storeAt();
+    const sita = joined(store.join(CODE, "Sita", "10.0.0.2"));
+    const result = store.ban(sita.session.seatId);
+    expect(result?.ban.name).toBe("Sita");
+    expect(store.findByToken(sita.token)).toBeNull();
+    expect(store.join(CODE, "Someone", "10.0.0.2")).toEqual({ ok: false, reason: "banned" });
+    expect(store.join(CODE, "Other", "10.0.0.5").ok).toBe(true);
+  });
+
+  test("ban blocks the person's personal invite from any device", () => {
+    const { store } = storeAt();
+    const invite = store.createInvite("Kiran");
+    if (!invite.ok) throw new Error("expected invite");
+    const kiran = joined(store.join(invite.invite.code, "", "10.0.0.2"));
+    store.ban(kiran.session.seatId);
+    expect(store.join(invite.invite.code, "", "10.0.0.99")).toEqual({ ok: false, reason: "banned" });
+  });
+
+  test("a wrong code from a banned device is still just a wrong code", () => {
+    const { store } = storeAt();
+    const sita = joined(store.join(CODE, "Sita", "10.0.0.2"));
+    store.ban(sita.session.seatId);
+    expect(store.join("000001", "x", "10.0.0.2")).toEqual({ ok: false, reason: "bad-code" });
+  });
+
+  test("unban lets them back in; bans survive a snapshot and are cleared by reset", () => {
+    const { store } = storeAt();
+    const sita = joined(store.join(CODE, "Sita", "10.0.0.2"));
+    const banned = store.ban(sita.session.seatId);
+    if (!banned) throw new Error("expected ban");
+
+    const restored = new SessionStore("000000", () => 0);
+    restored.restore(JSON.parse(JSON.stringify(store.toSnapshot())));
+    expect(restored.join(CODE, "Sita", "10.0.0.2")).toEqual({ ok: false, reason: "banned" });
+
+    expect(store.unban(banned.ban.id)).toBe(true);
+    expect(store.join(CODE, "Sita", "10.0.0.2").ok).toBe(true);
+
+    restored.reset("222222");
+    expect(restored.listBans()).toEqual([]);
+  });
+});

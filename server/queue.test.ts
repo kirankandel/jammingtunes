@@ -156,3 +156,25 @@ describe("host removal", () => {
     expect(queue.removeAny(added.track.id)).toBe(false);
   });
 });
+
+describe("renameOwner", () => {
+  test("updates the name on every song the person queued, and nobody else's", () => {
+    const queue = new TrackQueue();
+    queue.add(video(1), kiran);
+    queue.add(video(2), sita);
+    queue.add(video(3), kiran);
+    queue.renameOwner(kiran.seatId, "Kiran K");
+    expect(queue.tracks.map((t) => t.addedBy.name)).toEqual(["Kiran K", "Sita", "Kiran K"]);
+  });
+});
+
+describe("removeAllBy", () => {
+  test("removes every song by that person and reports how many", () => {
+    const queue = new TrackQueue();
+    queue.add(video(1), kiran);
+    queue.add(video(2), sita);
+    queue.add(video(3), kiran);
+    expect(queue.removeAllBy(kiran.seatId)).toBe(2);
+    expect(queue.tracks.map((t) => t.addedBy.name)).toEqual(["Sita"]);
+  });
+});

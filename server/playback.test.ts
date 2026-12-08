@@ -122,4 +122,13 @@ describe("Playback", () => {
     expect(playback.current).toBeNull();
     expect(playback.mode).toBe("youtube-music");
   });
+
+  test("renameOwner updates the playing song's owner name", () => {
+    const { playback } = setup(true);
+    playback.startIfIdle();
+    playback.renameOwner(guest.seatId, "Kiran K");
+    expect(playback.current?.track.addedBy.name).toBe("Kiran K");
+    playback.renameOwner("someone-else", "Nope");
+    expect(playback.current?.track.addedBy.name).toBe("Kiran K");
+  });
 });

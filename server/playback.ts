@@ -60,6 +60,11 @@ export class Playback {
     this.#current = null;
   }
 
+  renameOwner(seatId: string, name: string): void {
+    if (this.#current?.track.addedBy.seatId !== seatId) return;
+    this.#current = { ...this.#current, track: { ...this.#current.track, addedBy: { seatId, name } } };
+  }
+
   startIfIdle(): boolean {
     if (this.#current) return false;
     this.#advance();

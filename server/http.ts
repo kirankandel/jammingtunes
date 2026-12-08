@@ -17,6 +17,7 @@ const FAILURE_RESPONSES: Record<JoinFailure, { status: number; message: string }
   "invalid-name": { status: 400, message: "Use 1–24 letters or numbers for your name." },
   "name-taken": { status: 409, message: "Someone in the room already has that name." },
   "too-many-attempts": { status: 429, message: "Too many wrong codes. Wait a minute and try again." },
+  banned: { status: 403, message: "The host has removed you from this session." },
 };
 
 export function readCookie(request: Request, name: string): string | undefined {

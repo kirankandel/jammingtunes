@@ -194,9 +194,12 @@ function handleMessage(event) {
     renderRoom(message.room);
   } else if (message.type === "room") {
     renderRoom(message.room);
-  } else if (message.type === "kicked" && message.reason === "session-ended") {
+  } else if (message.type === "renamed") {
+    guestName.textContent = message.name;
+    rememberName(message.name);
+  } else if (message.type === "kicked" && (message.reason === "session-ended" || message.reason === "removed")) {
     seatMoved = true;
-    leaveRoom();
+    leaveRoom(message.reason === "removed" ? "removed" : "ended");
   } else if (message.type === "kicked" && message.reason === "revoked") {
     showRevoked();
   } else if (message.type === "kicked") {
@@ -313,8 +316,8 @@ document.getElementById("invite-close").addEventListener("click", () => inviteDi
 inviteDownload.addEventListener("click", downloadInvite);
 
 // The seat no longer exists (new session, or expired): the join screen explains and pre-fills the name.
-function leaveRoom() {
-  location.replace("/?seat=ended");
+function leaveRoom(why = "ended") {
+  location.replace(`/?seat=${why}`);
 }
 
 // Storage can be unavailable (private mode, blocked storage); remembering is a convenience only.

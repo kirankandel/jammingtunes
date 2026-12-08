@@ -2,12 +2,14 @@ import { handleJoin, handleMe, normalizeIp, readCookie, SESSION_COOKIE } from ".
 import { handleCreateInvite, handleRevokeInvite, listInviteViews } from "./host-api";
 import { buildInvite, inviteBaseUrl } from "./invite";
 import { findLanAddresses, isHostRequest, joinUrls } from "./network";
+import { DeviceNames } from "./device-names";
 import { createDebouncedSaver, SnapshotStore, type HostSettings, type Snapshot } from "./persistence";
 import { Playback } from "./playback";
+import { buildPeopleView, handleRemovePerson, handleRename, handleUnban } from "./people-api";
 import { applyPlayerCommand, parsePlayerCommand } from "./player-commands";
 import { TrackQueue } from "./queue";
 import { handleAddTrack, handleHostRemoveTrack, handleRemoveTrack, HOST_IDENTITY } from "./queue-api";
-import { createAccessCode, SessionStore } from "./sessions";
+import { createAccessCode, SessionStore, type Session } from "./sessions";
 import { SocketRegistry, type RoomState, type SocketData } from "./sockets";
 import { serveStatic } from "./static";
 
@@ -19,6 +21,7 @@ const sockets = new SocketRegistry();
 const queue = new TrackQueue();
 const playback = new Playback(queue);
 const settings: HostSettings = { sharedQr: true, volume: 80 };
+const devices = new DeviceNames(pushPeople);
 
 const snapshots = new SnapshotStore();
 const resumed = restoreSavedSession(snapshots.load());
@@ -55,6 +58,8 @@ function startNewSession(): void {
 
 const TRACK_PATH = /^\/api\/queue\/([\w-]+)$/;
 const HOST_INVITE_PATH = /^\/api\/host\/invites\/(\d{6})$/;
+const HOST_PERSON_PATH = /^\/api\/host\/people\/([\w-]+)\/(rename|kick|ban)$/;
+const HOST_BAN_PATH = /^\/api\/host\/bans\/([\w-]+)$/;
 const HOST_TRACK_PATH = /^\/api\/host\/queue\/([\w-]+)$/;
 
 // Invite links must work from other devices, so the host's links always use the LAN address.
@@ -65,13 +70,43 @@ function hostInviteBaseUrl(): string {
 // Seats or invites changed: the deck's invite list needs refreshing and the session saving.
 function onSessionsChanged(): void {
   sockets.sendToPlayer({ type: "invites", invites: listInviteViews(sessions, hostInviteBaseUrl()) });
+  pushPeople();
   saver.schedule();
 }
 
-// Room state changed: tell everyone and save.
+function peopleView() {
+  return buildPeopleView(sessions, queue, {
+    deviceName: (ip) => devices.get(ip),
+    isOnline: (tokenHash) => sockets.isOnline(tokenHash),
+  });
+}
+
+// The deck's People list: who is seated, online, and how many songs each has waiting.
+function pushPeople(): void {
+  sockets.sendToPlayer({ type: "people", people: peopleView() });
+}
+
+// Room state changed: tell everyone and save. Queue counts in People change with it.
 function publishRoom(): void {
   sockets.broadcastRoom(roomState());
+  pushPeople();
   saver.schedule();
+}
+
+function onPersonRenamed(person: Session): void {
+  sockets.renameGuest(person.tokenHash, person.name);
+  queue.renameOwner(person.seatId, person.name);
+  playback.renameOwner(person.seatId, person.name);
+  onSessionsChanged();
+  publishRoom();
+}
+
+// A ban also clears the songs they had waiting; a kick leaves them, since they may rejoin.
+function onPersonRemoved(person: Session, action: "kick" | "ban"): void {
+  sockets.kickGuest(person.tokenHash, "removed");
+  if (action === "ban") queue.removeAllBy(person.seatId);
+  onSessionsChanged();
+  publishRoom();
 }
 
 function roomState(): RoomState {
@@ -139,6 +174,19 @@ const server = Bun.serve<SocketData>({
       if (pathname === "/api/host/invites" && request.method === "POST") {
         return handleCreateInvite(request, sessions, hostInviteBaseUrl(), onSessionsChanged);
       }
+      if (pathname === "/api/host/people" && request.method === "GET") {
+        return Response.json(peopleView());
+      }
+      const personMatch = HOST_PERSON_PATH.exec(pathname);
+      if (personMatch?.[1] && personMatch[2] && request.method === "POST") {
+        const [, seatId, action] = personMatch;
+        if (action === "rename") return handleRename(request, seatId, sessions, onPersonRenamed);
+        return handleRemovePerson(seatId, action === "ban" ? "ban" : "kick", sessions, onPersonRemoved);
+      }
+      const banMatch = HOST_BAN_PATH.exec(pathname);
+      if (banMatch?.[1] && request.method === "DELETE") {
+        return handleUnban(banMatch[1], sessions, onSessionsChanged);
+      }
       const hostTrackMatch = HOST_TRACK_PATH.exec(pathname);
       if (hostTrackMatch?.[1] && request.method === "DELETE") {
         return handleHostRemoveTrack(hostTrackMatch[1], queue, onQueueChanged);
@@ -184,8 +232,13 @@ const server = Bun.serve<SocketData>({
   },
   websocket: {
     open(socket) {
-      if (socket.data.role === "guest") return sockets.attachGuest(socket, roomState());
+      if (socket.data.role === "guest") {
+        sockets.attachGuest(socket, roomState());
+        pushPeople();
+        return;
+      }
       sockets.attachPlayer(socket, { accessCode: sessions.accessCode, joinUrls: joinUrls(port) }, roomState());
+      pushPeople();
     },
     message(socket, raw) {
       if (socket.data.role !== "player" || !sockets.isActivePlayer(socket)) return;
@@ -218,6 +271,11 @@ const server = Bun.serve<SocketData>({
       }
     },
     close(socket) {
+      if (socket.data.role === "guest") {
+        sockets.detach(socket);
+        pushPeople();
+        return;
+      }
       if (sockets.detach(socket) && playback.hostDisconnected()) publishRoom();
     },
   },

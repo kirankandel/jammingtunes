@@ -26,7 +26,31 @@ export interface InviteStatus extends PersonalInvite {
   joined: boolean;
 }
 
-export type JoinFailure = "bad-code" | "invalid-name" | "name-taken" | "too-many-attempts";
+export type JoinFailure = "bad-code" | "invalid-name" | "name-taken" | "too-many-attempts" | "banned";
+
+// A ban blocks both the device (IP) and the person (seat, which personal invites reuse), so a
+// banned guest can neither rejoin with the shared code nor with their invite from another device.
+export interface BanRecord {
+  id: string;
+  name: string;
+  ip: string;
+  seatId: string;
+  bannedAt: number;
+}
+
+export interface PersonView {
+  seatId: string;
+  name: string;
+  ip: string;
+  joinedAt: number;
+  via: "code" | "invite";
+  // Used to match live sockets; never sent to the deck.
+  tokenHash: string;
+}
+
+export type RenameResult =
+  | { ok: true; session: Session }
+  | { ok: false; reason: "not-found" | "invalid-name" | "name-taken" };
 
 export type JoinResult =
   | { ok: true; session: Session; token: string; replaced: Session[] }
@@ -61,6 +85,8 @@ export interface SessionSnapshot {
   accessCode: string;
   sessions: Session[];
   invites: PersonalInvite[];
+  // Optional: saves from before bans existed have none.
+  bans?: BanRecord[];
 }
 
 export function hashToken(token: string): string {
@@ -74,6 +100,7 @@ export class SessionStore {
   readonly #byIp = new Map<string, Session>();
   readonly #invites = new Map<string, PersonalInvite>();
   readonly #failedAttempts = new Map<string, number[]>();
+  readonly #bans = new Map<string, BanRecord>();
 
   constructor(accessCode: string, now: () => number = Date.now) {
     this.#accessCode = accessCode;
@@ -91,10 +118,16 @@ export class SessionStore {
     this.#byTokenHash.clear();
     this.#byIp.clear();
     this.#invites.clear();
+    this.#bans.clear();
   }
 
   toSnapshot(): SessionSnapshot {
-    return { accessCode: this.#accessCode, sessions: [...this.#byIp.values()], invites: [...this.#invites.values()] };
+    return {
+      accessCode: this.#accessCode,
+      sessions: [...this.#byIp.values()],
+      invites: [...this.#invites.values()],
+      bans: [...this.#bans.values()],
+    };
   }
 
   restore(snapshot: SessionSnapshot): void {
@@ -106,6 +139,7 @@ export class SessionStore {
       this.#byIp.set(session.ip, session);
     }
     for (const invite of snapshot.invites) this.#invites.set(invite.code, invite);
+    for (const ban of snapshot.bans ?? []) this.#bans.set(ban.id, ban);
     this.#dropExpired();
   }
 
@@ -127,6 +161,8 @@ export class SessionStore {
       this.#recordFailure(ip);
       return { ok: false, reason: "bad-code" };
     }
+    // Checked only after the code is known to be right, so a ban doesn't reveal valid codes.
+    if (this.#isBanned(ip, invite?.seatId)) return { ok: false, reason: "banned" };
 
     return invite ? this.#joinWithInvite(invite, ip) : this.#joinWithSessionCode(requestedName, ip);
   }
@@ -168,6 +204,61 @@ export class SessionStore {
       return null;
     }
     return session;
+  }
+
+  listPeople(): PersonView[] {
+    this.#dropExpired();
+    const inviteSeats = new Set([...this.#invites.values()].map((invite) => invite.seatId));
+    return [...this.#byIp.values()]
+      .map((session) => ({
+        seatId: session.seatId,
+        name: session.name,
+        ip: session.ip,
+        joinedAt: session.joinedAt,
+        via: inviteSeats.has(session.seatId) ? ("invite" as const) : ("code" as const),
+        tokenHash: session.tokenHash,
+      }))
+      .sort((a, b) => a.joinedAt - b.joinedAt);
+  }
+
+  // Renames the person everywhere the store knows them, including their personal invite,
+  // so rejoining with the invite keeps the new name.
+  rename(seatId: string, requestedName: string): RenameResult {
+    const session = this.#findBySeatId(seatId);
+    if (!session) return { ok: false, reason: "not-found" };
+    const name = normalizeName(requestedName);
+    if (!isValidName(name)) return { ok: false, reason: "invalid-name" };
+    if (this.#isNameTaken(name, seatId)) return { ok: false, reason: "name-taken" };
+
+    session.name = name;
+    for (const invite of this.#invites.values()) {
+      if (invite.seatId === seatId) invite.name = name;
+    }
+    return { ok: true, session };
+  }
+
+  // Removes the seat; the person may join again (with the code, or their invite).
+  kick(seatId: string): Session | null {
+    const session = this.#findBySeatId(seatId);
+    if (session) this.#remove(session);
+    return session;
+  }
+
+  ban(seatId: string): { ban: BanRecord; removed: Session } | null {
+    const session = this.#findBySeatId(seatId);
+    if (!session) return null;
+    const ban: BanRecord = { id: randomUUID(), name: session.name, ip: session.ip, seatId, bannedAt: this.#now() };
+    this.#bans.set(ban.id, ban);
+    this.#remove(session);
+    return { ban, removed: session };
+  }
+
+  unban(banId: string): boolean {
+    return this.#bans.delete(banId);
+  }
+
+  listBans(): BanRecord[] {
+    return [...this.#bans.values()].sort((a, b) => a.bannedAt - b.bannedAt);
   }
 
   createInvite(requestedName: string): CreateInviteResult {
@@ -230,13 +321,21 @@ export class SessionStore {
   }
 
   // Invite names are reserved even before the person joins, so nobody can claim them first.
-  #isNameTaken(name: string): boolean {
+  // `exceptSeatId` lets a person keep (or re-case) their own name when renamed.
+  #isNameTaken(name: string, exceptSeatId: string | null = null): boolean {
     const key = nameKey(name);
     for (const session of this.#byIp.values()) {
-      if (nameKey(session.name) === key) return true;
+      if (session.seatId !== exceptSeatId && nameKey(session.name) === key) return true;
     }
     for (const invite of this.#invites.values()) {
-      if (nameKey(invite.name) === key) return true;
+      if (invite.seatId !== exceptSeatId && nameKey(invite.name) === key) return true;
+    }
+    return false;
+  }
+
+  #isBanned(ip: string, inviteSeatId: string | undefined): boolean {
+    for (const ban of this.#bans.values()) {
+      if (ban.ip === ip || (inviteSeatId !== undefined && ban.seatId === inviteSeatId)) return true;
     }
     return false;
   }

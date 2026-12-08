@@ -1,5 +1,6 @@
 import { initHostTools, renderInvites } from "./host-tools.js";
 import { downloadInviteCard, fetchInvite } from "./invite.js";
+import { initPeople, renderPeople } from "./people.js";
 
 // The host deck. The server owns "what is playing"; this page owns the actual YouTube player
 // and reports back what happened (ended, failed, progress). It never advances the queue itself.
@@ -108,6 +109,8 @@ function connect() {
       applyRoom(message.room);
     } else if (message.type === "invites") {
       renderInvites(message.invites);
+    } else if (message.type === "people") {
+      renderPeople(message.people);
     } else if (message.type === "kicked") {
       showBlocked("Deck moved", "The deck is open in another tab.", "Only one tab can be the speaker. Use this one instead?", "Use this tab");
     }
@@ -424,5 +427,6 @@ loadYouTubeApi();
 connect();
 loadInvite().then(() => room && renderSharing(room.sharedQr));
 initHostTools();
+initPeople();
 setInterval(tickProgress, 1000);
 setInterval(reportProgress, PROGRESS_REPORT_MS);

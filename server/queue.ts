@@ -69,6 +69,12 @@ export class TrackQueue {
     this.#tracks.length = 0;
   }
 
+  renameOwner(seatId: string, name: string): void {
+    for (const [index, track] of this.#tracks.entries()) {
+      if (track.addedBy.seatId === seatId) this.#tracks[index] = { ...track, addedBy: { seatId, name } };
+    }
+  }
+
   takeNext(): QueuedTrack | null {
     return this.#tracks.shift() ?? null;
   }
@@ -81,6 +87,13 @@ export class TrackQueue {
   // Host moderation: any track, whoever added it.
   removeAny(trackId: string): boolean {
     return this.#removeWhere((track) => track.id === trackId);
+  }
+
+  // Used on ban: everything the person queued goes with them.
+  removeAllBy(seatId: string): number {
+    const before = this.#tracks.length;
+    this.#tracks.splice(0, before, ...this.#tracks.filter((track) => track.addedBy.seatId !== seatId));
+    return before - this.#tracks.length;
   }
 
   #removeWhere(matches: (track: QueuedTrack) => boolean): boolean {

@@ -128,10 +128,16 @@ function prefillFromInviteLink() {
 }
 
 // Sent here by the room when a seat no longer exists, typically because the host started a new session.
+const SEAT_NOTICES = {
+  ended: "That session has ended. Ask the host for the new code — your name is filled in.",
+  removed: "The host removed you from the session.",
+};
+
 function explainEndedSeat() {
-  if (new URLSearchParams(location.search).get("seat") !== "ended") return;
+  const notice = SEAT_NOTICES[new URLSearchParams(location.search).get("seat")];
+  if (!notice) return;
   errorLine.dataset.tone = "info";
-  errorLine.textContent = "That session has ended. Ask the host for the new code — your name is filled in.";
+  errorLine.textContent = notice;
   errorLine.hidden = false;
   history.replaceState(null, "", location.pathname + location.hash);
 }

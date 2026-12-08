@@ -1,4 +1,5 @@
 import type { ServerWebSocket } from "bun";
+import type { PeopleView } from "./people-api";
 import type { HostInviteView } from "./host-api";
 import type { NowPlaying, PlayMode } from "./playback";
 import type { QueuedTrack } from "./queue";
@@ -25,9 +26,12 @@ export type ServerMessage =
   | { type: "host-welcome"; join: JoinInfo; room: RoomState }
   | { type: "room"; room: RoomState }
   | { type: "invites"; invites: HostInviteView[] }
+  | { type: "people"; people: PeopleView }
+  | { type: "renamed"; name: string }
   | { type: "kicked"; reason: KickReason };
 
-export type KickReason = "taken-over" | "revoked" | "session-ended";
+// "removed" covers both kick and ban: the guest isn't told which, so a ban isn't advertised.
+export type KickReason = "taken-over" | "revoked" | "session-ended" | "removed";
 
 type Socket = ServerWebSocket<SocketData>;
 
@@ -78,6 +82,18 @@ export class SocketRegistry {
     this.#player = null;
     this.#playerReady = false;
     return true;
+  }
+
+  isOnline(tokenHash: string): boolean {
+    return this.#guests.has(tokenHash);
+  }
+
+  // Keeps the live socket's identity in step with a host rename and tells the guest.
+  renameGuest(tokenHash: string, name: string): void {
+    const socket = this.#guests.get(tokenHash);
+    if (socket?.data.role !== "guest") return;
+    socket.data.name = name;
+    send(socket, { type: "renamed", name });
   }
 
   kickGuest(tokenHash: string, reason: KickReason = "taken-over"): void {
