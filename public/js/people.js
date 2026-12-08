@@ -4,7 +4,14 @@
 const $ = (id) => document.getElementById(id);
 
 let latestView = { people: [], bans: [] };
-// While the host is typing a new name, live updates are held back so the input isn't wiped.
+const BLOCK_CHOICES = [
+  { label: "15 min", minutes: 15 },
+  { label: "1 hour", minutes: 60 },
+  { label: "4 hours", minutes: 240 },
+  { label: "Rest of session", minutes: null },
+];
+
+// While the host is renaming or choosing a block, live updates are held back so it isn't wiped.
 let editingSeatId = null;
 
 export function initPeople() {
@@ -42,7 +49,7 @@ function renderPersonRow(person) {
     Object.assign(document.createElement("div"), { className: "person-meta", textContent: details }),
   );
 
-  row.append(text, actionButton("Rename", "rename", person), actionButton("Kick", "kick", person), actionButton("Ban", "ban", person));
+  row.append(text, actionButton("Rename", "rename", person), actionButton("Kick", "kick", person), actionButton("Block", "block", person));
   return row;
 }
 
@@ -53,9 +60,9 @@ function renderBanRow(ban) {
   text.className = "person-text";
   text.append(
     Object.assign(document.createElement("div"), { className: "invite-row-name", textContent: ban.name }),
-    Object.assign(document.createElement("div"), { className: "person-meta", textContent: ban.ip }),
+    Object.assign(document.createElement("div"), { className: "person-meta", textContent: `${ban.ip} · ${blockedUntil(ban)}` }),
   );
-  const unban = actionButton("Unban", "unban", ban);
+  const unban = actionButton(ban.until === null ? "Unban" : "Lift", "unban", ban);
   unban.dataset.banId = ban.id;
   row.append(text, unban);
   return row;
@@ -78,7 +85,40 @@ function onPeopleClick(event) {
   if (!person) return;
   if (button.dataset.action === "rename") startRename(row, person);
   if (button.dataset.action === "kick") removePerson(person, "kick");
-  if (button.dataset.action === "ban") removePerson(person, "ban");
+  if (button.dataset.action === "block") chooseBlock(row, person);
+}
+
+function blockedUntil(ban) {
+  if (ban.until === null) return "banned this session";
+  const time = new Date(ban.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return `suspended until ${time}`;
+}
+
+// Suspensions keep the person's songs queued, since they're coming back; a ban clears them.
+function chooseBlock(row, person) {
+  editingSeatId = person.seatId;
+  const finish = () => {
+    editingSeatId = null;
+    renderPeople(latestView);
+  };
+  const panel = document.createElement("div");
+  panel.className = "person-block";
+  panel.append(Object.assign(document.createElement("span"), { className: "person-meta", textContent: `Block ${person.name} for` }));
+  for (const choice of BLOCK_CHOICES) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: choice.label });
+    button.addEventListener("click", async () => {
+      if (choice.minutes === null && !window.confirm(`Ban ${person.name} for the rest of the session? Their waiting songs are cleared.`)) return;
+      const error = await send(`/api/host/people/${person.seatId}/ban`, "POST", choice.minutes === null ? {} : { minutes: choice.minutes });
+      if (error) showPeopleMessage(error);
+      finish();
+    });
+    panel.append(button);
+  }
+  const cancel = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: "Cancel" });
+  cancel.addEventListener("click", finish);
+  panel.append(cancel);
+  row.replaceChildren(panel);
+  panel.querySelector("button").focus();
 }
 
 function onBanClick(event) {
@@ -126,11 +166,7 @@ function startRename(row, person) {
 }
 
 async function removePerson(person, action) {
-  const question =
-    action === "ban"
-      ? `Ban ${person.name}? They're removed, their waiting songs are cleared, and they can't rejoin this session from this device or with their invite.`
-      : `Remove ${person.name}? Their songs stay queued and they can join again with the code.`;
-  if (!window.confirm(question)) return;
+  if (!window.confirm(`Remove ${person.name}? Their songs stay queued and they can join again with the code.`)) return;
   const error = await send(`/api/host/people/${person.seatId}/${action}`, "POST");
   if (error) showPeopleMessage(error);
 }

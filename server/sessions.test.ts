@@ -360,3 +360,41 @@ describe("SessionStore moderation", () => {
     expect(restored.listBans()).toEqual([]);
   });
 });
+
+describe("SessionStore suspensions", () => {
+  test("a suspension blocks the device and invite until it lifts by itself", () => {
+    const { store, advance } = storeAt();
+    const invite = store.createInvite("Kiran");
+    if (!invite.ok) throw new Error("expected invite");
+    const kiran = store.join(invite.invite.code, "", "10.0.0.2");
+    if (!kiran.ok) throw new Error("expected join");
+
+    const result = store.ban(kiran.session.seatId, 15 * 60_000);
+    expect(result?.ban.until).toBe(15 * 60_000);
+    expect(store.join(CODE, "Other", "10.0.0.2")).toEqual({ ok: false, reason: "banned" });
+    expect(store.join(invite.invite.code, "", "10.0.0.9")).toEqual({ ok: false, reason: "banned" });
+
+    advance(15 * 60_000);
+    expect(store.listBans()).toEqual([]);
+    expect(store.join(invite.invite.code, "", "10.0.0.2").ok).toBe(true);
+  });
+
+  test("a ban without a duration never lifts by itself", () => {
+    const { store, advance } = storeAt();
+    const sita = store.join(CODE, "Sita", "10.0.0.2");
+    if (!sita.ok) throw new Error("expected join");
+    store.ban(sita.session.seatId);
+    advance(7 * 24 * 60 * 60_000);
+    expect(store.join(CODE, "Sita", "10.0.0.2")).toEqual({ ok: false, reason: "banned" });
+  });
+
+  test("a suspension that ran out while the server was off is gone after restore", () => {
+    const { store } = storeAt(0);
+    const sita = store.join(CODE, "Sita", "10.0.0.2");
+    if (!sita.ok) throw new Error("expected join");
+    store.ban(sita.session.seatId, 60_000);
+    const restored = new SessionStore("000000", () => 60_001);
+    restored.restore(JSON.parse(JSON.stringify(store.toSnapshot())));
+    expect(restored.listBans()).toEqual([]);
+  });
+});

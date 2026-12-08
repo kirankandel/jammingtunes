@@ -66,15 +66,34 @@ export async function handleRename(
   return Response.json({ name: result.session.name });
 }
 
-export function handleRemovePerson(
-  seatId: string,
-  action: "kick" | "ban",
-  sessions: SessionStore,
-  onRemoved: (session: Session, action: "kick" | "ban") => void,
-): Response {
-  const removed = action === "ban" ? (sessions.ban(seatId)?.removed ?? null) : sessions.kick(seatId);
+// A suspension longer than a day is really a ban; the deck offers both.
+export const MAX_SUSPEND_MINUTES = 24 * 60;
+
+export type RemoveAction = "kick" | "ban" | "suspend";
+
+export function handleKick(seatId: string, sessions: SessionStore, onRemoved: (session: Session, action: RemoveAction) => void): Response {
+  const removed = sessions.kick(seatId);
   if (!removed) return Response.json({ error: "That person has left." }, { status: 404 });
-  onRemoved(removed, action);
+  onRemoved(removed, "kick");
+  return new Response(null, { status: 204 });
+}
+
+// Body: {} bans for the rest of the session; { minutes } suspends for that long.
+export async function handleBan(
+  request: Request,
+  seatId: string,
+  sessions: SessionStore,
+  onRemoved: (session: Session, action: RemoveAction) => void,
+): Promise<Response> {
+  const body = (await request.json().catch(() => ({}))) as { minutes?: unknown } | null;
+  const minutes = body?.minutes;
+  if (minutes !== undefined && !(Number.isInteger(minutes) && (minutes as number) >= 1 && (minutes as number) <= MAX_SUSPEND_MINUTES)) {
+    return Response.json({ error: `Suspend for 1 to ${MAX_SUSPEND_MINUTES} minutes.` }, { status: 400 });
+  }
+  const durationMs = minutes === undefined ? null : (minutes as number) * 60_000;
+  const result = sessions.ban(seatId, durationMs);
+  if (!result) return Response.json({ error: "That person has left." }, { status: 404 });
+  onRemoved(result.removed, durationMs === null ? "ban" : "suspend");
   return new Response(null, { status: 204 });
 }
 

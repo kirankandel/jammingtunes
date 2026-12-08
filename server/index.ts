@@ -5,7 +5,7 @@ import { findLanAddresses, isHostRequest, joinUrls } from "./network";
 import { DeviceNames } from "./device-names";
 import { createDebouncedSaver, SnapshotStore, type HostSettings, type Snapshot } from "./persistence";
 import { Playback } from "./playback";
-import { buildPeopleView, handleRemovePerson, handleRename, handleUnban } from "./people-api";
+import { buildPeopleView, handleBan, handleKick, handleRename, handleUnban, type RemoveAction } from "./people-api";
 import { applyPlayerCommand, parsePlayerCommand } from "./player-commands";
 import { TrackQueue } from "./queue";
 import { handleAddTrack, handleHostRemoveTrack, handleRemoveTrack, HOST_IDENTITY } from "./queue-api";
@@ -69,6 +69,7 @@ function hostInviteBaseUrl(): string {
 
 // Seats or invites changed: the deck's invite list needs refreshing and the session saving.
 function onSessionsChanged(): void {
+  activeBans = sessions.listBans().length;
   sockets.sendToPlayer({ type: "invites", invites: listInviteViews(sessions, hostInviteBaseUrl()) });
   pushPeople();
   saver.schedule();
@@ -101,8 +102,8 @@ function onPersonRenamed(person: Session): void {
   publishRoom();
 }
 
-// A ban also clears the songs they had waiting; a kick leaves them, since they may rejoin.
-function onPersonRemoved(person: Session, action: "kick" | "ban"): void {
+// A ban also clears the songs they had waiting; kicked or suspended people keep theirs, since they may return.
+function onPersonRemoved(person: Session, action: RemoveAction): void {
   sockets.kickGuest(person.tokenHash, "removed");
   if (action === "ban") queue.removeAllBy(person.seatId);
   onSessionsChanged();
@@ -181,7 +182,8 @@ const server = Bun.serve<SocketData>({
       if (personMatch?.[1] && personMatch[2] && request.method === "POST") {
         const [, seatId, action] = personMatch;
         if (action === "rename") return handleRename(request, seatId, sessions, onPersonRenamed);
-        return handleRemovePerson(seatId, action === "ban" ? "ban" : "kick", sessions, onPersonRemoved);
+        if (action === "ban") return handleBan(request, seatId, sessions, onPersonRemoved);
+        return handleKick(seatId, sessions, onPersonRemoved);
       }
       const banMatch = HOST_BAN_PATH.exec(pathname);
       if (banMatch?.[1] && request.method === "DELETE") {
@@ -284,6 +286,16 @@ const server = Bun.serve<SocketData>({
     return new Response("Internal server error", { status: 500 });
   },
 });
+
+// Suspensions lift on their own; refresh the deck's list (and the save) when one does.
+const SUSPENSION_CHECK_MS = 30_000;
+let activeBans = sessions.listBans().length;
+setInterval(() => {
+  const now = sessions.listBans().length;
+  if (now === activeBans) return;
+  activeBans = now;
+  onSessionsChanged();
+}, SUSPENSION_CHECK_MS).unref();
 
 printBanner(server.port ?? port, sessions.accessCode, resumed);
 console.log(`  Session saved to ${snapshots.path}\n`);

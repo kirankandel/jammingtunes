@@ -36,6 +36,8 @@ export interface BanRecord {
   ip: string;
   seatId: string;
   bannedAt: number;
+  // null: banned for the rest of the session. Otherwise a suspension that lifts itself then.
+  until: number | null;
 }
 
 export interface PersonView {
@@ -139,7 +141,7 @@ export class SessionStore {
       this.#byIp.set(session.ip, session);
     }
     for (const invite of snapshot.invites) this.#invites.set(invite.code, invite);
-    for (const ban of snapshot.bans ?? []) this.#bans.set(ban.id, ban);
+    for (const ban of snapshot.bans ?? []) this.#bans.set(ban.id, { ...ban, until: ban.until ?? null });
     this.#dropExpired();
   }
 
@@ -244,10 +246,13 @@ export class SessionStore {
     return session;
   }
 
-  ban(seatId: string): { ban: BanRecord; removed: Session } | null {
+  // Without a duration it's a ban for the rest of the session; with one, a suspension.
+  ban(seatId: string, durationMs: number | null = null): { ban: BanRecord; removed: Session } | null {
     const session = this.#findBySeatId(seatId);
     if (!session) return null;
-    const ban: BanRecord = { id: randomUUID(), name: session.name, ip: session.ip, seatId, bannedAt: this.#now() };
+    const now = this.#now();
+    const until = durationMs === null ? null : now + durationMs;
+    const ban: BanRecord = { id: randomUUID(), name: session.name, ip: session.ip, seatId, bannedAt: now, until };
     this.#bans.set(ban.id, ban);
     this.#remove(session);
     return { ban, removed: session };
@@ -258,6 +263,7 @@ export class SessionStore {
   }
 
   listBans(): BanRecord[] {
+    this.#dropLiftedBans();
     return [...this.#bans.values()].sort((a, b) => a.bannedAt - b.bannedAt);
   }
 
@@ -303,6 +309,13 @@ export class SessionStore {
     if (this.#byIp.get(session.ip) === session) this.#byIp.delete(session.ip);
   }
 
+  #dropLiftedBans(): void {
+    const now = this.#now();
+    for (const [id, ban] of this.#bans) {
+      if (ban.until !== null && ban.until <= now) this.#bans.delete(id);
+    }
+  }
+
   #isExpired(session: Session): boolean {
     return this.#now() - session.lastSeenAt > SEAT_LIFETIME_MS;
   }
@@ -334,6 +347,7 @@ export class SessionStore {
   }
 
   #isBanned(ip: string, inviteSeatId: string | undefined): boolean {
+    this.#dropLiftedBans();
     for (const ban of this.#bans.values()) {
       if (ban.ip === ip || (inviteSeatId !== undefined && ban.seatId === inviteSeatId)) return true;
     }
