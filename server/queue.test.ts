@@ -178,3 +178,30 @@ describe("removeAllBy", () => {
     expect(queue.tracks.map((t) => t.addedBy.name)).toEqual(["Sita"]);
   });
 });
+
+describe("TrackQueue.move", () => {
+  const song = (n: number) => ({ videoId: `mv${String(n).padStart(9, "0")}`, title: `Song ${n}`, channel: "A", embeddable: true });
+
+  function threeSongs() {
+    const queue = new TrackQueue();
+    ["emma", "jack", "liam"].forEach((seatId, n) => queue.add(song(n), { seatId, name: seatId }));
+    return queue;
+  }
+
+  test("swaps a song with the one above or below", () => {
+    const queue = threeSongs();
+    const [first, second] = queue.tracks;
+    expect(queue.move(second!.id, "up")).toBe(true);
+    expect(queue.tracks.map((t) => t.title)).toEqual(["Song 1", "Song 0", "Song 2"]);
+    expect(queue.move(first!.id, "down")).toBe(true);
+    expect(queue.tracks.map((t) => t.title)).toEqual(["Song 1", "Song 2", "Song 0"]);
+  });
+
+  test("refuses to move past either end, or an unknown song", () => {
+    const queue = threeSongs();
+    expect(queue.move(queue.tracks[0]!.id, "up")).toBe(false);
+    expect(queue.move(queue.tracks[2]!.id, "down")).toBe(false);
+    expect(queue.move("nope", "up")).toBe(false);
+    expect(queue.tracks.map((t) => t.title)).toEqual(["Song 0", "Song 1", "Song 2"]);
+  });
+});

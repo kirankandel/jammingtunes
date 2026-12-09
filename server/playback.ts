@@ -19,7 +19,7 @@ export interface Progress {
   paused: boolean;
 }
 
-// "Played tonight": enough to show the song and add it again, newest first.
+// "Recently played": enough to show the song and add it again, newest first.
 export interface PlayedTrack {
   videoId: string;
   title: string;

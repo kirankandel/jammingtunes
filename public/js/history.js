@@ -1,4 +1,4 @@
-// "Played tonight": songs that already played, newest first, each with Add again. Adding goes
+// "Recently played": songs that already played, newest first, each with Add again. Adding goes
 // through the page's own add form, so it follows the same rules and shows the same messages.
 
 import { displayTitle } from "./titles.js";

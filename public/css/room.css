@@ -207,7 +207,7 @@
     max-width: 1200px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(420px, 1.1fr);
-    /* Masthead, then Up next, then Played tonight, which takes any extra height so the two lists
+    /* Masthead, then Up next, then Recently played, which takes any extra height so the two lists
        stay together when the pinned column is the taller one. */
     grid-template-rows: auto auto 1fr;
     column-gap: clamp(48px, 8vw, 128px);
@@ -219,7 +219,7 @@
     grid-column: 1 / -1;
   }
 
-  /* The pinned column spans both rows on the right (Up next, then Played tonight), so nothing
+  /* The pinned column spans both rows on the right (Up next, then Recently played), so nothing
      ever scrolls underneath it. */
   .deck {
     grid-row: 2 / span 2;

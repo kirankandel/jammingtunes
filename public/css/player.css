@@ -671,3 +671,18 @@ a.button-primary:hover,
   font-size: 14px;
   color: var(--ink-soft);
 }
+
+.upnext-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.move-button {
+  font-size: 16px;
+  letter-spacing: 0;
+}
+
+.move-button:disabled {
+  visibility: hidden;
+}

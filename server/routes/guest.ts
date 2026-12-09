@@ -50,11 +50,11 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
 
   if (pathname === "/api/queue" && request.method === "POST") {
     const addedBy = { seatId: session.seatId, name: session.name };
-    return handleAddTrack(request, addedBy, app.queue, app.playback.current?.track ?? null, app.onQueueChanged);
+    return handleAddTrack(request, addedBy, app.queue, app.playback.current?.track ?? null, app.addAllowance, app.onQueueChanged);
   }
   const trackId = TRACK_PATH.exec(pathname)?.[1];
   if (trackId && request.method === "DELETE") {
-    return handleRemoveTrack(trackId, session.seatId, app.queue, app.onQueueChanged);
+    return handleRemoveTrack(trackId, session.seatId, app.queue, app.addAllowance, app.onQueueChanged);
   }
   return null;
 }

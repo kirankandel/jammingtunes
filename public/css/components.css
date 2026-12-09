@@ -495,7 +495,7 @@
   text-underline-offset: 4px;
 }
 
-/* "Played tonight": a quiet list under the queue. */
+/* "Recently played": a quiet list under the queue. */
 .history {
   margin-top: var(--space-7);
 }

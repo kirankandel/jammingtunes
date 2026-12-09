@@ -219,7 +219,7 @@ function renderModeSwitch(mode) {
 function renderUpNext(queue) {
   ui.queueCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
   ui.upnext.replaceChildren(
-    ...queue.map((track) => {
+    ...queue.map((track, index) => {
       const item = document.createElement("li");
       const text = document.createElement("div");
       text.append(
@@ -233,10 +233,44 @@ function renderUpNext(queue) {
       });
       remove.dataset.trackId = track.id;
       remove.setAttribute("aria-label", `Remove ${track.title}`);
-      item.append(text, remove);
+      const actions = document.createElement("div");
+      actions.className = "upnext-actions";
+      actions.append(moveButton(track, "up", index === 0), moveButton(track, "down", index === queue.length - 1), remove);
+      item.append(text, actions);
       return item;
     }),
   );
+}
+
+// The host can override the fair order, one step at a time.
+function moveButton(track, direction, atEnd) {
+  const button = Object.assign(document.createElement("button"), {
+    type: "button",
+    className: "text-button move-button",
+    textContent: direction === "up" ? "↑" : "↓",
+    disabled: atEnd,
+  });
+  button.dataset.moveId = track.id;
+  button.dataset.direction = direction;
+  button.setAttribute("aria-label", `Move ${track.title} ${direction}`);
+  return button;
+}
+
+async function moveTrackAsHost(event) {
+  const button = event.target.closest("button[data-move-id]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/host/queue/${encodeURIComponent(button.dataset.moveId)}/move`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ direction: button.dataset.direction }),
+    });
+    if (!response.ok) throw new Error(`Move failed with ${response.status}`);
+  } catch (error) {
+    console.error(error);
+    button.disabled = false;
+  }
 }
 
 // Host moderation: remove anyone's song. The queue re-renders from the server's broadcast.
@@ -409,6 +443,7 @@ for (const option of ui.modeOptions) {
 
 ui.blockedAction.addEventListener("click", () => location.reload());
 ui.upnext.addEventListener("click", removeTrackAsHost);
+ui.upnext.addEventListener("click", moveTrackAsHost);
 
 // Volume changes apply instantly; the server only hears the final value, to save it.
 ui.volume.addEventListener("input", () => {

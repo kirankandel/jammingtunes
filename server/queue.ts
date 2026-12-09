@@ -89,6 +89,15 @@ export class TrackQueue {
     return this.#removeWhere((track) => track.id === trackId);
   }
 
+  /** The host's override of the fair order: swaps a song with its neighbour. */
+  move(trackId: string, direction: "up" | "down"): boolean {
+    const from = this.#tracks.findIndex((track) => track.id === trackId);
+    const to = direction === "up" ? from - 1 : from + 1;
+    if (from === -1 || to < 0 || to >= this.#tracks.length) return false;
+    [this.#tracks[from], this.#tracks[to]] = [this.#tracks[to]!, this.#tracks[from]!];
+    return true;
+  }
+
   // Used on ban: everything the person queued goes with them.
   removeAllBy(seatId: string): number {
     const before = this.#tracks.length;

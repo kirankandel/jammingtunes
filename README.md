@@ -79,6 +79,12 @@ On the host deck, open **Background music** and paste a YouTube playlist link (u
 Those songs play only when nobody has a song waiting, so guests always come first. The API key
 above is used for playlists too.
 
+## Fair play
+
+The queue takes turns: one song per person each round. Everyone, the host included, can add up
+to 3 songs in any half hour (removing a song before it plays gives the add back). The host can
+still move or remove any song, and guests can vote to skip the one playing.
+
 ## Who can join
 
 The **Shared QR** switch on the host deck decides:

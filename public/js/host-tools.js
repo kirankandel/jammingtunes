@@ -78,7 +78,8 @@ async function addTrackAsHost(event) {
     const { ok, body } = await postJson("/api/host/queue", { link });
     if (!ok) return showMessage("add-message", body.error, "error");
     input.value = "";
-    showMessage("add-message", `Added “${displayTitle(body.track.title)}”.`);
+    const left = body.remainingAdds === 0 ? "That's your last add for now." : `${body.remainingAdds} more for now.`;
+    showMessage("add-message", `Added “${displayTitle(body.track.title)}”. ${left}`);
   } catch (error) {
     console.error(error);
     showMessage("add-message", "Couldn't reach the server.", "error");

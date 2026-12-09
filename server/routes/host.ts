@@ -11,6 +11,7 @@ const HOST_PERSON_PATH = /^\/api\/host\/people\/([\w-]+)\/(rename|kick|ban)$/;
 const HOST_REQUEST_PATH = /^\/api\/host\/requests\/([\w-]+)\/(approve|decline)$/;
 const HOST_BAN_PATH = /^\/api\/host\/bans\/([\w-]+)$/;
 const HOST_TRACK_PATH = /^\/api\/host\/queue\/([\w-]+)$/;
+const HOST_TRACK_MOVE_PATH = /^\/api\/host\/queue\/([\w-]+)\/move$/;
 
 /** Everything under /api/host/: only ever answered for the host machine itself. */
 export function hostRoutes({ request, pathname, ip, app }: RequestContext): Promise<Response> | Response | null {
@@ -23,7 +24,7 @@ export function hostRoutes({ request, pathname, ip, app }: RequestContext): Prom
     return new Response(null, { status: 204 });
   }
   if (pathname === "/api/host/queue" && method === "POST") {
-    return handleAddTrack(request, HOST_IDENTITY, app.queue, app.playback.current?.track ?? null, app.onQueueChanged);
+    return handleAddTrack(request, HOST_IDENTITY, app.queue, app.playback.current?.track ?? null, app.addAllowance, app.onQueueChanged);
   }
   if (pathname === "/api/host/invites" && method === "GET") {
     return Response.json({ invites: listInviteViews(app.sessions, app.hostInviteBaseUrl()) });
@@ -60,7 +61,11 @@ export function hostRoutes({ request, pathname, ip, app }: RequestContext): Prom
   }
   const trackId = HOST_TRACK_PATH.exec(pathname)?.[1];
   if (trackId && method === "DELETE") {
-    return handleHostRemoveTrack(trackId, app.queue, app.onQueueChanged);
+    return handleHostRemoveTrack(trackId, app.queue, app.addAllowance, app.onQueueChanged);
+  }
+  const moveId = HOST_TRACK_MOVE_PATH.exec(pathname)?.[1];
+  if (moveId && method === "POST") {
+    return moveTrack(app, request, moveId);
   }
   const inviteCode = HOST_INVITE_PATH.exec(pathname)?.[1];
   if (inviteCode && method === "DELETE") {
@@ -93,4 +98,16 @@ async function loadBackground(app: App, request: Request): Promise<Response> {
   app.background.load(outcome.playlist.title, outcome.playlist.videos, HOST_IDENTITY);
   app.onQueueChanged();
   return Response.json({ title: outcome.playlist.title, count: outcome.playlist.videos.length });
+}
+
+async function moveTrack(app: App, request: Request, trackId: string): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { direction?: unknown } | null;
+  if (body?.direction !== "up" && body?.direction !== "down") {
+    return Response.json({ error: "Say whether to move it up or down." }, { status: 400 });
+  }
+  if (!app.queue.move(trackId, body.direction)) {
+    return Response.json({ error: "That song can't move that way." }, { status: 409 });
+  }
+  app.publishRoom();
+  return new Response(null, { status: 204 });
 }
