@@ -9,6 +9,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/host-panel.css" />
     <link rel="stylesheet" href="/css/player.css" />
   </head>
   <body>
@@ -19,6 +20,7 @@
           <button type="button" role="radio" class="mode-option" data-mode="embedded" aria-checked="true">Built-in player</button>
           <button type="button" role="radio" class="mode-option" data-mode="youtube-music" aria-checked="false">YouTube Music</button>
         </div>
+        <button class="chip tv-toggle" id="tv-toggle" type="button" aria-pressed="false" aria-keyshortcuts="T" title="Clean view for the shared screen (T)">TV mode</button>
         <span class="status" id="status" data-state="connecting">
           <span class="status-dot" aria-hidden="true"></span>
           <span class="status-label" id="status-label">Connecting</span>
@@ -77,6 +79,13 @@
           </div>
           <ul class="asks" id="asks" aria-live="polite" aria-label="Requests from guests" hidden></ul>
         </div>
+        <aside class="tv-join" id="tv-join" aria-label="How to join">
+          <div class="invite-qr tv-join-qr" id="tv-join-qr" aria-hidden="true"></div>
+          <div>
+            <p class="tv-join-label">Join on the same Wi-Fi</p>
+            <p class="tv-join-code" id="tv-join-code">— — —</p>
+          </div>
+        </aside>
         <div class="stage-lower">
         <section class="stage-upnext" aria-label="Up next">
           <p class="section-label"><span>Up next</span><span class="side" id="queue-count">0 tracks</span></p>
@@ -120,64 +129,70 @@
           <p class="add-message" id="add-message" role="status" hidden></p>
         </form>
 
-        <details class="fold" data-fold="background">
-          <summary class="section-label"><span>Background music</span><span class="side">fills an empty queue</span></summary>
-          <form class="add" id="background-form" novalidate>
-            <div class="add-row">
-              <input class="add-input" id="background-link" name="background-link" type="text" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube playlist link" aria-label="YouTube playlist link" required />
-              <button class="add-button" type="submit">Load</button>
-            </div>
-            <p class="add-message" id="background-message" role="status" hidden></p>
-          </form>
-          <div class="background-now" id="background-now" hidden>
-            <p class="background-status" id="background-status"></p>
-            <button class="text-button" id="background-clear" type="button">Clear</button>
+        <div class="rail-tabs" id="rail-tabs" role="tablist" aria-label="Room">
+          <button class="rail-tab" type="button" role="tab" id="tab-join" aria-controls="panel-join" aria-selected="true">Join</button>
+          <button class="rail-tab" type="button" role="tab" id="tab-people" aria-controls="panel-people" aria-selected="false" tabindex="-1">People <span class="rail-tab-count" id="people-tab-count"></span></button>
+          <button class="rail-tab" type="button" role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1">Settings</button>
+        </div>
+        <div class="rail-panel" role="tabpanel" id="panel-join" aria-labelledby="tab-join">
+          <div class="join-block">
+            <button class="switch" id="qr-toggle" type="button" role="switch" aria-checked="true">
+              <span class="switch-label">Shared QR</span>
+              <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+            </button>
+            <section class="join-card" id="join-card" aria-label="How to join">
+              <p class="section-label"><span>Join the session</span><span class="side">same Wi-Fi</span></p>
+              <div class="invite-qr join-qr" id="join-qr" aria-hidden="true"></div>
+              <p class="join-code" id="join-code">— — —</p>
+              <ul class="join-urls" id="join-urls"></ul>
+              <button class="button join-download" id="join-download" type="button" disabled>Download QR to share</button>
+            </section>
           </div>
-        </details>
-
-        <div class="join-block">
-          <button class="switch" id="qr-toggle" type="button" role="switch" aria-checked="true">
-            <span class="switch-label">Shared QR</span>
-            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
-          </button>
-          <section class="join-card" id="join-card" aria-label="How to join">
-            <p class="section-label"><span>Join the session</span><span class="side">same Wi-Fi</span></p>
-            <div class="invite-qr join-qr" id="join-qr" aria-hidden="true"></div>
-            <p class="join-code" id="join-code">— — —</p>
-            <ul class="join-urls" id="join-urls"></ul>
-            <button class="button join-download" id="join-download" type="button" disabled>Download QR to share</button>
+          <details class="fold" data-fold="invites" open>
+            <summary class="section-label" id="invites-label"><span>Personal invites</span><span class="side">name locked to the code</span></summary>
+            <form class="add" id="invite-form" novalidate>
+              <div class="add-row">
+                <input class="add-input" id="invite-name" name="name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Who's it for? e.g. Emma" required />
+                <button class="add-button" type="submit">Create</button>
+              </div>
+              <p class="add-message" id="invite-message" role="status" hidden></p>
+            </form>
+            <ul class="invite-list" id="invite-list"></ul>
+          </details>
+        </div>
+        <div class="rail-panel" role="tabpanel" id="panel-people" aria-labelledby="tab-people" hidden>
+          <section aria-labelledby="people-label">
+            <p class="section-label" id="people-label"><span>People</span><span class="side" id="people-count">nobody yet</span></p>
+            <ul class="invite-list" id="people-list"></ul>
+            <p class="upnext-note" id="people-empty">Guests appear here when they join.</p>
+            <p class="add-message" id="people-message" role="status" hidden></p>
+            <div class="bans" id="bans" hidden>
+              <p class="bans-label">Blocked</p>
+              <ul class="invite-list" id="ban-list"></ul>
+            </div>
           </section>
         </div>
-
-        <details class="fold" data-fold="invites" open>
-          <summary class="section-label" id="invites-label"><span>Personal invites</span><span class="side">name locked to the code</span></summary>
-          <form class="add" id="invite-form" novalidate>
-            <div class="add-row">
-              <input class="add-input" id="invite-name" name="name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Who's it for? e.g. Kiran" required />
-              <button class="add-button" type="submit">Create</button>
+        <div class="rail-panel" role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" hidden>
+          <details class="fold" data-fold="background" open>
+            <summary class="section-label"><span>Background music</span><span class="side">fills an empty queue</span></summary>
+            <form class="add" id="background-form" novalidate>
+              <div class="add-row">
+                <input class="add-input" id="background-link" name="background-link" type="text" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube playlist link" aria-label="YouTube playlist link" required />
+                <button class="add-button" type="submit">Load</button>
+              </div>
+              <p class="add-message" id="background-message" role="status" hidden></p>
+            </form>
+            <div class="background-now" id="background-now" hidden>
+              <p class="background-status" id="background-status"></p>
+              <button class="text-button" id="background-clear" type="button">Clear</button>
             </div>
-            <p class="add-message" id="invite-message" role="status" hidden></p>
-          </form>
-          <ul class="invite-list" id="invite-list"></ul>
-        </details>
-
-
-        <section aria-labelledby="people-label">
-          <p class="section-label" id="people-label"><span>People</span><span class="side" id="people-count">nobody yet</span></p>
-          <ul class="invite-list" id="people-list"></ul>
-          <p class="upnext-note" id="people-empty">Guests appear here when they join.</p>
-          <p class="add-message" id="people-message" role="status" hidden></p>
-          <div class="bans" id="bans" hidden>
-            <p class="bans-label">Blocked</p>
-            <ul class="invite-list" id="ban-list"></ul>
-          </div>
-        </section>
-
-        <details class="fold session-reset" data-fold="session">
-          <summary class="section-label" id="session-label"><span>Session</span><span class="side">saved on this machine</span></summary>
-          <p class="session-reset-body">Restarting JammingTunes picks up where you left off. Start over to clear the queue, seats and invites and get a new code.</p>
-          <button class="button button-danger" id="new-session" type="button">Start a new session</button>
-        </details>
+          </details>
+          <details class="fold session-reset" data-fold="session" open>
+            <summary class="section-label" id="session-label"><span>Session</span><span class="side">saved on this machine</span></summary>
+            <p class="session-reset-body">Restarting JammingTunes picks up where you left off. Start over to clear the queue, seats and invites and get a new code.</p>
+            <button class="button button-danger" id="new-session" type="button">Start a new session</button>
+          </details>
+        </div>
       </aside>
     </main>
 

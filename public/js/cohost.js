@@ -1,0 +1,85 @@
+// A co-host's controls on their own phone: playback, volume, song limit, guests' requests and
+// People. The server decides who is an active co-host and refuses everything else; this module
+// only shows the controls when the room state says this seat holds the powers.
+import { attachAsks } from "./asks.js";
+import { initPeople, renderPeople, setCohosts } from "./people.js";
+
+const $ = (id) => document.getElementById(id);
+
+export function attachCohostPanel() {
+  const panel = $("cohost");
+  const rank = $("cohost-rank");
+  const play = $("cohost-play");
+  const skip = $("cohost-skip");
+  const volume = $("cohost-volume");
+  const limit = $("cohost-limit");
+  const message = $("cohost-message");
+  const powers = $("cohost-powers");
+  let playbackStatus = null;
+
+  initPeople({ viewerIsHost: false });
+  const renderAsks = attachAsks($("asks"), { act: (kind) => control({ action: kind }) });
+
+  play.addEventListener("click", () => control({ action: playbackStatus === "paused" ? "resume" : "pause" }));
+  skip.addEventListener("click", () => control({ action: "skip" }));
+  volume.addEventListener("change", () => control({ action: "volume", volume: Number(volume.value) }));
+  limit.addEventListener("change", () => {
+    const minutes = Number(limit.value);
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > Number(limit.max)) {
+      return showMessage(`Pick 0 to ${limit.max} minutes.`);
+    }
+    post("/api/host/song-limit", { minutes });
+  });
+
+  function control(body) {
+    return post("/api/host/control", body);
+  }
+
+  async function post(url, body) {
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (response.ok) {
+        message.hidden = true;
+        return;
+      }
+      showMessage((await response.json().catch(() => null))?.error ?? `That didn't work (${response.status}).`);
+    } catch (error) {
+      console.error(error);
+      showMessage("Couldn't reach the host.");
+    }
+  }
+
+  function showMessage(text) {
+    message.textContent = text;
+    message.dataset.tone = "error";
+    message.hidden = false;
+  }
+
+  /** Shows or hides the panel for this seat; returns whether the seat holds co-host powers now. */
+  function render(room, mySeatId) {
+    setCohosts(room.cohosts ?? []);
+    const me = (room.cohosts ?? []).find((entry) => entry.seatId === mySeatId);
+    panel.hidden = !me;
+    if (!me) return false;
+
+    rank.textContent = me.active ? `Co-host ${me.rank}` : "Paused until more people join";
+    powers.hidden = !me.active;
+    if (!me.active) return false;
+
+    playbackStatus = room.nowPlaying?.status ?? null;
+    const controllable = playbackStatus === "playing" || playbackStatus === "paused";
+    play.disabled = !controllable;
+    skip.disabled = !room.nowPlaying;
+    play.textContent = playbackStatus === "paused" ? "Resume" : "Pause";
+    // Don't yank a control out from under a thumb mid-drag or mid-typing.
+    if (document.activeElement !== volume) volume.value = String(room.volume);
+    if (document.activeElement !== limit) limit.value = String(room.maxSongMinutes);
+    return true;
+  }
+
+  return { render, renderPeople, renderAsks };
+}

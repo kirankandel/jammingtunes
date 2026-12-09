@@ -28,6 +28,8 @@ export interface RoomState {
   maxSongMinutes: number;
   // Who is connected right now, by name only; devices and addresses stay on the deck.
   online: OnlinePerson[];
+  // Co-hosts in rank order; inactive ones wait for more guests to join.
+  cohosts: { seatId: string; rank: number; active: boolean }[];
 }
 
 export interface OnlinePerson {
@@ -44,7 +46,10 @@ export type ServerMessage =
   | { type: "welcome"; name: string; seatId: string; room: RoomState; chat: readonly ChatMessage[] }
   | { type: "host-welcome"; join: JoinInfo; room: RoomState; chat: readonly ChatMessage[] }
   | { type: "chat"; messages: readonly ChatMessage[] }
+  | { type: "progress"; trackId: string; status: NowPlaying["status"]; positionSeconds: number; durationSeconds: number }
   | { type: "asks"; asks: PlaybackAsk[] }
+  | { type: "control"; action: "pause" | "resume" | "skip" }
+  | { type: "control"; action: "volume"; volume: number }
   | { type: "join"; join: JoinInfo }
   | { type: "room"; room: RoomState }
   | { type: "invites"; invites: HostInviteView[] }
@@ -151,8 +156,23 @@ export class SocketRegistry {
     if (this.#player) send(this.#player, message);
   }
 
+  /** Sends to the given seats' phones, e.g. host-only lists for active co-hosts. */
+  sendToSeats(seatIds: ReadonlySet<string>, message: ServerMessage): void {
+    if (seatIds.size === 0) return;
+    const payload = JSON.stringify(message);
+    for (const socket of this.#guests.values()) {
+      if (socket.data.role === "guest" && seatIds.has(socket.data.seatId)) socket.send(payload);
+    }
+  }
+
   broadcastRoom(room: RoomState): void {
     this.#broadcast({ type: "room", room });
+  }
+
+  /** Where the playing song is: sent every few seconds, so it carries nothing else. */
+  broadcastProgress(now: NowPlaying): void {
+    const { status, positionSeconds, durationSeconds } = now;
+    this.#broadcast({ type: "progress", trackId: now.track.id, status, positionSeconds, durationSeconds });
   }
 
   broadcastChat(messages: readonly ChatMessage[]): void {

@@ -78,6 +78,28 @@
   margin-bottom: var(--space-6);
 }
 
+/* Your own pick is on: the best moment of the night for this guest, so the card says so. */
+.now-card[data-mine="true"] {
+  padding: var(--space-4);
+  border: 1px solid var(--signal);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--signal) 8%, transparent);
+  animation: mine-in 600ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes mine-in {
+  from {
+    border-color: transparent;
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .now-card[data-mine="true"] {
+    animation: none;
+  }
+}
+
 .now-body {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -178,7 +200,8 @@
 }
 
 .track-remove {
-  padding: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-2);
   border: 0;
   background: none;
   font-family: var(--font-mono);
@@ -207,8 +230,8 @@
 }
 
 .track-move {
-  width: 32px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border: 0;
   background: none;
   color: var(--ink-soft);
@@ -233,18 +256,18 @@
   padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
 }
 
-/* Desktop: greeting (later: now playing) stays pinned on the left, the tracklist scrolls on the right. */
-@media (min-width: 900px) {
+/* Tablet and desktop: now playing stays pinned on the left, the tracklist scrolls on the right. */
+@media (min-width: 720px) {
   .room {
     max-width: 1200px;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(420px, 1.1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
     /* Masthead, then Up next, then Recently played, which takes any extra height so the two lists
        stay together when the pinned column is the taller one. */
     grid-template-rows: auto auto 1fr;
-    column-gap: clamp(48px, 8vw, 128px);
+    column-gap: clamp(32px, 6vw, 128px);
     align-items: start;
-    padding: 40px 56px;
+    padding: 40px clamp(24px, 4vw, 56px);
   }
 
   .masthead {
@@ -253,10 +276,16 @@
 
   /* The pinned column spans both rows on the right (Up next, then Recently played), so nothing
      ever scrolls underneath it. */
+  /* A co-host's controls make this column taller than the screen; it scrolls on its own then. */
   .deck {
     grid-row: 2 / span 2;
     position: sticky;
     top: 40px;
+    max-height: calc(100dvh - 80px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule) transparent;
   }
 
   .history {
@@ -374,17 +403,7 @@
   gap: var(--space-3);
   align-items: center;
   justify-content: space-between;
-  margin-top: var(--space-2);
-}
-
-.skip-vote .text-button {
-  padding-left: 0;
-}
-
-.skip-vote .text-button:disabled {
-  color: var(--signal);
-  text-decoration: none;
-  cursor: default;
+  margin-top: var(--space-4);
 }
 
 .skip-vote-count {
@@ -393,15 +412,21 @@
   color: var(--ink-soft);
 }
 
+/* The label sits on its own line so the three asks share the full width as equal buttons. */
 .ask-host {
   display: flex;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  gap: var(--space-2);
   align-items: center;
-  margin-top: var(--space-1);
+  margin-top: var(--space-4);
+}
+
+.ask-host .chip {
+  flex: 1;
 }
 
 .ask-host-label {
-  margin-right: auto;
+  flex-basis: 100%;
   font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.12em;
@@ -458,4 +483,65 @@
 
 .tracklist + .chat {
   margin-top: var(--space-7);
+}
+
+/* A co-host's own controls: the deck's powers, sized for a phone. */
+.cohost {
+  margin-block: var(--space-6);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--rule);
+}
+
+.cohost[hidden] {
+  display: none;
+}
+
+.cohost-controls {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.cohost-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  align-items: center;
+  margin-top: var(--space-3);
+}
+
+.cohost-setting {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.cohost-volume {
+  width: 140px;
+  accent-color: var(--signal);
+}
+
+.cohost-limit {
+  width: 4.5em;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: 0;
+}
+
+.cohost-people-label {
+  margin-top: var(--space-5);
+}
+
+.cohost .waiting-list {
+  margin-top: var(--space-4);
 }

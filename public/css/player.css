@@ -168,8 +168,11 @@ a.button-primary:hover,
   color: var(--ink-soft);
 }
 
+/* Read from across the room on a TV, so it's thicker than a hairline. */
 .progress {
-  height: 3px;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
   background: var(--rule);
 }
 
@@ -265,6 +268,54 @@ a.button-primary:hover,
   display: flex;
   flex-direction: column;
   gap: var(--space-7);
+}
+
+/* Room management lives in tabs, so the sidebar fits one screen instead of seven stacked sections. */
+.rail-tabs {
+  display: flex;
+  margin-bottom: calc(-1 * var(--space-4));
+  border-bottom: 1px solid var(--rule);
+}
+
+.rail-tab {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.rail-tab:hover,
+.rail-tab:focus-visible {
+  color: var(--ink);
+}
+
+.rail-tab[aria-selected="true"] {
+  border-bottom-color: var(--signal);
+  color: var(--ink);
+}
+
+.rail-tab-count {
+  margin-left: var(--space-1);
+  color: var(--signal);
+}
+
+.rail-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.rail-panel[hidden] {
+  display: none;
 }
 
 /* The sidebar's gap already separates sections; forms carry no extra margin here. */
@@ -385,13 +436,6 @@ a.button-primary:hover,
   overflow-wrap: anywhere;
 }
 
-/* Personal invites */
-.invite-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .invite-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -399,13 +443,6 @@ a.button-primary:hover,
   align-items: center;
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--rule);
-}
-
-.invite-row-name {
-  overflow: hidden;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .invite-row-meta {
@@ -430,85 +467,6 @@ a.button-primary:hover,
   background: var(--signal);
 }
 
-.person-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  gap: var(--space-1);
-  align-items: center;
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--rule);
-}
-
-.person-text {
-  min-width: 0;
-  padding-left: var(--space-3);
-  border-left: 2px solid var(--rule);
-}
-
-.person-row[data-online="true"] .person-text {
-  border-left-color: var(--signal);
-}
-
-.person-meta {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--ink-soft);
-  overflow-wrap: anywhere;
-}
-
-.person-rename {
-  display: flex;
-  grid-column: 1 / -1;
-  gap: var(--space-2);
-}
-
-.person-block {
-  display: flex;
-  flex-wrap: wrap;
-  grid-column: 1 / -1;
-  gap: var(--space-1);
-  align-items: center;
-}
-
-.waiting-list {
-  padding: var(--space-4);
-  border: 1px solid var(--signal);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--signal) 8%, var(--paper));
-}
-
-.waiting-list .bans-label {
-  color: var(--signal);
-}
-
-.waiting-list .person-row:last-child {
-  border-bottom: 0;
-}
-
-.bans {
-  margin-top: var(--space-4);
-}
-
-.bans-label {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
-
-.text-button[data-tone="danger"] {
-  color: var(--ink);
-}
-
-/* Small filled actions inside lists, e.g. letting a waiting guest in. */
-.button-small {
-  min-height: 44px;
-  padding: 0 var(--space-4);
-  font-size: 14px;
-}
-
 .upnext {
   margin: 0;
   padding: 0;
@@ -521,16 +479,11 @@ a.button-primary:hover,
   margin-top: var(--space-7);
 }
 
-.upnext-note {
-  margin: var(--space-2) 0 0;
-  font-size: 13px;
-  color: var(--ink-faint);
-}
-
 .upnext li {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  align-items: start;
+  grid-template-columns: 28px 64px minmax(0, 1fr) auto;
+  gap: 0 var(--space-3);
+  align-items: center;
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--rule);
   counter-increment: upnext;
@@ -542,6 +495,14 @@ a.button-primary:hover,
   font-size: 12px;
   color: var(--ink-faint);
   padding-top: 3px;
+}
+
+.upnext-art {
+  width: 64px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 2px;
+  background: var(--rule);
 }
 
 .upnext-title {
@@ -861,31 +822,62 @@ a.button-primary:hover,
   display: none;
 }
 
-/* Guests' requests sit right under the controls they're about, marked with the signal colour. */
-.asks {
-  margin: var(--space-4) 0 0;
-  padding: 0;
-  list-style: none;
+
+/* TV mode: the deck on the shared screen. Admin parts go; the room's view stays and grows. */
+.tv-toggle {
+  margin-left: auto;
+  margin-right: var(--space-4);
 }
 
-.asks[hidden] {
+.tv-join {
   display: none;
 }
 
-.ask {
+[data-tv="true"] .deck-console {
+  max-width: none;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-tv="true"] :is(.sidebar, .mode-switch, .controls, .asks, .deck-reactions, .chat-panel, .upnext-actions, .upnext-note, .history) {
+  display: none;
+}
+
+[data-tv="true"] .stage-lower {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-tv="true"] .tv-join[data-shared="true"] {
+  position: fixed;
+  right: 32px;
+  bottom: 32px;
+  z-index: 5;
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-4);
   align-items: center;
-  padding: var(--space-2) var(--space-3);
-  border-left: 2px solid var(--signal);
-  background: color-mix(in srgb, var(--signal) 8%, transparent);
+  padding: var(--space-4);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
 }
 
-.ask + .ask {
-  margin-top: var(--space-2);
+.tv-join-qr {
+  width: 120px;
 }
 
-.ask-text {
-  margin-right: auto;
+.tv-join-label {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.tv-join-code {
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-mono);
+  font-size: 40px;
+  font-variant-numeric: tabular-nums;
   color: var(--ink);
 }

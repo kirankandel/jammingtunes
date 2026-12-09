@@ -1,5 +1,6 @@
 import { BackgroundList } from "./background";
 import { ChatLog } from "./chat";
+import { CoHosts } from "./cohosts";
 import { DeviceNames } from "./device-names";
 import { listInviteViews } from "./host-api";
 import { inviteBaseUrl } from "./invite";
@@ -50,6 +51,7 @@ export class App {
   readonly skipVotes = new SkipVotes();
   readonly chat = new ChatLog();
   readonly asks = new PlaybackAsks();
+  readonly cohosts = new CoHosts();
   readonly snapshots = new SnapshotStore();
   readonly saver = createDebouncedSaver(() => this.snapshots.save(this.#takeSnapshot()));
   readonly songSearch: SongSearch;
@@ -84,6 +86,7 @@ export class App {
     this.sockets.broadcastChat([]);
     this.asks.clear();
     this.pushAsks();
+    this.cohosts.clear();
     this.snapshots.save(this.#takeSnapshot());
     this.#onNewSession(this.sessions.accessCode);
   }
@@ -111,6 +114,7 @@ export class App {
       volume: this.settings.volume,
       maxSongMinutes: this.settings.maxSongMinutes,
       online: this.sockets.onlinePeople(HOST_IDENTITY),
+      cohosts: this.cohosts.view(this.onlineGuestCount()),
     };
   }
 
@@ -119,6 +123,17 @@ export class App {
       deviceName: (ip) => this.devices.get(ip),
       isOnline: (tokenHash) => this.sockets.isOnline(tokenHash),
     });
+  }
+
+  /** Co-hosts holding powers right now; they get the deck's people and request lists too. */
+  activeCohostSeats(): Set<string> {
+    const online = this.onlineGuestCount();
+    return new Set(this.cohosts.view(online).filter((cohost) => cohost.active).map((cohost) => cohost.seatId));
+  }
+
+  /** Guests connected right now; sets how many co-hosts can be active. */
+  onlineGuestCount(): number {
+    return this.sockets.onlineSeatIds().size;
   }
 
   setSetting<K extends keyof HostSettings>(key: K, value: HostSettings[K]): boolean {
@@ -131,7 +146,9 @@ export class App {
 
   // The deck's People list: who is seated, online, and how many songs each has waiting.
   pushPeople = (): void => {
-    this.sockets.sendToPlayer({ type: "people", people: this.peopleView() });
+    const message = { type: "people", people: this.peopleView() } as const;
+    this.sockets.sendToPlayer(message);
+    this.sockets.sendToSeats(this.activeCohostSeats(), message);
   };
 
   // Seats or invites changed: the deck's invite list needs refreshing and the session saving.
@@ -142,17 +159,26 @@ export class App {
     this.saver.schedule();
   };
 
-  // Room state changed: tell everyone and save. Queue counts in People change with it.
+  // Room state changed: tell everyone and save. Queue counts in People change with it. One
+  // action often changes several things at once, so calls in the same tick send one update.
   publishRoom = (): void => {
-    this.sockets.broadcastRoom(this.roomState());
-    this.pushPeople();
-    if (this.#settleAsks()) this.pushAsks();
-    this.saver.schedule();
+    if (this.#publishQueued) return;
+    this.#publishQueued = true;
+    queueMicrotask(() => {
+      this.#publishQueued = false;
+      this.sockets.broadcastRoom(this.roomState());
+      this.pushPeople();
+      if (this.#settleAsks()) this.pushAsks();
+      this.saver.schedule();
+    });
   };
+  #publishQueued = false;
 
-  // Guests' requests to the host; only the deck shows them.
+  // Guests' requests to the host; the deck and active co-hosts show them.
   pushAsks = (): void => {
-    this.sockets.sendToPlayer({ type: "asks", asks: this.asks.list() });
+    const message = { type: "asks", asks: this.asks.list() } as const;
+    this.sockets.sendToPlayer(message);
+    this.sockets.sendToSeats(this.activeCohostSeats(), message);
   };
 
   publishChat = (): void => {
@@ -178,6 +204,7 @@ export class App {
   onPersonRemoved = (person: Session, action: RemoveAction): void => {
     this.sockets.kickGuest(person.tokenHash, "removed");
     if (action === "ban") {
+      this.cohosts.remove(person.seatId);
       this.queue.removeAllBy(person.seatId);
       if (this.chat.removeAllBy(person.seatId)) this.publishChat();
     }
@@ -232,6 +259,7 @@ export class App {
       settings: { ...this.settings },
       background: this.background.toSnapshot(),
       chat: this.chat.toSnapshot(),
+      cohosts: this.cohosts.toSnapshot(),
     };
   }
 
@@ -243,6 +271,7 @@ export class App {
     Object.assign(this.settings, snapshot.settings);
     this.background.restore(snapshot.background);
     this.chat.restore(snapshot.chat);
+    this.cohosts.restore(snapshot.cohosts);
     return true;
   }
 }

@@ -1,9 +1,15 @@
-// The deck's People panel: everyone seated, with rename, kick and ban, plus the banned list.
+// The deck's People panel: everyone seated, with rename, kick, ban and co-host, plus the banned list.
 // The server pushes a fresh view on every change; this module only renders it and sends actions.
+
+import { renderKeyed } from "./keyed-list.js";
 
 const $ = (id) => document.getElementById(id);
 
 let latestView = { people: [], bans: [], waiting: [] };
+// From the room state: co-hosts in rank order, and whether each holds powers right now.
+let cohosts = [];
+// The deck's host chooses co-hosts and can act on anyone; a co-host can't act on co-hosts.
+let viewerIsHost = true;
 const baseTitle = document.title;
 const BLOCK_CHOICES = [
   { label: "15 min", minutes: 15 },
@@ -15,7 +21,9 @@ const BLOCK_CHOICES = [
 // While the host is renaming or choosing a block, live updates are held back so it isn't wiped.
 let editingSeatId = null;
 
-export function initPeople() {
+/** @param {{ viewerIsHost?: boolean }} [options] */
+export function initPeople({ viewerIsHost: isHost = true } = {}) {
+  viewerIsHost = isHost;
   $("people-list").addEventListener("click", onPeopleClick);
   $("ban-list").addEventListener("click", onBanClick);
   $("waiting-list").addEventListener("click", onWaitingClick);
@@ -40,7 +48,7 @@ function renderWaitingRow(request) {
     Object.assign(document.createElement("div"), { className: "person-meta", textContent: request.ip }),
   );
   const letIn = actionButton("Let in", "approve", request);
-  letIn.className = "button button-primary button-small";
+  letIn.className = "add-button button-small";
   const turnAway = actionButton("Turn away", "decline", request);
   row.append(text, letIn, turnAway);
   return row;
@@ -58,6 +66,13 @@ async function onWaitingClick(event) {
   }
 }
 
+/** Co-hosts come with the room state rather than the people view; re-render when they change. */
+export function setCohosts(next) {
+  if (JSON.stringify(next) === JSON.stringify(cohosts)) return;
+  cohosts = next;
+  renderPeople(latestView);
+}
+
 export function renderPeople(view) {
   latestView = view;
   renderWaiting(view.waiting);
@@ -66,7 +81,13 @@ export function renderPeople(view) {
   const { people, bans } = view;
   const online = people.filter((person) => person.online).length;
   $("people-count").textContent = people.length === 0 ? "nobody yet" : `${online} of ${people.length} online`;
-  $("people-list").replaceChildren(...people.map(renderPersonRow));
+  const tabCount = $("people-tab-count");
+  if (tabCount) tabCount.textContent = online > 0 ? String(online) : "";
+  renderKeyed($("people-list"), people, {
+    key: (person) => person.seatId,
+    signature: (person) => [person, cohosts.find((entry) => entry.seatId === person.seatId) ?? null, viewerIsHost],
+    render: renderPersonRow,
+  });
   $("people-empty").hidden = people.length > 0;
 
   $("bans").hidden = bans.length === 0;
@@ -87,10 +108,32 @@ function renderPersonRow(person) {
     Object.assign(document.createElement("div"), { className: "invite-row-name", textContent: person.name }),
     Object.assign(document.createElement("div"), { className: "person-meta", textContent: person.device ?? "Unknown device" }),
     Object.assign(document.createElement("div"), { className: "person-meta", textContent: details }),
+    cohostLine(person),
   );
 
-  row.append(text, actionButton("Rename", "rename", person), dangerButton("Kick", "kick", person), dangerButton("Block", "block", person));
+  row.append(text);
+  const isCohost = cohosts.some((entry) => entry.seatId === person.seatId);
+  if (viewerIsHost || !isCohost) {
+    row.append(actionButton("Rename", "rename", person), dangerButton("Kick", "kick", person), dangerButton("Block", "block", person));
+  }
   return row;
+}
+
+// "★ Co-host 1" (or "paused until more join") with Remove, or a Make co-host button.
+function cohostLine(person) {
+  const line = document.createElement("div");
+  line.className = "person-cohost";
+  const cohost = cohosts.find((entry) => entry.seatId === person.seatId);
+  if (!cohost) {
+    if (viewerIsHost) line.append(actionButton("Make co-host", "cohost", person));
+    return line;
+  }
+  const label = cohost.active ? `★ Co-host ${cohost.rank}` : `★ Co-host ${cohost.rank} · paused until more join`;
+  line.append(Object.assign(document.createElement("span"), { className: cohost.active ? "cohost-badge" : "cohost-badge is-paused", textContent: label }));
+  if (!viewerIsHost) return line;
+  line.append(actionButton("Remove", "uncohost", person));
+  line.lastChild.setAttribute("aria-label", `Remove ${person.name} as co-host`);
+  return line;
 }
 
 function renderBanRow(ban) {
@@ -132,6 +175,17 @@ function onPeopleClick(event) {
   if (button.dataset.action === "rename") startRename(row, person);
   if (button.dataset.action === "kick") removePerson(person, "kick");
   if (button.dataset.action === "block") chooseBlock(row, person);
+  if (button.dataset.action === "cohost" || button.dataset.action === "uncohost") setCohost(button, person);
+}
+
+async function setCohost(button, person) {
+  button.disabled = true;
+  const method = button.dataset.action === "cohost" ? "POST" : "DELETE";
+  const error = await send(`/api/host/cohosts/${encodeURIComponent(person.seatId)}`, method);
+  if (error) {
+    showPeopleMessage(error);
+    button.disabled = false;
+  }
 }
 
 function blockedUntil(ban) {
@@ -143,6 +197,7 @@ function blockedUntil(ban) {
 // Suspensions keep the person's songs queued, since they're coming back; a ban clears them.
 function chooseBlock(row, person) {
   editingSeatId = person.seatId;
+  delete row.dataset.signature; // the row now holds the panel, so it must be redrawn afterwards
   const finish = () => {
     editingSeatId = null;
     renderPeople(latestView);
@@ -174,6 +229,7 @@ function onBanClick(event) {
 
 function startRename(row, person) {
   editingSeatId = person.seatId;
+  delete row.dataset.signature; // the row now holds the form, so it must be redrawn afterwards
   const form = document.createElement("form");
   form.className = "person-rename";
   const input = Object.assign(document.createElement("input"), {

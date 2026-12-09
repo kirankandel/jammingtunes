@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { MAX_HISTORY, Playback } from "./playback";
+import { changedBeyondPosition, MAX_HISTORY, Playback } from "./playback";
 import { TrackQueue } from "./queue";
 
 const guest = { seatId: "seat-1", name: "Kiran" };
@@ -212,5 +212,25 @@ describe("Playback history loves", () => {
     playback.restore({ mode: "embedded", current: null, history: old as never });
     expect(playback.history).toHaveLength(MAX_HISTORY);
     expect(playback.history[0]?.loves).toBe(0);
+  });
+});
+
+describe("changedBeyondPosition", () => {
+  test("a position tick alone isn't a change; pause, resume or a new song is", () => {
+    const { playback } = setup(true, true);
+    playback.startIfIdle();
+    const playing = playback.current!;
+    playback.report(playing.track.id, { positionSeconds: 30, durationSeconds: 200, paused: false });
+    const ticked = playback.current!;
+    expect(changedBeyondPosition(playing, ticked)).toBe(false);
+
+    playback.report(playing.track.id, { positionSeconds: 31, durationSeconds: 200, paused: true });
+    expect(changedBeyondPosition(ticked, playback.current)).toBe(true);
+
+    const paused = playback.current!;
+    playback.finish(playing.track.id);
+    expect(changedBeyondPosition(paused, playback.current)).toBe(true);
+    expect(changedBeyondPosition(null, null)).toBe(false);
+    expect(changedBeyondPosition(paused, null)).toBe(true);
   });
 });

@@ -31,6 +31,8 @@ export interface Snapshot {
   background?: BackgroundSnapshot | null;
   // Missing in sessions saved before chat existed.
   chat?: ChatMessage[];
+  // Co-host seats in rank order; missing in sessions saved before co-hosts existed.
+  cohosts?: string[];
 }
 
 // Per-user app data, not next to the program: a single-file executable may live somewhere

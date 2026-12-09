@@ -28,7 +28,8 @@ const FOLLOW_THRESHOLD_PX = 48;
  *   deleteUrl?: (id: string) => string,
  * }} parts
  */
-export function attachChat({ list, empty, form, input, status, postUrl, mySeatId, deleteUrl }) {
+// canDelete is checked on every render, for viewers whose power to delete comes and goes (co-hosts).
+export function attachChat({ list, empty, form, input, status, postUrl, mySeatId, deleteUrl, canDelete = () => true }) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const text = input.value.trim();
@@ -88,7 +89,8 @@ export function attachChat({ list, empty, form, input, status, postUrl, mySeatId
     const following = list.scrollHeight - list.scrollTop - list.clientHeight < FOLLOW_THRESHOLD_PX;
     empty.hidden = messages.length > 0;
     list.hidden = messages.length === 0;
-    list.replaceChildren(...messages.map((message) => renderMessage(message, message.seatId === mySeatId(), deleteUrl)));
+    const deletable = Boolean(deleteUrl) && canDelete();
+    list.replaceChildren(...messages.map((message) => renderMessage(message, message.seatId === mySeatId(), deletable)));
     if (following) list.scrollTop = list.scrollHeight;
   };
 }

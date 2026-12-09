@@ -41,6 +41,10 @@ The terminal shows the session code, a QR code, and the address guests open:
 If your computer's IP address changes (for example after reconnecting to Wi-Fi), guests need the
 new address and have to join again.
 
+If the deck is on a TV or projector, press **TV mode** (or **T**). It hides the host controls and
+leaves the video, what's playing, what's next and the join code. **Esc** goes back. On the deck,
+**Space** pauses or plays and **N** skips.
+
 ### First launch
 
 The files aren't signed with a paid developer certificate, so your computer warns you once.
@@ -103,6 +107,21 @@ The **Shared QR** switch on the host deck decides:
 **Personal invites** (made on the deck, one per person, with their name locked in) always join
 straight away. From the deck's People list you can rename, remove, suspend (15 min to 4 hours) or
 ban anyone.
+
+## Co-hosts
+
+The host can share the work: **Make co-host** in the deck's People list gives that guest the
+host's controls on their own phone — pause, resume, skip, volume, song limit, moving or removing
+any song, deleting chat, answering requests, letting people in, and renaming, removing or
+blocking guests.
+
+A few things stay with the host: starting a new session, choosing co-hosts, and acting on the
+host or another co-host. A co-host's own songs follow the same rules as everyone else's.
+
+There are always 2 co-host slots, and one more for every 5 people online beyond 10 (3 slots at
+15, 4 at 20). Co-hosts are ranked in the order they were chosen; if people leave and there are
+fewer slots, the last-chosen co-hosts are paused, and they get their controls back when people
+return. Blocking a co-host, or starting a new session, ends their role.
 
 ## Develop
 

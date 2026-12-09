@@ -1,7 +1,9 @@
 import { attachSearch } from "./search.js";
 import { attachChat, nameTone } from "./chat.js";
+import { attachCohostPanel } from "./cohost.js";
 import { displayTitle } from "./titles.js";
 import { createUndoableRemoval } from "./undo.js";
+import { renderKeyed } from "./keyed-list.js";
 import { attachHistory } from "./history.js";
 import { downloadInviteCard, fetchInvite, formatCode } from "./invite.js";
 
@@ -33,6 +35,8 @@ const STATUS_LABELS = { connecting: "Connecting", live: "Live", reconnecting: "R
 const NOW_STATE_LABELS = { playing: "Playing", paused: "Paused", "needs-host": "On YouTube" };
 
 let mySeatId = null;
+// An active co-host manages every song and can delete chat, through the host's routes.
+let amCohost = false;
 // Progress arrives every few seconds; between reports we advance it locally from when it arrived,
 // using this device's clock only, so clock differences between devices don't matter.
 let nowPlaying = null;
@@ -67,15 +71,26 @@ const renderChat = attachChat({
   status: document.getElementById("chat-status"),
   postUrl: "/api/chat",
   mySeatId: () => mySeatId,
+  deleteUrl: (id) => `/api/host/chat/${encodeURIComponent(id)}`,
+  canDelete: () => amCohost,
 });
+let lastChat = [];
+function showChat(messages) {
+  lastChat = messages;
+  renderChat(messages);
+}
+const cohostPanel = attachCohostPanel();
 const removal = createUndoableRemoval({
-  deleteUrl: (trackId) => `/api/queue/${encodeURIComponent(trackId)}`,
+  deleteUrl: (trackId) => `${queueBase(trackId)}/${encodeURIComponent(trackId)}`,
   onChange: () => lastRoom && renderRoom(lastRoom),
   onError: (message) => showAddMessage(message, "error"),
 });
 
 function renderRoom(serverRoom) {
   lastRoom = serverRoom;
+  const wasCohost = amCohost;
+  amCohost = cohostPanel.render(serverRoom, mySeatId);
+  if (amCohost !== wasCohost) renderChat(lastChat);
   // Songs waiting behind an Undo are already gone as far as this guest is concerned.
   const room = { ...serverRoom, queue: serverRoom.queue.filter((track) => !removal.isPending(track.id)) };
   queuedVideoIds = new Set([...room.queue.map((track) => track.videoId), ...(room.nowPlaying ? [room.nowPlaying.track.videoId] : [])]);
@@ -95,6 +110,7 @@ function renderNowPlaying(now) {
   nowPlaying = now;
   nowReceivedAt = performance.now();
   nowCard.dataset.status = now?.status ?? "idle";
+  nowCard.dataset.mine = String(Boolean(now && mySeatId && now.track.addedBy.seatId === mySeatId));
   nowState.textContent = now ? NOW_STATE_LABELS[now.status] : "Idle";
 
   if (!now) {
@@ -117,6 +133,14 @@ function renderNowPlaying(now) {
   tickProgress();
 }
 
+// Position ticks arrive every few seconds without the rest of the room, so nothing else redraws.
+function applyProgress({ trackId, status, positionSeconds, durationSeconds }) {
+  if (nowPlaying?.track.id !== trackId) return;
+  nowPlaying = { ...nowPlaying, status, positionSeconds, durationSeconds };
+  nowReceivedAt = performance.now();
+  tickProgress();
+}
+
 function tickProgress() {
   if (!nowPlaying || nowPlaying.durationSeconds <= 0 || nowPlaying.status === "needs-host") {
     nowProgress.style.width = "0%";
@@ -128,12 +152,17 @@ function tickProgress() {
 }
 
 function renderQueue(queue) {
-  const mine = queue.filter((track) => track.addedBy.seatId === mySeatId).map((track) => track.id);
-  tracksEl.replaceChildren(...queue.map((track, index) => renderTrack(track, index, mine)));
+  // The songs this person can move, in order: a co-host's is the whole queue, a guest's their own.
+  const movable = queue.filter((track) => amCohost || track.addedBy.seatId === mySeatId).map((track) => track.id);
+  renderKeyed(tracksEl, queue, {
+    key: (track) => track.id,
+    signature: (track, index) => [track, index, movable.indexOf(track.id), movable.length, amCohost, mySeatId],
+    render: (track, index) => renderTrack(track, index, movable),
+  });
   trackCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
 }
 
-function renderTrack(track, index, mine) {
+function renderTrack(track, index, movable) {
   const item = element("li", "track");
 
   const number = element("span", "track-number", String(index + 1).padStart(2, "0"));
@@ -153,16 +182,16 @@ function renderTrack(track, index, mine) {
 
   item.append(number, art, text);
 
-  if (isMine) {
+  if (isMine || amCohost) {
     const remove = element("button", "track-remove", "Remove");
     remove.type = "button";
     remove.dataset.trackId = track.id;
     remove.setAttribute("aria-label", `Remove ${track.title}`);
-    const position = mine.indexOf(track.id);
+    const position = movable.indexOf(track.id);
     const actions = element("div", "track-actions");
     actions.append(
       moveButton(track, "up", position === 0),
-      moveButton(track, "down", position === mine.length - 1),
+      moveButton(track, "down", position === movable.length - 1),
       remove,
     );
     item.append(actions);
@@ -170,7 +199,13 @@ function renderTrack(track, index, mine) {
   return item;
 }
 
-// Swaps with your previous or next song; other people's songs never move.
+// Your own songs use the guest routes; a co-host managing someone else's uses the host's.
+function queueBase(trackId) {
+  const track = lastRoom?.queue.find((t) => t.id === trackId);
+  return amCohost || track?.addedBy.seatId !== mySeatId ? "/api/host/queue" : "/api/queue";
+}
+
+// A guest swaps with their previous or next song; a co-host moves it one place in the queue.
 function moveButton(track, direction, atEnd) {
   const button = element("button", "track-move", direction === "up" ? "↑" : "↓");
   button.type = "button";
@@ -186,7 +221,7 @@ async function moveOwnTrack(event) {
   if (!button) return;
   button.disabled = true;
   try {
-    const response = await fetch(`/api/queue/${encodeURIComponent(button.dataset.moveId)}/move`, {
+    const response = await fetch(`${queueBase(button.dataset.moveId)}/${encodeURIComponent(button.dataset.moveId)}/move`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ direction: button.dataset.direction }),
@@ -269,9 +304,15 @@ function handleMessage(event) {
     reconnectAttempts = 0;
     setStatus("live");
     renderRoom(message.room);
-    renderChat(message.chat ?? []);
+    showChat(message.chat ?? []);
   } else if (message.type === "chat") {
-    renderChat(message.messages);
+    showChat(message.messages);
+  } else if (message.type === "progress") {
+    applyProgress(message);
+  } else if (message.type === "people") {
+    cohostPanel.renderPeople(message.people);
+  } else if (message.type === "asks") {
+    cohostPanel.renderAsks(message.asks);
   } else if (message.type === "room") {
     renderRoom(message.room);
   } else if (message.type === "renamed") {
@@ -489,6 +530,7 @@ function renderSkipVote(room) {
   const voted = voterIds.includes(mySeatId);
   const button = document.getElementById("skip-vote-button");
   button.disabled = voted;
+  button.setAttribute("aria-pressed", String(voted));
   button.textContent = voted ? "You voted to skip" : "Vote to skip";
   document.getElementById("skip-vote-count").textContent =
     count > 0 ? `${count} of ${needed} votes` : `${needed} votes skip it`;
@@ -545,7 +587,8 @@ function floatFrom(button) {
 // Guests can't control the deck, but can ask the host; the host decides, so this only sends a request.
 function renderAskHost(room) {
   const status = room.nowPlaying?.status;
-  document.getElementById("ask-host").hidden = status !== "playing" && status !== "paused";
+  // A co-host doesn't ask; they have the controls themselves.
+  document.getElementById("ask-host").hidden = amCohost || (status !== "playing" && status !== "paused");
   const play = document.getElementById("ask-play");
   play.dataset.kind = status === "paused" ? "resume" : "pause";
   play.textContent = status === "paused" ? "Resume" : "Pause";

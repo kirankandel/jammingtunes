@@ -13,6 +13,15 @@ export interface NowPlaying {
   durationSeconds: number;
 }
 
+/**
+ * Whether a progress report changed anything besides where the song is: a pause, a resume, a
+ * different song. Only those need the full room sent; position ticks go out as a small message.
+ */
+export function changedBeyondPosition(before: NowPlaying | null, after: NowPlaying | null): boolean {
+  if (!before || !after) return before !== after;
+  return before.track.id !== after.track.id || before.status !== after.status || before.reason !== after.reason;
+}
+
 export interface Progress {
   positionSeconds: number;
   durationSeconds: number;

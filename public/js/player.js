@@ -1,7 +1,11 @@
 import { initHostTools, renderInvites, renderBackground } from "./host-tools.js";
+import { attachAsks } from "./asks.js";
+import { renderKeyed } from "./keyed-list.js";
+import { attachTabs } from "./tabs.js";
+import { attachTvMode } from "./tv-mode.js";
 import { attachChat, isEmojiOnly, nameTone } from "./chat.js";
 import { downloadInviteCard, fetchInvite } from "./invite.js";
-import { initPeople, renderPeople } from "./people.js";
+import { initPeople, renderPeople, setCohosts } from "./people.js";
 import { displayTitle } from "./titles.js";
 import { createUndoableRemoval } from "./undo.js";
 import { attachHistory } from "./history.js";
@@ -37,6 +41,9 @@ const ui = {
   joinCode: $("join-code"),
   joinUrls: $("join-urls"),
   joinQr: $("join-qr"),
+  tvJoin: $("tv-join"),
+  tvJoinQr: $("tv-join-qr"),
+  tvJoinCode: $("tv-join-code"),
   joinCard: $("join-card"),
   joinDownload: $("join-download"),
   qrToggle: $("qr-toggle"),
@@ -109,6 +116,8 @@ function connect() {
       renderJoin(message.join);
       applyRoom(message.room);
       applyChat(message.chat ?? [], { announce: false });
+    } else if (message.type === "control") {
+      applyControl(message);
     } else if (message.type === "asks") {
       renderAsks(message.asks);
     } else if (message.type === "chat") {
@@ -167,6 +176,7 @@ async function loadInvite() {
   try {
     invite = await fetchInvite();
     ui.joinQr.innerHTML = invite.qrSvg; // server-generated SVG, no user input
+    ui.tvJoinQr.innerHTML = invite.qrSvg;
     ui.joinDownload.disabled = false;
   } catch (error) {
     console.error("Could not load the invite QR:", error);
@@ -184,11 +194,13 @@ function applyVolume(volume) {
 function renderSharing(enabled) {
   ui.qrToggle.setAttribute("aria-checked", String(enabled));
   ui.joinCard.hidden = !enabled;
+  ui.tvJoin.dataset.shared = String(enabled);
   ui.joinQr.hidden = invite === null;
 }
 
 function renderJoin(join) {
   ui.joinCode.textContent = `${join.accessCode.slice(0, 3)} ${join.accessCode.slice(3)}`;
+  ui.tvJoinCode.textContent = ui.joinCode.textContent;
   const urls = join.joinUrls.length ? join.joinUrls : ["No network found — connect to Wi-Fi"];
   ui.joinUrls.replaceChildren(...urls.map((url) => Object.assign(document.createElement("li"), { textContent: url })));
 }
@@ -216,6 +228,7 @@ function applyRoom(next) {
   renderHistory(room.history, queuedVideoIds(room), room.nowPlaying?.track.videoId ?? null);
   renderSkipVotes(room.skipVotes);
   renderDeckReactions(room.reactions, Boolean(room.nowPlaying));
+  setCohosts(room.cohosts ?? []);
   renderBackground(room.background);
   syncPlayer();
 }
@@ -226,9 +239,17 @@ function renderModeSwitch(mode) {
 
 function renderUpNext(queue) {
   ui.queueCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
-  ui.upnext.replaceChildren(
-    ...queue.map((track, index) => {
+  renderKeyed(ui.upnext, queue, {
+    key: (track) => track.id,
+    signature: (track, index) => [track, index, queue.length],
+    render: (track, index) => {
       const item = document.createElement("li");
+      const art = Object.assign(document.createElement("img"), {
+        className: "upnext-art",
+        src: `https://i.ytimg.com/vi/${encodeURIComponent(track.videoId)}/mqdefault.jpg`,
+        alt: "",
+        loading: "lazy",
+      });
       const text = document.createElement("div");
       text.append(
         Object.assign(document.createElement("div"), { className: "upnext-title", textContent: displayTitle(track.title), title: track.title }),
@@ -244,10 +265,10 @@ function renderUpNext(queue) {
       const actions = document.createElement("div");
       actions.className = "upnext-actions";
       actions.append(moveButton(track, "up", index === 0), moveButton(track, "down", index === queue.length - 1), remove);
-      item.append(text, actions);
+      item.append(art, text, actions);
       return item;
-    }),
-  );
+    },
+  });
 }
 
 // The host can override the fair order, one step at a time.
@@ -440,6 +461,21 @@ ui.skip.addEventListener("click", () => {
   if (trackId) send({ type: "skip", trackId });
 });
 
+// A co-host's pause, resume, skip or volume, sent on by the server; the deck plays, so it acts.
+function applyControl({ action, volume }) {
+  if (action === "skip") return ui.skip.click();
+  if (action === "volume") {
+    ui.volume.value = String(volume);
+    ui.volume.dispatchEvent(new Event("input"));
+    ui.volume.dispatchEvent(new Event("change"));
+    return;
+  }
+  if (!ytReady) return;
+  const playing = ytPlayer.getPlayerState() === YT_STATE.PLAYING;
+  if (action === "pause" && playing) ytPlayer.pauseVideo();
+  if (action === "resume" && !playing) ytPlayer.playVideo();
+}
+
 ui.handoffDone.addEventListener("click", () => {
   const trackId = currentTrackId();
   if (trackId) send({ type: "done", trackId });
@@ -508,6 +544,8 @@ initHostTools(() => (room ? queuedVideoIds(room) : new Set()));
 rememberFolds();
 document.addEventListener("keydown", onDeckShortcut);
 initPeople();
+attachTabs($("rail-tabs"), "jammingtunes.deck-tab");
+attachTvMode($("tv-toggle"));
 setInterval(tickProgress, 1000);
 setInterval(reportProgress, PROGRESS_REPORT_MS);
 
@@ -636,57 +674,5 @@ function showChatFloat(message) {
   setTimeout(() => float.remove(), CHAT_FLOAT_MS);
 }
 
-// Guests' requests, e.g. "Emma and Jack ask to pause". Pause and resume get a one-click button;
-// volume asks are answered with the slider, which clears them on the server.
-const ASK_TEXT = { pause: "ask to pause", resume: "ask to resume", louder: "ask to turn it up", quieter: "ask to turn it down" };
-const ASK_ACTION = { pause: "Pause", resume: "Resume" };
-
-function renderAsks(asks) {
-  const list = $("asks");
-  list.hidden = asks.length === 0;
-  list.replaceChildren(
-    ...asks.map((ask) => {
-      const item = document.createElement("li");
-      item.className = "ask";
-      const text = Object.assign(document.createElement("span"), { className: "ask-text" });
-      const asker = ask.names.length === 1 ? "asks" : "ask";
-      text.append(
-        Object.assign(document.createElement("strong"), { textContent: joinNames(ask.names) }),
-        ` ${ASK_TEXT[ask.kind].replace(/^ask/, asker)}`,
-      );
-      item.append(text);
-      if (ASK_ACTION[ask.kind]) item.append(askButton(ASK_ACTION[ask.kind], "act", ask.kind));
-      item.append(askButton("Dismiss", "dismiss", ask.kind));
-      return item;
-    }),
-  );
-}
-
-function askButton(label, action, kind) {
-  const button = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: label });
-  button.dataset.askAction = action;
-  button.dataset.kind = kind;
-  return button;
-}
-
-function joinNames(names) {
-  if (names.length <= 2) return names.join(" and ");
-  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
-}
-
-async function onAskClick(event) {
-  const button = event.target.closest("button[data-ask-action]");
-  if (!button) return;
-  // Pausing or resuming clears the ask on the server by itself; dismissing clears it explicitly.
-  if (button.dataset.askAction === "act") return $("play-pause").click();
-  button.disabled = true;
-  try {
-    const response = await fetch(`/api/host/asks/${button.dataset.kind}`, { method: "DELETE" });
-    if (!response.ok) throw new Error(`Dismiss failed with ${response.status}`);
-  } catch (error) {
-    console.error(error);
-    button.disabled = false;
-  }
-}
-
-$("asks").addEventListener("click", onAskClick);
+// Guests' requests; pausing or resuming from the strip is the same as pressing Pause here.
+const renderAsks = attachAsks($("asks"), { act: () => $("play-pause").click() });

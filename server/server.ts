@@ -1,6 +1,7 @@
 import type { App } from "./app";
 import { normalizeIp, readCookie, SESSION_COOKIE } from "./http";
 import { isHostRequest, joinUrls } from "./network";
+import { changedBeyondPosition } from "./playback";
 import { applyPlayerCommand, parsePlayerCommand } from "./player-commands";
 import type { RequestContext, RouteGroup } from "./routes/context";
 import { guestRoutes } from "./routes/guest";
@@ -54,6 +55,7 @@ export function serveOn(app: App, port: number) {
           app.sockets.attachGuest(socket, app.roomState(), app.chat.messages);
           // Everyone's "In the room" list (and the skip-vote threshold) changes with each arrival.
           app.publishRoom();
+          app.pushAsks();
           return;
         }
         app.sockets.attachPlayer(socket, { accessCode: app.sessions.accessCode, joinUrls: joinUrls(app.port) }, app.roomState(), app.chat.messages);
@@ -93,11 +95,18 @@ export function serveOn(app: App, port: number) {
           return;
         }
 
+        const before = app.playback.current;
         if (applyPlayerCommand(command, app.playback)) {
-          // The host's song limit: progress reports arrive every few seconds, so a long song
-          // moves on within moments of reaching it.
-          if (command.type === "progress" && app.playback.passedLimit(app.settings.maxSongMinutes * 60)) {
-            app.playback.finish(command.trackId);
+          if (command.type === "progress") {
+            // The host's song limit: reports arrive every few seconds, so a long song moves on
+            // within moments of reaching it.
+            if (app.playback.passedLimit(app.settings.maxSongMinutes * 60)) app.playback.finish(command.trackId);
+            const now = app.playback.current;
+            if (now && !changedBeyondPosition(before, now)) {
+              app.sockets.broadcastProgress(now);
+              app.saver.schedule();
+              return;
+            }
           }
           // Only a started deck may begin the next song; changing the mode before pressing
           // Start must not quietly pull a track out of the queue.

@@ -1,5 +1,7 @@
 import { handlePostMessage, handleRemoveMessage } from "../chat-api";
 import { handleCreateInvite, handleRevokeInvite, listInviteViews } from "../host-api";
+import { cohostRefusal } from "../host-access";
+import { MAX_SONG_MINUTES_LIMIT } from "../persistence";
 import { isHostRequest } from "../network";
 import { isAskKind } from "../playback-asks";
 import { handleBan, handleKick, handleRename, handleUnban } from "../people-api";
@@ -16,13 +18,31 @@ const HOST_BAN_PATH = /^\/api\/host\/bans\/([\w-]+)$/;
 const HOST_TRACK_PATH = /^\/api\/host\/queue\/([\w-]+)$/;
 const HOST_ASK_PATH = /^\/api\/host\/asks\/([a-z]+)$/;
 const HOST_CHAT_MESSAGE_PATH = /^\/api\/host\/chat\/([\w-]+)$/;
+const HOST_COHOST_PATH = /^\/api\/host\/cohosts\/([\w-]+)$/;
+const CONTROL_ACTIONS = new Set(["pause", "resume", "skip", "volume"]);
 const HOST_TRACK_MOVE_PATH = /^\/api\/host\/queue\/([\w-]+)\/move$/;
 
-/** Everything under /api/host/: only ever answered for the host machine itself. */
-export function hostRoutes({ request, pathname, ip, app }: RequestContext): Promise<Response> | Response | null {
+/** Everything under /api/host/: answered for the host machine, and for active co-hosts within limits. */
+export function hostRoutes({ request, pathname, ip, session, app }: RequestContext): Promise<Response> | Response | null {
   if (!pathname.startsWith("/api/host/")) return null;
-  if (!isHostRequest(request, ip)) return Response.json({ error: "Only the host machine can do that." }, { status: 403 });
   const { method } = request;
+  if (!isHostRequest(request, ip)) {
+    const online = app.onlineGuestCount();
+    if (!session || !app.cohosts.isActive(session.seatId, online)) {
+      return Response.json({ error: "Only the host or a co-host can do that." }, { status: 403 });
+    }
+    const refusal = cohostRefusal(method, pathname, (seatId) => app.cohosts.view(online).some((c) => c.seatId === seatId));
+    if (refusal) return Response.json({ error: refusal }, { status: 403 });
+  }
+
+  const cohostSeat = HOST_COHOST_PATH.exec(pathname)?.[1];
+  if (cohostSeat && method === "POST") return appointCohost(app, cohostSeat);
+  if (cohostSeat && method === "DELETE") {
+    if (app.cohosts.remove(cohostSeat)) app.publishRoom();
+    return new Response(null, { status: 204 });
+  }
+  if (pathname === "/api/host/control" && method === "POST") return relayControl(app, request);
+  if (pathname === "/api/host/song-limit" && method === "POST") return setSongLimit(app, request);
 
   if (pathname === "/api/host/new-session" && method === "POST") {
     app.startNewSession();
@@ -130,5 +150,47 @@ async function moveTrack(app: App, request: Request, trackId: string): Promise<R
     return Response.json({ error: "That song can't move that way." }, { status: 409 });
   }
   app.publishRoom();
+  return new Response(null, { status: 204 });
+}
+
+function appointCohost(app: App, seatId: string): Response {
+  if (!app.sessions.listPeople().some((person) => person.seatId === seatId)) {
+    return Response.json({ error: "That person has left." }, { status: 404 });
+  }
+  const appointed = app.cohosts.appoint(seatId, app.onlineGuestCount());
+  if (!appointed.ok) {
+    const error = appointed.reason === "already" ? "They're already a co-host." : "Every co-host slot is taken. More open up as more people join.";
+    return Response.json({ error }, { status: 409 });
+  }
+  app.publishRoom();
+  app.pushAsks();
+  return new Response(null, { status: 204 });
+}
+
+// Playback lives in the deck's browser, so a co-host's pause, skip or volume goes to the deck to carry out.
+async function relayControl(app: App, request: Request): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { action?: unknown; volume?: unknown } | null;
+  const action = body?.action;
+  if (typeof action !== "string" || !CONTROL_ACTIONS.has(action)) {
+    return Response.json({ error: "Unknown control." }, { status: 400 });
+  }
+  const volume = body?.volume;
+  if (action === "volume" && !(typeof volume === "number" && Number.isInteger(volume) && volume >= 0 && volume <= 100)) {
+    return Response.json({ error: "Volume goes from 0 to 100." }, { status: 400 });
+  }
+  if (!app.sockets.hasReadyPlayer) return Response.json({ error: "The deck isn't playing right now." }, { status: 409 });
+  app.sockets.sendToPlayer(
+    action === "volume" ? { type: "control", action: "volume", volume: volume as number } : { type: "control", action: action as "pause" | "resume" | "skip" },
+  );
+  return new Response(null, { status: 202 });
+}
+
+async function setSongLimit(app: App, request: Request): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { minutes?: unknown } | null;
+  const minutes = body?.minutes;
+  if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 0 || minutes > MAX_SONG_MINUTES_LIMIT) {
+    return Response.json({ error: `Pick 0 to ${MAX_SONG_MINUTES_LIMIT} minutes.` }, { status: 400 });
+  }
+  if (app.setSetting("maxSongMinutes", minutes)) app.publishRoom();
   return new Response(null, { status: 204 });
 }

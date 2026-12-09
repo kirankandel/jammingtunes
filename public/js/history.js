@@ -2,6 +2,7 @@
 // Add again. Adding goes through the page's own add form, so it follows the same rules and
 // shows the same messages.
 
+import { renderKeyed } from "./keyed-list.js";
 import { displayTitle } from "./titles.js";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
@@ -31,8 +32,10 @@ export function attachHistory({ section, list, count, form, input }) {
     section.hidden = history.length === 0;
     count.textContent = history.length === 1 ? "1 song" : `${history.length} songs`;
     const ordered = sortBy === "loved" ? [...history].sort((a, b) => (b.loves ?? 0) - (a.loves ?? 0)) : history;
-    list.replaceChildren(
-      ...ordered.map((played) => {
+    renderKeyed(list, ordered, {
+      key: (played) => `${played.videoId}@${played.playedAt}`,
+      signature: (played) => [played, played.videoId === playingId, queuedIds.has(played.videoId)],
+      render: (played) => {
         const item = document.createElement("li");
         item.className = "history-item";
         const text = document.createElement("div");
@@ -61,8 +64,8 @@ export function attachHistory({ section, list, count, form, input }) {
         again.setAttribute("aria-label", `Add ${played.title} again`);
         item.append(text, again);
         return item;
-      }),
-    );
+      },
+    });
   }
 
   return render;

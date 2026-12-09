@@ -9,6 +9,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/host-panel.css" />
     <link rel="stylesheet" href="/css/room.css" />
   </head>
   <body>
@@ -47,16 +48,52 @@
             <button class="reaction" type="button" data-reaction="laugh" data-label="Laughing" aria-label="Laughing" aria-pressed="false" title="Laughing"><span class="reaction-icon">😂</span><span class="reaction-count"></span></button>
           </div>
           <div class="skip-vote" id="skip-vote" hidden>
-            <button class="text-button" id="skip-vote-button" type="button">Vote to skip</button>
+            <button class="chip" id="skip-vote-button" type="button" aria-pressed="false">Vote to skip</button>
             <span class="skip-vote-count" id="skip-vote-count" role="status"></span>
           </div>
           <div class="ask-host" id="ask-host" role="group" aria-label="Ask the host" hidden>
             <span class="ask-host-label">Ask the host</span>
-            <button class="text-button" type="button" id="ask-play" data-kind="pause">Pause</button>
-            <button class="text-button" type="button" data-kind="louder">Louder</button>
-            <button class="text-button" type="button" data-kind="quieter">Quieter</button>
+            <button class="chip" type="button" id="ask-play" data-kind="pause">Pause</button>
+            <button class="chip" type="button" data-kind="louder">Louder</button>
+            <button class="chip" type="button" data-kind="quieter">Quieter</button>
           </div>
           <p class="ask-message" id="ask-message" role="status" hidden></p>
+        </section>
+
+        <section class="cohost" id="cohost" aria-labelledby="cohost-label" hidden>
+          <h2 class="section-label" id="cohost-label"><span>★ You're a co-host</span><span class="side" id="cohost-rank"></span></h2>
+          <div id="cohost-powers">
+          <div class="cohost-controls" role="group" aria-label="Playback">
+            <button class="chip" id="cohost-play" type="button">Pause</button>
+            <button class="chip" id="cohost-skip" type="button">Skip</button>
+          </div>
+          <div class="cohost-settings">
+            <label class="cohost-setting">
+              <span>Volume</span>
+              <input class="cohost-volume" id="cohost-volume" type="range" min="0" max="100" step="1" value="80" />
+            </label>
+            <label class="cohost-setting" title="Songs move on after this long. 0 means no limit.">
+              <span>Song limit</span>
+              <input class="cohost-limit" id="cohost-limit" type="number" min="0" max="180" step="1" inputmode="numeric" value="15" />
+              <span>min</span>
+            </label>
+          </div>
+          <p class="add-message" id="cohost-message" role="status" hidden></p>
+          <ul class="asks" id="asks" aria-live="polite" aria-label="Requests from guests" hidden></ul>
+
+          <section class="waiting-list" id="waiting" aria-labelledby="waiting-label" hidden>
+            <p class="bans-label" id="waiting-label">Waiting to join</p>
+            <ul class="invite-list" id="waiting-list"></ul>
+          </section>
+          <p class="section-label cohost-people-label"><span>People</span><span class="side" id="people-count">nobody yet</span></p>
+          <ul class="invite-list" id="people-list"></ul>
+          <p class="upnext-note" id="people-empty">Guests appear here when they join.</p>
+          <p class="add-message" id="people-message" role="status" hidden></p>
+          <div class="bans" id="bans" hidden>
+            <p class="bans-label">Blocked</p>
+            <ul class="invite-list" id="ban-list"></ul>
+          </div>
+          </div>
         </section>
 
         <form class="add" id="add-form" novalidate>
