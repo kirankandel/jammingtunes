@@ -69,7 +69,7 @@ function renderRoom(serverRoom) {
   // Songs waiting behind an Undo are already gone as far as this guest is concerned.
   const room = { ...serverRoom, queue: serverRoom.queue.filter((track) => !removal.isPending(track.id)) };
   queuedVideoIds = new Set([...room.queue.map((track) => track.videoId), ...(room.nowPlaying ? [room.nowPlaying.track.videoId] : [])]);
-  renderHistory(room.history ?? [], queuedVideoIds);
+  renderHistory(room.history ?? [], queuedVideoIds, room.nowPlaying?.track.videoId ?? null);
   renderQueue(room.queue);
   renderNowPlaying(room.nowPlaying);
   renderYourTurn(room);
@@ -397,13 +397,16 @@ const REACTION_BURST_MS = 900;
 // by the host (429), which needs no message: the button's own pop already acknowledged it.
 async function sendReaction(event) {
   const button = event.target.closest("button[data-reaction]");
-  if (!button) return;
+  // One reaction per song: tapping the one you already gave does nothing.
+  if (!button || button.getAttribute("aria-pressed") === "true") return;
   button.classList.remove("is-sent");
   void button.offsetWidth;
   button.classList.add("is-sent");
   floatFrom(button);
   // Shown straight away; the room update that follows brings the real count.
-  button.setAttribute("aria-pressed", "true");
+  for (const other of document.querySelectorAll("#reactions button[data-reaction]")) {
+    other.setAttribute("aria-pressed", String(other === button));
+  }
   try {
     const response = await fetch("/api/react", {
       method: "POST",

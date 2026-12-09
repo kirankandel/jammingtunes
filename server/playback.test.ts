@@ -195,3 +195,22 @@ describe("Playback song limit", () => {
     expect(playback.passedLimit(0)).toBe(false);
   });
 });
+
+describe("Playback history loves", () => {
+  test("records the love count a song had when it finished", () => {
+    const queue = new TrackQueue();
+    queue.add({ videoId: "lv000000001", title: "Loved", channel: "A", embeddable: true }, { seatId: "emma", name: "Emma" });
+    const playback = new Playback(queue, Date.now, null, () => 4);
+    playback.startIfIdle();
+    playback.finish(playback.current!.track.id);
+    expect(playback.history[0]?.loves).toBe(4);
+  });
+
+  test("restores old sessions: capped to the limit, missing counts as zero", () => {
+    const old = Array.from({ length: 30 }, (_, n) => ({ videoId: `old${n}`, title: `Old ${n}`, channel: "A", addedBy: { seatId: "s", name: "S" }, playedAt: n }));
+    const playback = new Playback(new TrackQueue());
+    playback.restore({ mode: "embedded", current: null, history: old as never });
+    expect(playback.history).toHaveLength(MAX_HISTORY);
+    expect(playback.history[0]?.loves).toBe(0);
+  });
+});

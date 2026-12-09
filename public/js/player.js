@@ -207,7 +207,7 @@ function applyRoom(next) {
   if (document.activeElement !== $("song-limit")) $("song-limit").value = String(room.maxSongMinutes);
   renderUpNext(room.queue.filter((track) => !hostRemoval.isPending(track.id)));
   renderNowPlaying(room.nowPlaying);
-  renderHistory(room.history, queuedVideoIds(room));
+  renderHistory(room.history, queuedVideoIds(room), room.nowPlaying?.track.videoId ?? null);
   renderSkipVotes(room.skipVotes);
   renderReactionSummary(room.reactions);
   renderBackground(room.background);

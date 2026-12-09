@@ -1,5 +1,5 @@
-// Reactions to the playing song. Each one floats across the deck; the tally of who reacted how
-// lives only as long as the song. Each person is limited so a held-down button can't flood it.
+// Reactions to the playing song. A new or changed one floats across the deck; the tally of who
+// reacted how is kept per song for the session. A held-down button is rate limited too.
 
 export const REACTIONS = ["love", "dislike", "angry", "laugh"] as const;
 export type Reaction = (typeof REACTIONS)[number];
@@ -31,27 +31,28 @@ export class ReactionLimiter {
   }
 }
 
-/** Who reacted how to one song: each person counts once per reaction, however often they tap. */
+/** Who reacted how to one song: seat IDs per reaction. */
 export type ReactionTallyView = Record<Reaction, string[]>;
 
+// One reaction per person per song, keyed by video so it carries over when the song is played
+// again later. Choosing another reaction replaces the old one.
 export class ReactionTally {
-  #trackId: string | null = null;
-  #byReaction = new Map<Reaction, Set<string>>();
+  readonly #byVideo = new Map<string, Map<string, Reaction>>();
 
-  add(trackId: string, reaction: Reaction, seatId: string): void {
-    if (trackId !== this.#trackId) {
-      this.#trackId = trackId;
-      this.#byReaction = new Map();
-    }
-    const people = this.#byReaction.get(reaction) ?? new Set<string>();
-    people.add(seatId);
-    this.#byReaction.set(reaction, people);
+  /** Returns false when the person had already given this exact reaction. */
+  set(videoId: string, reaction: Reaction, seatId: string): boolean {
+    const people = this.#byVideo.get(videoId) ?? new Map<string, Reaction>();
+    if (people.get(seatId) === reaction) return false;
+    people.set(seatId, reaction);
+    this.#byVideo.set(videoId, people);
+    return true;
   }
 
-  view(currentTrackId: string | null): ReactionTallyView {
-    const current = currentTrackId !== null && currentTrackId === this.#trackId;
+  view(videoId: string | null): ReactionTallyView {
     const view = {} as ReactionTallyView;
-    for (const reaction of REACTIONS) view[reaction] = current ? [...(this.#byReaction.get(reaction) ?? [])] : [];
+    for (const reaction of REACTIONS) view[reaction] = [];
+    const people = videoId === null ? undefined : this.#byVideo.get(videoId);
+    for (const [seatId, reaction] of people ?? []) view[reaction].push(seatId);
     return view;
   }
 }

@@ -37,7 +37,7 @@ export class App {
   readonly sockets = new SocketRegistry();
   readonly queue = new TrackQueue();
   readonly background = new BackgroundList();
-  readonly playback = new Playback(this.queue, Date.now, this.background);
+  readonly playback = new Playback(this.queue, Date.now, this.background, (videoId) => this.reactions.view(videoId).love.length);
   readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES };
   readonly devices = new DeviceNames(() => this.pushPeople());
   readonly joinRequests = new JoinRequests();
@@ -96,7 +96,7 @@ export class App {
       nowPlaying: this.playback.current,
       history: this.playback.history,
       background: this.background.view(),
-      reactions: this.reactions.view(this.playback.current?.track.id ?? null),
+      reactions: this.reactions.view(this.playback.current?.track.videoId ?? null),
       skipVotes: this.skipVotes.view(this.playback.current?.track.id ?? null, this.sockets.onlineSeatIds()),
       mode: this.playback.mode,
       sharedQr: this.settings.sharedQr,

@@ -78,7 +78,8 @@ async function react(app: App, request: Request, seatId: string, name: string): 
   if (!current) return Response.json({ error: "Nothing is playing." }, { status: 409 });
   // Too fast is not an error worth showing; the tap is simply dropped.
   if (!app.reactionLimiter.allow(seatId)) return new Response(null, { status: 429 });
-  app.reactions.add(current.track.id, body.reaction, seatId);
+  // Repeating the reaction you already gave changes nothing, so nothing floats.
+  if (!app.reactions.set(current.track.videoId, body.reaction, seatId)) return new Response(null, { status: 204 });
   app.sockets.sendToPlayer({ type: "reaction", reaction: body.reaction, name });
   app.publishRoom();
   return new Response(null, { status: 204 });

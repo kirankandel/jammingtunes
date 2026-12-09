@@ -500,6 +500,20 @@
   margin-top: var(--space-7);
 }
 
+.history-sort {
+  display: flex;
+  gap: var(--space-2);
+  /* Text buttons carry their own padding; pull the first label in line with the list. */
+  margin: var(--space-2) 0 0 calc(-1 * var(--space-2));
+}
+
+.history-sort .text-button[aria-pressed="true"] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--signal);
+  text-underline-offset: 4px;
+}
+
 .history-list {
   margin: 0;
   padding: 0;

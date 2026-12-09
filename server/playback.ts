@@ -26,9 +26,11 @@ export interface PlayedTrack {
   channel: string;
   addedBy: { seatId: string; name: string };
   playedAt: number;
+  // Love reactions it got while playing; lets the list be sorted by the room's favourites.
+  loves: number;
 }
 
-export const MAX_HISTORY = 50;
+export const MAX_HISTORY = 10;
 
 export interface PlaybackSnapshot {
   mode: PlayMode;
@@ -51,11 +53,18 @@ export class Playback {
   #history: PlayedTrack[] = [];
   readonly #now: () => number;
   readonly #fallback: FallbackSource | null;
+  readonly #lovesFor: (videoId: string) => number;
 
-  constructor(queue: TrackQueue, now: () => number = Date.now, fallback: FallbackSource | null = null) {
+  constructor(
+    queue: TrackQueue,
+    now: () => number = Date.now,
+    fallback: FallbackSource | null = null,
+    lovesFor: (videoId: string) => number = () => 0,
+  ) {
     this.#queue = queue;
     this.#now = now;
     this.#fallback = fallback;
+    this.#lovesFor = lovesFor;
   }
 
   get mode(): PlayMode {
@@ -79,7 +88,8 @@ export class Playback {
   restore(snapshot: PlaybackSnapshot): void {
     this.#mode = snapshot.mode;
     this.#current = snapshot.current;
-    this.#history = snapshot.history ?? [];
+    // Older sessions kept more songs and no love counts.
+    this.#history = (snapshot.history ?? []).slice(0, MAX_HISTORY).map((played) => ({ ...played, loves: played.loves ?? 0 }));
     this.hostDisconnected();
   }
 
@@ -167,7 +177,8 @@ export class Playback {
 
   #record(track: QueuedTrack): void {
     const { videoId, title, channel, addedBy } = track;
-    this.#history = [{ videoId, title, channel, addedBy, playedAt: this.#now() }, ...this.#history].slice(0, MAX_HISTORY);
+    const played = { videoId, title, channel, addedBy, playedAt: this.#now(), loves: this.#lovesFor(videoId) };
+    this.#history = [played, ...this.#history].slice(0, MAX_HISTORY);
   }
 
   #isCurrent(trackId: string): boolean {
