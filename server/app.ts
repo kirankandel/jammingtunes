@@ -1,4 +1,5 @@
 import { BackgroundList } from "./background";
+import { ChatLog } from "./chat";
 import { DeviceNames } from "./device-names";
 import { listInviteViews } from "./host-api";
 import { inviteBaseUrl } from "./invite";
@@ -16,7 +17,8 @@ import { SkipVotes } from "./skip-votes";
 import { createAccessCode, SessionStore, type Session, type SharedCodePolicy } from "./sessions";
 import { SocketRegistry, type RoomState } from "./sockets";
 
-// Suspensions lift and join requests expire on their own; the deck is refreshed when either happens.
+// Suspensions lift, join requests and chat messages expire on their own; whoever shows them is
+// refreshed when that happens.
 const EXPIRY_CHECK_MS = 15_000;
 
 export interface AppOptions {
@@ -44,6 +46,7 @@ export class App {
   readonly reactionLimiter = new ReactionLimiter();
   readonly reactions = new ReactionTally();
   readonly skipVotes = new SkipVotes();
+  readonly chat = new ChatLog();
   readonly snapshots = new SnapshotStore();
   readonly saver = createDebouncedSaver(() => this.snapshots.save(this.#takeSnapshot()));
   readonly songSearch: SongSearch;
@@ -74,6 +77,8 @@ export class App {
     this.queue.clear();
     this.background.clear();
     this.playback.clear();
+    this.chat.clear();
+    this.sockets.broadcastChat([]);
     this.snapshots.save(this.#takeSnapshot());
     this.#onNewSession(this.sessions.accessCode);
   }
@@ -138,6 +143,11 @@ export class App {
     this.saver.schedule();
   };
 
+  publishChat = (): void => {
+    this.sockets.broadcastChat(this.chat.messages);
+    this.saver.schedule();
+  };
+
   onQueueChanged = (): void => {
     if (this.sockets.hasReadyPlayer) this.playback.startIfIdle();
     this.publishRoom();
@@ -151,10 +161,14 @@ export class App {
     this.publishRoom();
   };
 
-  // A ban also clears the songs they had waiting; kicked or suspended people keep theirs, since they may return.
+  // A ban also clears the songs they had waiting and what they wrote in chat; kicked or
+  // suspended people keep theirs, since they may return.
   onPersonRemoved = (person: Session, action: RemoveAction): void => {
     this.sockets.kickGuest(person.tokenHash, "removed");
-    if (action === "ban") this.queue.removeAllBy(person.seatId);
+    if (action === "ban") {
+      this.queue.removeAllBy(person.seatId);
+      if (this.chat.removeAllBy(person.seatId)) this.publishChat();
+    }
     this.onSessionsChanged();
     this.publishRoom();
   };
@@ -175,6 +189,7 @@ export class App {
   startExpiryCheck(): void {
     setInterval(() => {
       if (this.#listSizes() !== this.#lastListSizes) this.onSessionsChanged();
+      if (this.chat.prune()) this.publishChat();
     }, EXPIRY_CHECK_MS).unref();
   }
 
@@ -195,6 +210,7 @@ export class App {
       playback: this.playback.toSnapshot(),
       settings: { ...this.settings },
       background: this.background.toSnapshot(),
+      chat: this.chat.toSnapshot(),
     };
   }
 
@@ -205,6 +221,7 @@ export class App {
     this.playback.restore(snapshot.playback);
     Object.assign(this.settings, snapshot.settings);
     this.background.restore(snapshot.background);
+    this.chat.restore(snapshot.chat);
     return true;
   }
 }

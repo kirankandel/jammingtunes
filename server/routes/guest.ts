@@ -1,4 +1,5 @@
 import type { App } from "../app";
+import { handlePostMessage } from "../chat-api";
 import { handleMe } from "../http";
 import { buildInvite, inviteBaseUrl } from "../invite";
 import { isHostRequest, joinUrls } from "../network";
@@ -38,6 +39,11 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
   if (pathname === "/api/react" && request.method === "POST") {
     if (!session) return JOIN_FIRST();
     return handleReaction(app, request, session.seatId, session.name);
+  }
+
+  if (pathname === "/api/chat" && request.method === "POST") {
+    if (!session) return JOIN_FIRST();
+    return handlePostMessage(request, { seatId: session.seatId, name: session.name }, app.chat, app.publishChat);
   }
 
   if (pathname === "/api/skip-vote" && request.method === "POST") {

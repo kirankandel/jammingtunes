@@ -51,11 +51,11 @@ export function serveOn(app: App, port: number) {
     websocket: {
       open(socket) {
         if (socket.data.role === "guest") {
-          app.sockets.attachGuest(socket, app.roomState());
+          app.sockets.attachGuest(socket, app.roomState(), app.chat.messages);
           app.pushPeople();
           return;
         }
-        app.sockets.attachPlayer(socket, { accessCode: app.sessions.accessCode, joinUrls: joinUrls(app.port) }, app.roomState());
+        app.sockets.attachPlayer(socket, { accessCode: app.sessions.accessCode, joinUrls: joinUrls(app.port) }, app.roomState(), app.chat.messages);
         app.pushPeople();
       },
       message(socket, raw) {

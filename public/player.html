@@ -28,6 +28,7 @@
       <section class="stage">
         <div class="screen">
           <div class="reaction-layer" id="reaction-layer" aria-hidden="true"></div>
+          <div class="chat-layer" id="chat-layer" aria-hidden="true"></div>
           <div id="yt-player" class="yt-frame"></div>
 
           <div class="screen-card" id="idle-card">
@@ -140,6 +141,19 @@
             <p class="add-message" id="invite-message" role="status" hidden></p>
           </form>
           <ul class="invite-list" id="invite-list"></ul>
+        </details>
+
+        <details class="fold chat" data-fold="chat" open>
+          <summary class="section-label"><span>Chat</span><span class="side" id="chat-count">clears after 8 hours</span></summary>
+          <ol class="chat-list" id="chat-list" aria-live="polite" hidden></ol>
+          <p class="upnext-note" id="chat-empty">No messages yet. New ones also float over the video.</p>
+          <form class="chat-form" id="chat-form" novalidate>
+            <div class="add-row">
+              <input class="add-input" id="chat-input" type="text" maxlength="300" enterkeyhint="send" autocomplete="off" placeholder="Say something" aria-label="Message" />
+              <button class="add-button" type="submit">Send</button>
+            </div>
+            <p class="add-message" id="chat-status" role="status" hidden></p>
+          </form>
         </details>
 
         <section aria-labelledby="people-label">

@@ -1,4 +1,5 @@
 import type { BackgroundView } from "./background";
+import type { ChatMessage } from "./chat";
 import type { Reaction, ReactionTallyView } from "./reactions";
 import type { SkipVoteView } from "./skip-votes";
 import type { ServerWebSocket } from "bun";
@@ -32,8 +33,9 @@ export interface JoinInfo {
 }
 
 export type ServerMessage =
-  | { type: "welcome"; name: string; seatId: string; room: RoomState }
-  | { type: "host-welcome"; join: JoinInfo; room: RoomState }
+  | { type: "welcome"; name: string; seatId: string; room: RoomState; chat: readonly ChatMessage[] }
+  | { type: "host-welcome"; join: JoinInfo; room: RoomState; chat: readonly ChatMessage[] }
+  | { type: "chat"; messages: readonly ChatMessage[] }
   | { type: "join"; join: JoinInfo }
   | { type: "room"; room: RoomState }
   | { type: "invites"; invites: HostInviteView[] }
@@ -56,19 +58,19 @@ export class SocketRegistry {
   #player: Socket | null = null;
   #playerReady = false;
 
-  attachGuest(socket: Socket, room: RoomState): void {
+  attachGuest(socket: Socket, room: RoomState, chat: readonly ChatMessage[]): void {
     if (socket.data.role !== "guest") return;
     this.kickGuest(socket.data.tokenHash);
     this.#guests.set(socket.data.tokenHash, socket);
-    send(socket, { type: "welcome", name: socket.data.name, seatId: socket.data.seatId, room });
+    send(socket, { type: "welcome", name: socket.data.name, seatId: socket.data.seatId, room, chat });
   }
 
   // One player at a time: a second host tab takes over, so two players never fight over the queue.
-  attachPlayer(socket: Socket, join: JoinInfo, room: RoomState): void {
+  attachPlayer(socket: Socket, join: JoinInfo, room: RoomState, chat: readonly ChatMessage[]): void {
     if (this.#player) kick(this.#player);
     this.#player = socket;
     this.#playerReady = false;
-    send(socket, { type: "host-welcome", join, room });
+    send(socket, { type: "host-welcome", join, room, chat });
   }
 
   // Browsers only allow sound after a click, so the player counts once the host pressed Start.
@@ -132,7 +134,15 @@ export class SocketRegistry {
   }
 
   broadcastRoom(room: RoomState): void {
-    const payload = JSON.stringify({ type: "room", room } satisfies ServerMessage);
+    this.#broadcast({ type: "room", room });
+  }
+
+  broadcastChat(messages: readonly ChatMessage[]): void {
+    this.#broadcast({ type: "chat", messages });
+  }
+
+  #broadcast(message: ServerMessage): void {
+    const payload = JSON.stringify(message);
     for (const socket of this.#guests.values()) socket.send(payload);
     this.#player?.send(payload);
   }

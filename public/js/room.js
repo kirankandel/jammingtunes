@@ -1,4 +1,5 @@
 import { attachSearch } from "./search.js";
+import { attachChat } from "./chat.js";
 import { displayTitle } from "./titles.js";
 import { createUndoableRemoval } from "./undo.js";
 import { attachHistory } from "./history.js";
@@ -58,6 +59,15 @@ const renderHistory = attachHistory({
   input: document.getElementById("link"),
 });
 let lastRoom = null;
+const renderChat = attachChat({
+  list: document.getElementById("chat-list"),
+  empty: document.getElementById("chat-empty"),
+  form: document.getElementById("chat-form"),
+  input: document.getElementById("chat-input"),
+  status: document.getElementById("chat-status"),
+  postUrl: "/api/chat",
+  mySeatId: () => mySeatId,
+});
 const removal = createUndoableRemoval({
   deleteUrl: (trackId) => `/api/queue/${encodeURIComponent(trackId)}`,
   onChange: () => lastRoom && renderRoom(lastRoom),
@@ -217,6 +227,9 @@ function handleMessage(event) {
     reconnectAttempts = 0;
     setStatus("live");
     renderRoom(message.room);
+    renderChat(message.chat ?? []);
+  } else if (message.type === "chat") {
+    renderChat(message.messages);
   } else if (message.type === "room") {
     renderRoom(message.room);
   } else if (message.type === "renamed") {

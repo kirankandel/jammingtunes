@@ -760,3 +760,71 @@ a.button-primary:hover,
 .deck-reaction-count:empty {
   display: none;
 }
+
+/* Guest chat messages drift up the left of the video for a few seconds. */
+/* Sits above YouTube's own buttons along the bottom of the player. */
+.chat-layer {
+  position: absolute;
+  bottom: 72px;
+  left: var(--space-5);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+  max-width: min(60%, 520px);
+  pointer-events: none;
+}
+
+.chat-float {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 62%);
+  color: #fff;
+  font-size: 18px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  animation: chat-float 7000ms var(--ease-out) forwards;
+}
+
+.chat-float-name {
+  margin-right: var(--space-2);
+  font-weight: 700;
+  color: var(--signal);
+}
+
+@keyframes chat-float {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  6%,
+  85% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-float {
+    animation: chat-fade 7000ms linear forwards;
+  }
+
+  @keyframes chat-fade {
+    0%,
+    85% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+}
+
+.chat .chat-list {
+  max-height: 260px;
+}

@@ -85,6 +85,12 @@ The queue takes turns: one song per person each round. Everyone, the host includ
 to 4 songs waiting at a time; once one plays or is removed, they can add another. The host can
 still move or remove any song, and guests can vote to skip the one playing.
 
+## Chat
+
+Everyone in the room can chat from their phone; new messages also float over the host's video
+for a few seconds. Messages are plain text, up to 300 characters, and disappear after 8 hours.
+The host can delete any message, and blocking someone removes theirs.
+
 ## Who can join
 
 The **Shared QR** switch on the host deck decides:

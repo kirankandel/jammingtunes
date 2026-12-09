@@ -1,4 +1,5 @@
 import type { BackgroundSnapshot } from "./background";
+import type { ChatMessage } from "./chat";
 import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -28,6 +29,8 @@ export interface Snapshot {
   settings: HostSettings;
   // Missing in sessions saved before background music existed.
   background?: BackgroundSnapshot | null;
+  // Missing in sessions saved before chat existed.
+  chat?: ChatMessage[];
 }
 
 // Per-user app data, not next to the program: a single-file executable may live somewhere

@@ -1,4 +1,5 @@
 import { initHostTools, renderInvites, renderBackground } from "./host-tools.js";
+import { attachChat } from "./chat.js";
 import { downloadInviteCard, fetchInvite } from "./invite.js";
 import { initPeople, renderPeople } from "./people.js";
 import { displayTitle } from "./titles.js";
@@ -107,6 +108,9 @@ function connect() {
     if (message.type === "host-welcome") {
       renderJoin(message.join);
       applyRoom(message.room);
+      applyChat(message.chat ?? [], { announce: false });
+    } else if (message.type === "chat") {
+      applyChat(message.messages, { announce: true });
     } else if (message.type === "join") {
       // This machine changed networks: the address and the QR code built from it are stale.
       renderJoin(message.join);
@@ -592,3 +596,40 @@ async function reactAsHost(event) {
 }
 
 $("deck-reactions").addEventListener("click", reactAsHost);
+
+const renderChat = attachChat({
+  list: $("chat-list"),
+  empty: $("chat-empty"),
+  form: $("chat-form"),
+  input: $("chat-input"),
+  status: $("chat-status"),
+  postUrl: "/api/host/chat",
+  mySeatId: () => HOST_SEAT_ID,
+  deleteUrl: (id) => `/api/host/chat/${encodeURIComponent(id)}`,
+});
+let seenMessageIds = new Set();
+// Matches the chat-float animation in player.css.
+const CHAT_FLOAT_MS = 7000;
+
+// New guest messages also float over the video, so the room sees them on the big screen.
+function applyChat(messages, { announce }) {
+  renderChat(messages);
+  if (announce) {
+    for (const message of messages) {
+      if (!seenMessageIds.has(message.id) && message.seatId !== HOST_SEAT_ID) showChatFloat(message);
+    }
+  }
+  seenMessageIds = new Set(messages.map((message) => message.id));
+}
+
+function showChatFloat(message) {
+  const float = document.createElement("div");
+  float.className = "chat-float";
+  float.append(
+    Object.assign(document.createElement("span"), { className: "chat-float-name", textContent: message.name }),
+    Object.assign(document.createElement("span"), { className: "chat-float-text", textContent: message.text }),
+  );
+  $("chat-layer").append(float);
+  // Removed on a timer rather than animationend, which doesn't fire in a background tab.
+  setTimeout(() => float.remove(), CHAT_FLOAT_MS);
+}

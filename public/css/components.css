@@ -539,3 +539,69 @@
   font-size: 13px;
   color: var(--ink-soft);
 }
+
+/* Chat: a compact running log, newest at the bottom, like a live stream's chat. */
+.chat {
+  margin-bottom: var(--space-7);
+}
+
+.chat-list {
+  max-height: 320px;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.chat-item {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+  padding: var(--space-2) 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.chat-time {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.chat-name {
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.chat-item.is-mine .chat-name {
+  color: var(--signal);
+}
+
+.chat-text {
+  color: var(--ink);
+}
+
+/* Pinned to the row's corner so it never takes a line of its own. */
+.chat-delete {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--paper);
+  opacity: 0;
+  transform: translateY(-50%);
+}
+
+.chat-item:hover .chat-delete,
+.chat-delete:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .chat-delete {
+    opacity: 1;
+  }
+}

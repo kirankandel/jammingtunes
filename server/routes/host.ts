@@ -1,3 +1,4 @@
+import { handlePostMessage, handleRemoveMessage } from "../chat-api";
 import { handleCreateInvite, handleRevokeInvite, listInviteViews } from "../host-api";
 import { isHostRequest } from "../network";
 import { handleBan, handleKick, handleRename, handleUnban } from "../people-api";
@@ -12,6 +13,7 @@ const HOST_PERSON_PATH = /^\/api\/host\/people\/([\w-]+)\/(rename|kick|ban)$/;
 const HOST_REQUEST_PATH = /^\/api\/host\/requests\/([\w-]+)\/(approve|decline)$/;
 const HOST_BAN_PATH = /^\/api\/host\/bans\/([\w-]+)$/;
 const HOST_TRACK_PATH = /^\/api\/host\/queue\/([\w-]+)$/;
+const HOST_CHAT_MESSAGE_PATH = /^\/api\/host\/chat\/([\w-]+)$/;
 const HOST_TRACK_MOVE_PATH = /^\/api\/host\/queue\/([\w-]+)\/move$/;
 
 /** Everything under /api/host/: only ever answered for the host machine itself. */
@@ -23,6 +25,13 @@ export function hostRoutes({ request, pathname, ip, app }: RequestContext): Prom
   if (pathname === "/api/host/new-session" && method === "POST") {
     app.startNewSession();
     return new Response(null, { status: 204 });
+  }
+  if (pathname === "/api/host/chat" && method === "POST") {
+    return handlePostMessage(request, HOST_IDENTITY, app.chat, app.publishChat);
+  }
+  const messageId = HOST_CHAT_MESSAGE_PATH.exec(pathname)?.[1];
+  if (messageId && method === "DELETE") {
+    return handleRemoveMessage(messageId, app.chat, app.publishChat);
   }
   if (pathname === "/api/host/react" && method === "POST") {
     return handleReaction(app, request, HOST_IDENTITY.seatId, HOST_IDENTITY.name);
