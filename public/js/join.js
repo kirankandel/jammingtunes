@@ -191,10 +191,25 @@ function prefillFromInviteLink() {
   return true;
 }
 
-// A personal invite has everything needed, so there's nothing to confirm: join straight away. If
-// it fails (revoked, or a new session), the form stays with the error, as if Join had been tapped.
+async function isSeated() {
+  try {
+    return (await fetch("/api/me")).ok;
+  } catch (error) {
+    console.warn("Could not check for a seat, so asking before joining:", error);
+    return true;
+  }
+}
+
+// A personal invite has everything needed, so a new phone joins straight away. A phone already in
+// the room asks first, so opening someone else's link doesn't silently switch who you are. If the
+// join fails (revoked, or a new session), the form stays with the error, as if Join had been tapped.
 async function joinWithInvite(invitedName) {
   const lede = document.querySelector(".lede");
+  if (await isSeated()) {
+    lede.textContent = `This phone is already in the room. Tap Join to switch to ${invitedName}.`;
+    submitButton.focus();
+    return;
+  }
   const welcome = lede.textContent;
   lede.textContent = `Joining as ${invitedName}…`;
   submitButton.disabled = true;

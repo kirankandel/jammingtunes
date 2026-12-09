@@ -194,6 +194,10 @@ const sam = await inviteFor("Sam");
 await fresh.cdp("Page.navigate", { url: "about:blank" }); await Bun.sleep(300);
 await fresh.cdp("Page.navigate", { url: sam.link }); await Bun.sleep(2500);
 check("a personal invite link joins without tapping Join", (await fresh.ev(`location.pathname + " " + (document.getElementById("guest-name")?.textContent ?? "")`)) === "/room.html Sam");
+const leo = await inviteFor("Leo");
+await fresh.cdp("Page.navigate", { url: "about:blank" }); await Bun.sleep(300);
+await fresh.cdp("Page.navigate", { url: leo.link }); await Bun.sleep(2500);
+check("a phone already seated asks before switching to another invite", (await fresh.ev(`location.pathname + " " + /switch to Leo/.test(document.querySelector(".lede").textContent)`)) === "/ true");
 const ana = await inviteFor("Ana");
 await host("DELETE", `/api/host/invites/${ana.accessCode}`);
 // Already on the join page, so following the link only changes the #part.
