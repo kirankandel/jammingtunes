@@ -1,7 +1,7 @@
 // Each person, the host included, may add a few songs per half hour, so nobody fills the queue in
 // one go. Taking a song back out before it plays gives the slot back.
 
-export const MAX_ADDS_PER_WINDOW = 4;
+export const MAX_ADDS_PER_WINDOW = 3;
 export const ADD_WINDOW_MS = 30 * 60_000;
 
 export type AllowanceCheck = { ok: true; remaining: number } | { ok: false; retryAt: number };
