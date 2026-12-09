@@ -11,7 +11,7 @@ import { createDebouncedSaver, SnapshotStore, type HostSettings, type Snapshot }
 import { Playback } from "./playback";
 import { PlaylistReader } from "./playlist";
 import { TrackQueue } from "./queue";
-import { ReactionLimiter } from "./reactions";
+import { ReactionLimiter, ReactionTally } from "./reactions";
 import { SearchLimiter, SongSearch } from "./search";
 import { SkipVotes } from "./skip-votes";
 import { createAccessCode, SessionStore, type Session, type SharedCodePolicy } from "./sessions";
@@ -43,6 +43,7 @@ export class App {
   readonly joinRequests = new JoinRequests();
   readonly searchLimiter = new SearchLimiter();
   readonly reactionLimiter = new ReactionLimiter();
+  readonly reactions = new ReactionTally();
   readonly skipVotes = new SkipVotes();
   readonly addAllowance = new AddAllowance();
   readonly snapshots = new SnapshotStore();
@@ -95,6 +96,7 @@ export class App {
       nowPlaying: this.playback.current,
       history: this.playback.history,
       background: this.background.view(),
+      reactions: this.reactions.view(this.playback.current?.track.id ?? null),
       skipVotes: this.skipVotes.view(this.playback.current?.track.id ?? null, this.sockets.onlineSeatIds()),
       mode: this.playback.mode,
       sharedQr: this.settings.sharedQr,

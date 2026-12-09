@@ -1,5 +1,5 @@
 import type { BackgroundView } from "./background";
-import type { Reaction } from "./reactions";
+import type { Reaction, ReactionTallyView } from "./reactions";
 import type { SkipVoteView } from "./skip-votes";
 import type { ServerWebSocket } from "bun";
 import type { PeopleView } from "./people-api";
@@ -16,6 +16,7 @@ export interface RoomState {
   // The host's background playlist, while one is loaded. Only the deck shows it.
   background: BackgroundView | null;
   skipVotes: SkipVoteView;
+  reactions: ReactionTallyView;
   mode: PlayMode;
   // Host switch: whether guests may show and download the shared session QR.
   sharedQr: boolean;

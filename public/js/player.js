@@ -208,6 +208,7 @@ function applyRoom(next) {
   renderNowPlaying(room.nowPlaying);
   renderHistory(room.history, queuedVideoIds(room));
   renderSkipVotes(room.skipVotes);
+  renderReactionSummary(room.reactions);
   renderBackground(room.background);
   syncPlayer();
 }
@@ -547,4 +548,15 @@ function renderSkipVotes({ count, needed }) {
   const label = $("skip-votes");
   label.hidden = count === 0;
   label.textContent = `Skip votes ${count} of ${needed}`;
+}
+
+// Totals for the playing song under its title, e.g. "❤️ 3  😂 1".
+function renderReactionSummary(tally) {
+  const parts = Object.entries(REACTION_EMOJI)
+    .map(([reaction, emoji]) => [emoji, tally?.[reaction]?.length ?? 0])
+    .filter(([, count]) => count > 0)
+    .map(([emoji, count]) => `${emoji} ${count}`);
+  const summary = $("reaction-summary");
+  summary.hidden = parts.length === 0;
+  summary.textContent = parts.join("   ");
 }

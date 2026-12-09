@@ -74,10 +74,13 @@ async function search(app: App, query: string, who: string): Promise<Response> {
 async function react(app: App, request: Request, seatId: string, name: string): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { reaction?: unknown } | null;
   if (!isReaction(body?.reaction)) return Response.json({ error: "Unknown reaction." }, { status: 400 });
-  if (!app.playback.current) return Response.json({ error: "Nothing is playing." }, { status: 409 });
+  const current = app.playback.current;
+  if (!current) return Response.json({ error: "Nothing is playing." }, { status: 409 });
   // Too fast is not an error worth showing; the tap is simply dropped.
   if (!app.reactionLimiter.allow(seatId)) return new Response(null, { status: 429 });
+  app.reactions.add(current.track.id, body.reaction, seatId);
   app.sockets.sendToPlayer({ type: "reaction", reaction: body.reaction, name });
+  app.publishRoom();
   return new Response(null, { status: 204 });
 }
 

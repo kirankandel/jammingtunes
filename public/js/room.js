@@ -74,6 +74,7 @@ function renderRoom(serverRoom) {
   renderNowPlaying(room.nowPlaying);
   renderYourTurn(room);
   renderSkipVote(room);
+  renderReactions(room.reactions ?? {});
   renderSharing(room.sharedQr);
 }
 
@@ -389,6 +390,9 @@ function renderYourTurn(room) {
   line.classList.add("is-new");
 }
 
+// Matches the reaction-burst animation in room.css.
+const REACTION_BURST_MS = 900;
+
 // Reactions float across the deck for a moment. A tap sent too soon after the last is dropped
 // by the host (429), which needs no message: the button's own pop already acknowledged it.
 async function sendReaction(event) {
@@ -397,6 +401,9 @@ async function sendReaction(event) {
   button.classList.remove("is-sent");
   void button.offsetWidth;
   button.classList.add("is-sent");
+  floatFrom(button);
+  // Shown straight away; the room update that follows brings the real count.
+  button.setAttribute("aria-pressed", "true");
   try {
     const response = await fetch("/api/react", {
       method: "POST",
@@ -451,4 +458,27 @@ document.getElementById("skip-vote-button").addEventListener("click", voteToSkip
 function addsLeftText(remaining) {
   if (remaining === 0) return "That's your last add for now.";
   return `You can add ${remaining} more ${remaining === 1 ? "song" : "songs"} for now.`;
+}
+
+// Counts for the playing song; a button stays pressed once you've used it on this song.
+function renderReactions(tally) {
+  for (const button of document.querySelectorAll("#reactions button[data-reaction]")) {
+    const people = tally[button.dataset.reaction] ?? [];
+    const count = people.length;
+    button.querySelector(".reaction-count").textContent = count > 0 ? String(count) : "";
+    button.setAttribute("aria-pressed", String(people.includes(mySeatId)));
+    button.setAttribute("aria-label", count > 0 ? `${button.dataset.label}, ${count}` : button.dataset.label);
+  }
+}
+
+// The same emoji rises from the button, so a tap visibly goes somewhere.
+function floatFrom(button) {
+  const float = Object.assign(document.createElement("span"), {
+    className: "reaction-burst",
+    textContent: button.querySelector(".reaction-icon").textContent,
+  });
+  float.setAttribute("aria-hidden", "true");
+  float.style.left = `${button.offsetLeft + button.offsetWidth / 2}px`;
+  document.getElementById("reactions").append(float);
+  setTimeout(() => float.remove(), REACTION_BURST_MS);
 }

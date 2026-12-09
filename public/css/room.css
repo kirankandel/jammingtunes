@@ -247,6 +247,7 @@
 
 /* Reactions under the playing song: a row of four, big enough to hit in a dark room. */
 .reactions {
+  position: relative;
   display: flex;
   gap: var(--space-2);
   margin-top: var(--space-4);
@@ -254,6 +255,10 @@
 
 .reaction {
   flex: 1;
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
   min-height: 48px;
   border: 1px solid var(--rule);
   border-radius: var(--radius);
@@ -266,6 +271,50 @@
 .reaction:hover,
 .reaction:focus-visible {
   border-color: var(--ink);
+}
+
+/* Used on this song: tinted with the signal colour so "I reacted" reads at a glance. */
+.reaction[aria-pressed="true"] {
+  border-color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 14%, transparent);
+}
+
+.reaction-count {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.reaction-count:empty {
+  display: none;
+}
+
+.reaction[aria-pressed="true"] .reaction-count {
+  color: var(--ink);
+}
+
+.reaction-burst {
+  position: absolute;
+  top: 0;
+  font-size: 28px;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: reaction-burst 900ms var(--ease-out) forwards;
+}
+
+@keyframes reaction-burst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -12px) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -72px) scale(1);
+  }
 }
 
 .reaction.is-sent {
@@ -281,6 +330,10 @@
 @media (prefers-reduced-motion: reduce) {
   .reaction.is-sent {
     animation: none;
+  }
+
+  .reaction-burst {
+    display: none;
   }
 }
 
