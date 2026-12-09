@@ -37,7 +37,7 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
 
   if (pathname === "/api/react" && request.method === "POST") {
     if (!session) return JOIN_FIRST();
-    return react(app, request, session.seatId, session.name);
+    return handleReaction(app, request, session.seatId, session.name);
   }
 
   if (pathname === "/api/skip-vote" && request.method === "POST") {
@@ -71,7 +71,8 @@ async function search(app: App, query: string, who: string): Promise<Response> {
   return Response.json({ results: outcome.results });
 }
 
-async function react(app: App, request: Request, seatId: string, name: string): Promise<Response> {
+// Shared with the host deck, which reacts as the host seat.
+export async function handleReaction(app: App, request: Request, seatId: string, name: string): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { reaction?: unknown } | null;
   if (!isReaction(body?.reaction)) return Response.json({ error: "Unknown reaction." }, { status: 400 });
   const current = app.playback.current;

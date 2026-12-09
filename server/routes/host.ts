@@ -4,6 +4,7 @@ import { handleBan, handleKick, handleRename, handleUnban } from "../people-api"
 import { handleAddTrack, handleHostRemoveTrack, HOST_IDENTITY } from "../queue-api";
 import type { App } from "../app";
 import type { RequestContext } from "./context";
+import { handleReaction } from "./guest";
 import { decideRequest } from "./join";
 
 const HOST_INVITE_PATH = /^\/api\/host\/invites\/(\d{6})$/;
@@ -22,6 +23,9 @@ export function hostRoutes({ request, pathname, ip, app }: RequestContext): Prom
   if (pathname === "/api/host/new-session" && method === "POST") {
     app.startNewSession();
     return new Response(null, { status: 204 });
+  }
+  if (pathname === "/api/host/react" && method === "POST") {
+    return handleReaction(app, request, HOST_IDENTITY.seatId, HOST_IDENTITY.name);
   }
   if (pathname === "/api/host/queue" && method === "POST") {
     return handleAddTrack(request, HOST_IDENTITY, app.queue, app.playback.current?.track ?? null, app.onQueueChanged);

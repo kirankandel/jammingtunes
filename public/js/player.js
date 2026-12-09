@@ -209,7 +209,7 @@ function applyRoom(next) {
   renderNowPlaying(room.nowPlaying);
   renderHistory(room.history, queuedVideoIds(room), room.nowPlaying?.track.videoId ?? null);
   renderSkipVotes(room.skipVotes);
-  renderReactionSummary(room.reactions);
+  renderDeckReactions(room.reactions, Boolean(room.nowPlaying));
   renderBackground(room.background);
   syncPlayer();
 }
@@ -562,13 +562,33 @@ function renderSkipVotes({ count, needed }) {
   label.textContent = `Skip votes ${count} of ${needed}`;
 }
 
-// Totals for the playing song under its title, e.g. "❤️ 3  😂 1".
-function renderReactionSummary(tally) {
-  const parts = Object.entries(REACTION_EMOJI)
-    .map(([reaction, emoji]) => [emoji, tally?.[reaction]?.length ?? 0])
-    .filter(([, count]) => count > 0)
-    .map(([emoji, count]) => `${emoji} ${count}`);
-  const summary = $("reaction-summary");
-  summary.hidden = parts.length === 0;
-  summary.textContent = parts.join("   ");
+// The host reacts like a guest, as "Host": one reaction per song, with everyone's counts.
+const HOST_SEAT_ID = "host";
+
+function renderDeckReactions(tally, playing) {
+  $("deck-reactions").hidden = !playing;
+  for (const button of document.querySelectorAll("#deck-reactions button[data-reaction]")) {
+    const people = tally?.[button.dataset.reaction] ?? [];
+    button.querySelector(".deck-reaction-count").textContent = people.length > 0 ? String(people.length) : "";
+    button.setAttribute("aria-pressed", String(people.includes(HOST_SEAT_ID)));
+    button.setAttribute("aria-label", people.length > 0 ? `${button.dataset.label}, ${people.length}` : button.dataset.label);
+  }
 }
+
+async function reactAsHost(event) {
+  const button = event.target.closest("button[data-reaction]");
+  if (!button || button.getAttribute("aria-pressed") === "true") return;
+  try {
+    const response = await fetch("/api/host/react", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reaction: button.dataset.reaction }),
+    });
+    // 429 means a tap came too fast; it is dropped on purpose, like on the guest page.
+    if (!response.ok && response.status !== 429) throw new Error(`Reaction failed with ${response.status}`);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+$("deck-reactions").addEventListener("click", reactAsHost);
