@@ -27,8 +27,11 @@ export class SkipVotes {
     return this.#voters.size;
   }
 
-  view(currentTrackId: string | null, onlineGuests: number): SkipVoteView {
-    const voterIds = currentTrackId !== null && currentTrackId === this.#trackId ? [...this.#voters] : [];
-    return { count: voterIds.length, needed: skipVotesNeeded(onlineGuests), voterIds };
+  // Only people still here count: someone who voted and then left, or was removed, no longer
+  // helps skip, and the bar is set by the same people.
+  view(currentTrackId: string | null, onlineSeatIds: ReadonlySet<string>): SkipVoteView {
+    const current = currentTrackId !== null && currentTrackId === this.#trackId;
+    const voterIds = current ? [...this.#voters].filter((seatId) => onlineSeatIds.has(seatId)) : [];
+    return { count: voterIds.length, needed: skipVotesNeeded(onlineSeatIds.size), voterIds };
   }
 }

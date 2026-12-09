@@ -86,7 +86,7 @@ export class App {
       queue: this.queue.tracks,
       nowPlaying: this.playback.current,
       history: this.playback.history,
-      skipVotes: this.skipVotes.view(this.playback.current?.track.id ?? null, this.sockets.onlineGuestCount),
+      skipVotes: this.skipVotes.view(this.playback.current?.track.id ?? null, this.sockets.onlineSeatIds()),
       mode: this.playback.mode,
       sharedQr: this.settings.sharedQr,
       volume: this.settings.volume,

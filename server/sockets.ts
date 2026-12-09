@@ -90,8 +90,11 @@ export class SocketRegistry {
     return true;
   }
 
-  get onlineGuestCount(): number {
-    return this.#guests.size;
+  /** Seats with a guest connected right now. */
+  onlineSeatIds(): Set<string> {
+    const seats = new Set<string>();
+    for (const socket of this.#guests.values()) if (socket.data.role === "guest") seats.add(socket.data.seatId);
+    return seats;
   }
 
   isOnline(tokenHash: string): boolean {

@@ -88,7 +88,7 @@ function voteToSkip(app: App, seatId: string): Response {
     return Response.json({ error: "You can't vote to skip your own song." }, { status: 409 });
   }
   app.skipVotes.vote(current.track.id, seatId);
-  const { count, needed } = app.skipVotes.view(current.track.id, app.sockets.onlineGuestCount);
+  const { count, needed } = app.skipVotes.view(current.track.id, app.sockets.onlineSeatIds());
   if (count >= needed) {
     app.playback.finish(current.track.id);
     app.onQueueChanged();
