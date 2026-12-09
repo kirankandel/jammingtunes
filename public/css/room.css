@@ -270,17 +270,9 @@
   color: var(--ink);
 }
 
-/* On a phone the controls have their own line, so an arrow that can't move just goes; on a wide
-   window it keeps its place so the arrows line up from row to row. */
+/* Kept in place so ↑ and ↓ stay in the same columns from row to row. */
 .track-move:disabled {
-  display: none;
-}
-
-@media (min-width: 720px) {
-  .track-move:disabled {
-    display: inline-block;
-    visibility: hidden;
-  }
+  visibility: hidden;
 }
 
 .room {
@@ -519,63 +511,213 @@
   margin-top: var(--space-7);
 }
 
-/* A co-host's own controls: the deck's powers, sized for a phone. */
+/* A co-host's controls: one card under Now playing, since that's what they act on. Playback on
+   one line, the song limit as a sentence under it, and People folded away until needed. */
 .cohost {
   margin-block: var(--space-6);
-  padding-bottom: var(--space-5);
-  border-bottom: 1px solid var(--rule);
 }
 
 .cohost[hidden] {
   display: none;
 }
 
-.cohost-controls {
-  display: flex;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
+.cohost-powers {
+  padding: var(--space-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
 }
 
-.cohost-settings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-5);
-  align-items: center;
-  margin-top: var(--space-3);
+.cohost-powers[hidden] {
+  display: none;
 }
 
-.cohost-setting {
+.cohost-playback {
   display: flex;
   gap: var(--space-2);
   align-items: center;
+}
+
+.cohost-button {
+  min-width: 76px;
+  height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--ink-soft);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cohost-button:first-child {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.cohost-button:hover:enabled,
+.cohost-button:focus-visible {
+  border-color: var(--signal);
+  background: var(--signal);
+  color: var(--signal-ink);
+}
+
+.cohost-button:disabled {
+  border-color: var(--rule);
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: default;
+}
+
+.cohost-volume-field {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+  margin-left: var(--space-2);
+}
+
+.cohost-field-label {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--ink-soft);
+  color: var(--ink-faint);
 }
 
 .cohost-volume {
-  width: 140px;
+  flex: 1;
+  min-width: 0;
   accent-color: var(--signal);
 }
 
+.cohost-limit-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-top: var(--space-3);
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
 .cohost-limit {
-  width: 4.5em;
-  min-height: 44px;
+  width: 3.5em;
+  height: 36px;
   padding: 0 var(--space-2);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink);
   font: inherit;
-  letter-spacing: 0;
-}
-
-.cohost-people-label {
-  margin-top: var(--space-5);
+  text-align: center;
 }
 
 .cohost .waiting-list {
   margin-top: var(--space-4);
+}
+
+.cohost-people {
+  margin-top: var(--space-5);
+}
+
+.cohost-people > summary {
+  margin-bottom: 0;
+}
+
+/* Online people read in full ink, away people faded; no stripes. */
+.cohost .person-text {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.cohost .person-row[data-online="false"] .invite-row-name {
+  color: var(--ink-faint);
+}
+
+.cohost .person-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.person-menu {
+  position: relative;
+}
+
+.person-menu-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius);
+  color: var(--ink-soft);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  list-style: none;
+}
+
+.person-menu-button::-webkit-details-marker {
+  display: none;
+}
+
+.person-menu[open] .person-menu-button,
+.person-menu-button:hover,
+.person-menu-button:focus-visible {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--ink);
+}
+
+.person-menu-items {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  display: grid;
+  min-width: 140px;
+  padding: var(--space-1);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+.person-menu-items .text-button {
+  min-height: 44px;
+  text-align: left;
+}
+
+/* Up next's Rearrange sits after the track count, so the header stays one line. */
+#up-next .side {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+/* The text stays small, but the padding gives a thumb-sized target. */
+.rearrange-toggle {
+  margin-block: -14px;
+  padding: 14px 0;
+  border: 0;
+  background: none;
+  color: var(--signal);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.rearrange-toggle[hidden] {
+  display: none;
+}
+
+.rearrange-toggle[aria-pressed="true"] {
+  color: var(--ink);
+}
+
+.rearrange-toggle:hover,
+.rearrange-toggle:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

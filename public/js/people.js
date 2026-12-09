@@ -10,6 +10,8 @@ let latestView = { people: [], bans: [], waiting: [] };
 let cohosts = [];
 // The deck's host chooses co-hosts and can act on anyone; a co-host can't act on co-hosts.
 let viewerIsHost = true;
+// On a co-host's phone, their own row is left out: they can't act on themselves.
+let selfSeatId = null;
 const baseTitle = document.title;
 const BLOCK_CHOICES = [
   { label: "15 min", minutes: 15 },
@@ -65,6 +67,13 @@ async function onWaitingClick(event) {
   }
 }
 
+/** The co-host's own seat, so People can leave them out. */
+export function setSelfSeat(seatId) {
+  if (seatId === selfSeatId) return;
+  selfSeatId = seatId;
+  renderPeople(latestView);
+}
+
 /** Co-hosts come with the room state rather than the people view; re-render when they change. */
 export function setCohosts(next) {
   if (JSON.stringify(next) === JSON.stringify(cohosts)) return;
@@ -77,9 +86,10 @@ export function renderPeople(view) {
   renderWaiting(view.waiting);
   if (editingSeatId) return;
 
-  const { people, bans } = view;
+  const { bans } = view;
+  const people = view.people.filter((person) => person.seatId !== selfSeatId);
   const online = people.filter((person) => person.online).length;
-  $("people-count").textContent = people.length === 0 ? "nobody yet" : `${online} of ${people.length} online`;
+  $("people-count").textContent = people.length === 0 ? (viewerIsHost ? "nobody yet" : "nobody else yet") : `${online} of ${people.length} online`;
   const tabCount = $("people-tab-count");
   if (tabCount) tabCount.textContent = online > 0 ? String(online) : "";
   renderKeyed($("people-list"), people, {
@@ -113,9 +123,25 @@ function renderPersonRow(person) {
   row.append(text);
   const isCohost = cohosts.some((entry) => entry.seatId === person.seatId);
   if (viewerIsHost || !isCohost) {
-    row.append(actionButton("Rename", "rename", person), dangerButton("Kick", "kick", person), dangerButton("Block", "block", person));
+    const actions = [actionButton("Rename", "rename", person), dangerButton("Kick", "kick", person), dangerButton("Block", "block", person)];
+    row.append(...(viewerIsHost ? actions : [actionMenu(person, actions)]));
   }
   return row;
+}
+
+// A phone has no room for three actions on every row, so a co-host gets them behind one button.
+function actionMenu(person, actions) {
+  const menu = Object.assign(document.createElement("details"), { className: "person-menu" });
+  const summary = Object.assign(document.createElement("summary"), { className: "person-menu-button", textContent: "⋯" });
+  summary.setAttribute("aria-label", `Actions for ${person.name}`);
+  const items = Object.assign(document.createElement("div"), { className: "person-menu-items" });
+  items.append(...actions);
+  menu.append(summary, items);
+  menu.addEventListener("toggle", () => {
+    if (!menu.open) return;
+    for (const other of $("people-list").querySelectorAll(".person-menu[open]")) if (other !== menu) other.open = false;
+  });
+  return menu;
 }
 
 // "★ Co-host 1" (or "paused until more join") with Remove, or a Make co-host button.

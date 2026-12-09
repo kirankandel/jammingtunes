@@ -23,11 +23,14 @@ const FOLLOW_THRESHOLD_PX = 48;
  *   list: HTMLOListElement, empty: HTMLElement, form: HTMLFormElement, input: HTMLInputElement,
  *   status: HTMLElement, postUrl: string, mySeatId: () => string | null,
  *   deleteUrl?: (id: string) => string,
+ *   showNewMention?: boolean,
  * }} parts
  */
 // canDelete is checked on every render, for viewers whose power to delete comes and goes (co-hosts).
 // people: who is in the room now, for @mention suggestions and colours.
-export function attachChat({ list, empty, form, input, status, postUrl, mySeatId, deleteUrl, canDelete = () => true, people = () => [] }) {
+// showNewMention: on opening the page, bring the latest message that mentions you into view, once.
+export function attachChat({ list, empty, form, input, status, postUrl, mySeatId, deleteUrl, canDelete = () => true, people = () => [], showNewMention = false }) {
+  let mentionChecked = !showNewMention;
   attachMentionComplete({ input, people: () => people().filter((person) => person.seatId !== mySeatId()) });
 
   form.addEventListener("submit", (event) => {
@@ -93,7 +96,50 @@ export function attachChat({ list, empty, form, input, status, postUrl, mySeatId
     const known = knownPeople(people(), messages);
     list.replaceChildren(...messages.map((message) => renderMessage(message, message.seatId === mySeatId(), deletable, known, mySeatId())));
     if (following) list.scrollTop = list.scrollHeight;
+    // Wait until this seat is known, or nothing can be marked as mentioning it.
+    if (!mentionChecked && mySeatId()) {
+      mentionChecked = true;
+      showLatestMention(list);
+    }
   };
+}
+
+const SEEN_MENTION_KEY = "jammingtunes.seen-mention";
+
+// Brings the newest mention of you this device hasn't shown yet into view: the chat list scrolls to
+// it, then the page does, since on a phone the chat sits below the fold. It pulses once on screen.
+function showLatestMention(list) {
+  const mentions = list.querySelectorAll(".chat-item.is-mentioned");
+  const latest = mentions[mentions.length - 1];
+  if (!latest || readSeenMention() === latest.dataset.messageId) return;
+  saveSeenMention(latest.dataset.messageId);
+
+  list.scrollTop += latest.getBoundingClientRect().top - list.getBoundingClientRect().top - (list.clientHeight - latest.offsetHeight) / 2;
+  const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  latest.scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "auto" });
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    latest.classList.add("is-arriving");
+  }, { threshold: 0.9 });
+  observer.observe(latest);
+}
+
+function readSeenMention() {
+  try {
+    return localStorage.getItem(SEEN_MENTION_KEY);
+  } catch (error) {
+    console.warn("Could not read the last shown mention:", error);
+    return null;
+  }
+}
+
+function saveSeenMention(messageId) {
+  try {
+    localStorage.setItem(SEEN_MENTION_KEY, messageId);
+  } catch (error) {
+    console.warn("Could not remember the shown mention:", error);
+  }
 }
 
 // Everyone a mention could name: who's here now, plus whoever wrote in chat and has since left.
@@ -110,6 +156,7 @@ function renderMessage(message, mine, deletable, known, mySeatId) {
   text.append(...renderMentionParts(parts));
   const mentionsMe = !mine && parts.some((part) => typeof part !== "string" && part.seatId === mySeatId);
   item.className = ["chat-item", mine && "is-mine", mentionsMe && "is-mentioned", isEmojiOnly(message.text) && "is-emoji"].filter(Boolean).join(" ");
+  item.dataset.messageId = message.id;
   const name = Object.assign(document.createElement("span"), {
     className: `chat-name ${nameTone(message.seatId)}`,
     textContent: mine ? "You" : message.name,

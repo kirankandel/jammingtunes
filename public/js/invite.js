@@ -126,3 +126,44 @@ function triggerDownload(blob, filename) {
   // Safari reads the blob after click() returns; revoking immediately can cancel the download.
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+/**
+ * Copies the invite's full link, code and name included, so whoever opens it joins without typing.
+ * The async clipboard only works on https or localhost; guests reach the app over plain http, so
+ * the older copy command is the fallback, and if a browser blocks both the link is shown to copy.
+ */
+export async function copyInviteLink(link) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(link);
+      return true;
+    } catch (error) {
+      console.warn("Clipboard refused the link, trying the fallback:", error);
+    }
+  }
+  const field = Object.assign(document.createElement("textarea"), { value: link, readOnly: true });
+  field.style.position = "fixed";
+  field.style.opacity = "0";
+  (document.querySelector("dialog[open]") ?? document.body).append(field);
+  field.select();
+  const copied = document.execCommand("copy");
+  field.remove();
+  if (!copied) window.prompt("Copy this link:", link);
+  return copied;
+}
+
+const COPIED_FOR_MS = 2000;
+
+/** Wires a Copy link button: copies whatever link() returns and says "Copied" for a moment. */
+export function attachCopyLinkButton(button, link) {
+  const label = button.textContent;
+  let reset = null;
+  button.addEventListener("click", async () => {
+    const value = link();
+    if (!value) return;
+    if (!(await copyInviteLink(value))) return;
+    button.textContent = "Copied";
+    clearTimeout(reset);
+    reset = setTimeout(() => (button.textContent = label), COPIED_FOR_MS);
+  });
+}

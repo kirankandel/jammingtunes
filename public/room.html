@@ -62,38 +62,39 @@
         </section>
 
         <section class="cohost" id="cohost" aria-labelledby="cohost-label" hidden>
-          <h2 class="section-label" id="cohost-label"><span>★ You're a co-host</span><span class="side" id="cohost-rank"></span></h2>
-          <div id="cohost-powers">
-          <div class="cohost-controls" role="group" aria-label="Playback">
-            <button class="chip" id="cohost-play" type="button">Pause</button>
-            <button class="chip" id="cohost-skip" type="button">Skip</button>
-          </div>
-          <div class="cohost-settings">
-            <label class="cohost-setting">
-              <span>Volume</span>
-              <input class="cohost-volume" id="cohost-volume" type="range" min="0" max="100" step="1" value="80" />
-            </label>
-            <label class="cohost-setting" title="Songs move on after this long. 0 means no limit.">
-              <span>Song limit</span>
+          <h2 class="section-label" id="cohost-label"><span>Host controls</span><span class="side" id="cohost-rank"></span></h2>
+          <div class="cohost-powers" id="cohost-powers">
+            <div class="cohost-playback" role="group" aria-label="Playback">
+              <button class="cohost-button" id="cohost-play" type="button">Pause</button>
+              <button class="cohost-button" id="cohost-skip" type="button">Skip</button>
+              <label class="cohost-volume-field">
+                <span class="cohost-field-label">Vol</span>
+                <input class="cohost-volume" id="cohost-volume" type="range" min="0" max="100" step="1" value="80" aria-label="Volume" />
+              </label>
+            </div>
+            <label class="cohost-limit-row" title="Songs move on after this long. 0 means no limit.">
+              <span>Each song plays up to</span>
               <input class="cohost-limit" id="cohost-limit" type="number" min="0" max="180" step="1" inputmode="numeric" value="15" />
               <span>min</span>
             </label>
-          </div>
-          <p class="add-message" id="cohost-message" role="status" hidden></p>
-          <ul class="asks" id="asks" aria-live="polite" aria-label="Requests from guests" hidden></ul>
+            <p class="add-message" id="cohost-message" role="status" hidden></p>
+            <ul class="asks" id="asks" aria-live="polite" aria-label="Requests from guests" hidden></ul>
 
-          <section class="waiting-list" id="waiting" aria-labelledby="waiting-label" hidden>
-            <p class="bans-label" id="waiting-label">Waiting to join</p>
-            <ul class="invite-list" id="waiting-list"></ul>
-          </section>
-          <p class="section-label cohost-people-label"><span>People</span><span class="side" id="people-count">nobody yet</span></p>
-          <ul class="invite-list" id="people-list"></ul>
-          <p class="upnext-note" id="people-empty">Guests appear here when they join.</p>
-          <p class="add-message" id="people-message" role="status" hidden></p>
-          <div class="bans" id="bans" hidden>
-            <p class="bans-label">Blocked</p>
-            <ul class="invite-list" id="ban-list"></ul>
-          </div>
+            <section class="waiting-list" id="waiting" aria-labelledby="waiting-label" hidden>
+              <p class="bans-label" id="waiting-label">Waiting to join</p>
+              <ul class="invite-list" id="waiting-list"></ul>
+            </section>
+
+            <details class="fold cohost-people">
+              <summary class="section-label"><span>People</span><span class="side" id="people-count">nobody yet</span></summary>
+              <ul class="invite-list" id="people-list"></ul>
+              <p class="upnext-note" id="people-empty">Guests appear here when they join.</p>
+              <p class="add-message" id="people-message" role="status" hidden></p>
+              <div class="bans" id="bans" hidden>
+                <p class="bans-label">Blocked</p>
+                <ul class="invite-list" id="ban-list"></ul>
+              </div>
+            </details>
           </div>
         </section>
 
@@ -118,7 +119,10 @@
       </section>
 
       <section class="tracklist" aria-labelledby="up-next">
-        <h2 class="section-label" id="up-next"><span>Up next</span><span class="side" id="track-count">Side A</span></h2>
+        <h2 class="section-label" id="up-next">
+          <span>Up next</span>
+          <span class="side"><span id="track-count">Side A</span><button class="rearrange-toggle" id="rearrange" type="button" aria-pressed="false" hidden>Rearrange</button></span>
+        </h2>
         <p class="fair-note">Fair order: one song per person each round.</p>
         <ol class="tracks" id="tracks"></ol>
         <p class="empty" id="empty">Nothing queued yet. The first track you add opens the side.</p>
@@ -162,6 +166,7 @@
       <p class="invite-error" id="invite-error" role="alert" hidden></p>
       <div class="invite-actions">
         <button class="invite-button invite-button-primary" id="invite-download" type="button">Download QR</button>
+        <button class="invite-button" id="invite-copy" type="button">Copy link</button>
         <button class="invite-button" id="invite-close" type="button">Close</button>
       </div>
     </dialog>

@@ -2,7 +2,7 @@
 // People. The server decides who is an active co-host and refuses everything else; this module
 // only shows the controls when the room state says this seat holds the powers.
 import { attachAsks } from "./asks.js";
-import { initPeople, renderPeople, setCohosts } from "./people.js";
+import { initPeople, renderPeople, setCohosts, setSelfSeat } from "./people.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -61,12 +61,13 @@ export function attachCohostPanel() {
 
   /** Shows or hides the panel for this seat; returns whether the seat holds co-host powers now. */
   function render(room, mySeatId) {
+    setSelfSeat(mySeatId);
     setCohosts(room.cohosts ?? []);
     const me = (room.cohosts ?? []).find((entry) => entry.seatId === mySeatId);
     panel.hidden = !me;
     if (!me) return false;
 
-    rank.textContent = me.active ? `Co-host ${me.rank}` : "Paused until more people join";
+    rank.textContent = me.active ? "You're a co-host" : "Paused until more people join";
     powers.hidden = !me.active;
     if (!me.active) return false;
 

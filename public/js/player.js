@@ -5,7 +5,7 @@ import { attachTabs } from "./tabs.js";
 import { attachTvMode } from "./tv-mode.js";
 import { attachChat, isEmojiOnly, knownPeople, nameTone } from "./chat.js";
 import { mentionParts, renderMentionParts } from "./mentions.js";
-import { downloadInviteCard, fetchInvite } from "./invite.js";
+import { attachCopyLinkButton, downloadInviteCard, fetchInvite } from "./invite.js";
 import { initPeople, renderPeople, setCohosts } from "./people.js";
 import { displayTitle } from "./titles.js";
 import { formatTime } from "./format-time.js";
@@ -48,6 +48,7 @@ const ui = {
   tvJoinCode: $("tv-join-code"),
   joinCard: $("join-card"),
   joinDownload: $("join-download"),
+  joinCopy: $("join-copy"),
   qrToggle: $("qr-toggle"),
   volume: $("volume"),
   newSession: $("new-session"),
@@ -180,6 +181,7 @@ async function loadInvite() {
     ui.joinQr.innerHTML = invite.qrSvg; // server-generated SVG, no user input
     ui.tvJoinQr.innerHTML = invite.qrSvg;
     ui.joinDownload.disabled = false;
+    ui.joinCopy.disabled = false;
   } catch (error) {
     console.error("Could not load the invite QR:", error);
     ui.joinQr.hidden = true;
@@ -521,6 +523,8 @@ ui.newSession.addEventListener("click", async () => {
 ui.qrToggle.addEventListener("click", () => {
   send({ type: "shared-qr", enabled: ui.qrToggle.getAttribute("aria-checked") !== "true" });
 });
+
+attachCopyLinkButton(ui.joinCopy, () => invite?.link);
 
 ui.joinDownload.addEventListener("click", async () => {
   ui.joinDownload.disabled = true;

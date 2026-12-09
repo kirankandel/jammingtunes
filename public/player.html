@@ -145,7 +145,10 @@
               <div class="invite-qr join-qr" id="join-qr" aria-hidden="true"></div>
               <p class="join-code" id="join-code">— — —</p>
               <ul class="join-urls" id="join-urls"></ul>
-              <button class="button join-download" id="join-download" type="button" disabled>Download QR to share</button>
+              <div class="join-share">
+                <button class="button" id="join-download" type="button" disabled>Download QR</button>
+                <button class="button" id="join-copy" type="button" disabled>Copy link</button>
+              </div>
             </section>
           </div>
           <details class="fold" data-fold="invites" open>
@@ -219,6 +222,7 @@
       <p class="invite-link" id="invite-dialog-link"></p>
       <div class="invite-actions">
         <button class="invite-button invite-button-primary" id="invite-dialog-download" type="button">Download QR</button>
+        <button class="invite-button" id="invite-dialog-copy" type="button">Copy link</button>
         <button class="invite-button" id="invite-dialog-close" type="button">Close</button>
       </div>
     </dialog>

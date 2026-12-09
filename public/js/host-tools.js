@@ -1,7 +1,7 @@
 // Host-only tools on the deck: adding songs as Host, and personal invites.
 // Playback lives in player.js; this module only talks to /api/host/*.
 
-import { downloadInviteCard, formatCode } from "./invite.js";
+import { attachCopyLinkButton, downloadInviteCard, formatCode } from "./invite.js";
 import { attachSearch } from "./search.js";
 import { displayTitle } from "./titles.js";
 
@@ -19,6 +19,7 @@ export function initHostTools(queuedIds) {
   $("invite-list").addEventListener("click", onInviteListClick);
   $("invite-dialog-close").addEventListener("click", () => $("invite-dialog").close());
   $("invite-dialog-download").addEventListener("click", downloadDialogInvite);
+  attachCopyLinkButton($("invite-dialog-copy"), () => dialogInvite?.link);
   loadInvites();
 }
 

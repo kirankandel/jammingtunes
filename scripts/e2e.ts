@@ -150,6 +150,13 @@ await deck.ev(`[...document.querySelectorAll("#people-list .person-row")].find(r
 check("deck appoints Emma co-host from People", /Co-host 1/.test(await deck.ev(`document.getElementById("people-list").textContent`)));
 check("Emma's phone shows the co-host panel", (await ph.ev(`!document.getElementById("cohost").hidden && !document.getElementById("cohost-powers").hidden`)) === true);
 check("co-host phone hides guests' IPs", !(await ph.ev(`document.getElementById("people-list").textContent`)).includes("127.0.0.1"));
+const controlRows = () => ph.ev(`document.querySelectorAll("#tracks .track-actions").length`);
+const ownRows = await controlRows();
+await ph.ev(`document.getElementById("rearrange").click()`); await Bun.sleep(200);
+const during = await ph.ev(`[document.querySelectorAll("#tracks .track").length, document.querySelectorAll("#tracks .track-actions").length].join("/")`);
+await ph.ev(`document.getElementById("rearrange").click()`); await Bun.sleep(200);
+check("co-host queue shows controls on every song only while rearranging", during.split("/")[0] === during.split("/")[1] && (await controlRows()) === ownRows, `own ${ownRows}, rearranging ${during}`);
+check("co-host's People leaves themselves out", !(await ph.ev(`[...document.querySelectorAll("#people-list .invite-row-name")].map(n=>n.textContent).join()`)).includes("Emma"));
 await ph.ev(`document.getElementById("cohost-play").click()`); await Bun.sleep(2500);
 check("co-host pause reaches the deck", jackRoom.nowPlaying?.status === "paused");
 await ph.ev(`document.getElementById("cohost-play").click()`); await Bun.sleep(2000);
@@ -177,6 +184,24 @@ await Bun.sleep(2500);
 check("a kicked guest lands on the join page", (await ph.ev(`location.pathname`)) === "/");
 const again = await fetch(GUEST + "/api/rejoin", { method: "POST", headers: { cookie: `jt_device=${emmaDevice}` } });
 check("a kicked guest's device is forgotten", again.status === 404);
+
+// --- Personal invite links join by themselves -------------------------------------------------
+// The phone, wiped of cookies, stands in for a new phone opening the link.
+const fresh = ph;
+await fresh.cdp("Network.clearBrowserCookies");
+const inviteFor = async (name: string) => (await (await host("POST", "/api/host/invites", { name })).json()).invite ?? {};
+const sam = await inviteFor("Sam");
+await fresh.cdp("Page.navigate", { url: "about:blank" }); await Bun.sleep(300);
+await fresh.cdp("Page.navigate", { url: sam.link }); await Bun.sleep(2500);
+check("a personal invite link joins without tapping Join", (await fresh.ev(`location.pathname + " " + (document.getElementById("guest-name")?.textContent ?? "")`)) === "/room.html Sam");
+const ana = await inviteFor("Ana");
+await host("DELETE", `/api/host/invites/${ana.accessCode}`);
+// Already on the join page, so following the link only changes the #part.
+await fresh.cdp("Network.clearBrowserCookies");
+await fresh.cdp("Page.navigate", { url: GUEST + "/" }); await Bun.sleep(1500);
+await fresh.cdp("Page.navigate", { url: ana.link }); await Bun.sleep(2500);
+const revokedState = await fresh.ev(`location.pathname + " | " + document.getElementById("form-error").textContent`);
+check("a revoked invite link stays on the form with the reason", revokedState.startsWith("/ | ") && /code/i.test(revokedState), revokedState);
 
 } finally {
   proc?.kill();

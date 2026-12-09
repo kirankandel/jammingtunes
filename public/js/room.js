@@ -6,7 +6,7 @@ import { formatTime } from "./format-time.js";
 import { createUndoableRemoval } from "./undo.js";
 import { renderKeyed } from "./keyed-list.js";
 import { attachHistory } from "./history.js";
-import { downloadInviteCard, fetchInvite, formatCode } from "./invite.js";
+import { attachCopyLinkButton, downloadInviteCard, fetchInvite, formatCode } from "./invite.js";
 
 const CLOSE_TAKEN_OVER = 4001;
 // Shared with join.js: the name this device last joined as, to pre-fill next time.
@@ -20,6 +20,7 @@ const guestName = document.getElementById("guest-name");
 const movedOverlay = document.getElementById("moved");
 const tracksEl = document.getElementById("tracks");
 const trackCount = document.getElementById("track-count");
+const rearrangeToggle = document.getElementById("rearrange");
 const addForm = document.getElementById("add-form");
 const linkInput = document.getElementById("link");
 const addButton = addForm.querySelector(".add-button");
@@ -41,6 +42,8 @@ const NOW_STATE_LABELS = { playing: "Playing", paused: "Paused", "needs-host": "
 let mySeatId = null;
 // An active co-host manages every song and can delete chat, through the host's routes.
 let amCohost = false;
+// A co-host sees controls on every song only while rearranging; otherwise the queue reads like a guest's.
+let rearranging = false;
 // Progress arrives every few seconds; between reports we advance it locally from when it arrived,
 // using this device's clock only, so clock differences between devices don't matter.
 let nowPlaying = null;
@@ -78,6 +81,7 @@ const renderChat = attachChat({
   deleteUrl: (id) => `/api/host/chat/${encodeURIComponent(id)}`,
   canDelete: () => amCohost,
   people: () => lastRoom?.online ?? [],
+  showNewMention: true,
 });
 let lastChat = [];
 function showChat(messages) {
@@ -96,6 +100,11 @@ function renderRoom(serverRoom) {
   const wasCohost = amCohost;
   amCohost = cohostPanel.render(serverRoom, mySeatId);
   if (amCohost !== wasCohost) renderChat(lastChat);
+  if (!amCohost) rearranging = false;
+  rearrangeToggle.hidden = !amCohost || serverRoom.queue.length < 2;
+  if (rearrangeToggle.hidden) rearranging = false;
+  rearrangeToggle.setAttribute("aria-pressed", String(rearranging));
+  rearrangeToggle.textContent = rearranging ? "Done" : "Rearrange";
   // Songs waiting behind an Undo are already gone as far as this guest is concerned.
   const room = { ...serverRoom, queue: serverRoom.queue.filter((track) => !removal.isPending(track.id)) };
   queuedVideoIds = new Set([...room.queue.map((track) => track.videoId), ...(room.nowPlaying ? [room.nowPlaying.track.videoId] : [])]);
@@ -161,11 +170,11 @@ function tickProgress() {
 }
 
 function renderQueue(queue) {
-  // The songs this person can move, in order: a co-host's is the whole queue, a guest's their own.
-  const movable = queue.filter((track) => amCohost || track.addedBy.seatId === mySeatId).map((track) => track.id);
+  // The songs this person can move, in order: a rearranging co-host's is the whole queue, otherwise their own.
+  const movable = queue.filter((track) => rearranging || track.addedBy.seatId === mySeatId).map((track) => track.id);
   renderKeyed(tracksEl, queue, {
     key: (track) => track.id,
-    signature: (track, index) => [track, index, movable.indexOf(track.id), movable.length, amCohost, mySeatId],
+    signature: (track, index) => [track, index, movable.indexOf(track.id), movable.length, rearranging, mySeatId],
     render: (track, index) => renderTrack(track, index, movable),
   });
   trackCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
@@ -191,7 +200,7 @@ function renderTrack(track, index, movable) {
 
   item.append(number, art, text);
 
-  if (isMine || amCohost) {
+  if (isMine || rearranging) {
     const remove = element("button", "track-remove", "Remove");
     remove.type = "button";
     remove.dataset.trackId = track.id;
@@ -211,7 +220,7 @@ function renderTrack(track, index, movable) {
 // Your own songs use the guest routes; a co-host managing someone else's uses the host's.
 function queueBase(trackId) {
   const track = lastRoom?.queue.find((t) => t.id === trackId);
-  return amCohost || track?.addedBy.seatId !== mySeatId ? "/api/host/queue" : "/api/queue";
+  return rearranging || track?.addedBy.seatId !== mySeatId ? "/api/host/queue" : "/api/queue";
 }
 
 // A guest swaps with their previous or next song; a co-host moves it one place in the queue.
@@ -422,6 +431,8 @@ async function openInvite() {
   }
 }
 
+attachCopyLinkButton(document.getElementById("invite-copy"), () => invite?.link);
+
 async function downloadInvite() {
   if (!invite) return;
   inviteDownload.disabled = true;
@@ -466,6 +477,10 @@ async function checkIn() {
 
 attachSearch({ form: addForm, input: linkInput, queuedIds: () => queuedVideoIds });
 addForm.addEventListener("submit", addTrack);
+rearrangeToggle.addEventListener("click", () => {
+  rearranging = !rearranging;
+  if (lastRoom) renderRoom(lastRoom);
+});
 tracksEl.addEventListener("click", removeTrack);
 tracksEl.addEventListener("click", moveOwnTrack);
 setInterval(tickProgress, 1000);
