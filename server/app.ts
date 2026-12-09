@@ -11,6 +11,7 @@ import { createDebouncedSaver, DEFAULT_MAX_SONG_MINUTES, SnapshotStore, type Hos
 import { Playback } from "./playback";
 import { PlaybackAsks } from "./playback-asks";
 import { PlaylistReader } from "./playlist";
+import { HOST_IDENTITY } from "./queue-api";
 import { TrackQueue } from "./queue";
 import { ReactionLimiter, ReactionTally } from "./reactions";
 import { SearchLimiter, SongSearch } from "./search";
@@ -109,6 +110,7 @@ export class App {
       sharedQr: this.settings.sharedQr,
       volume: this.settings.volume,
       maxSongMinutes: this.settings.maxSongMinutes,
+      online: this.sockets.onlinePeople(HOST_IDENTITY),
     };
   }
 

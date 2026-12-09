@@ -1,5 +1,5 @@
 import { attachSearch } from "./search.js";
-import { attachChat } from "./chat.js";
+import { attachChat, nameTone } from "./chat.js";
 import { displayTitle } from "./titles.js";
 import { createUndoableRemoval } from "./undo.js";
 import { attachHistory } from "./history.js";
@@ -85,6 +85,7 @@ function renderRoom(serverRoom) {
   renderYourTurn(room);
   renderSkipVote(room);
   renderAskHost(room);
+  renderOnline(room.online ?? []);
   renderReactions(room.reactions ?? {});
   renderSharing(room.sharedQr);
 }
@@ -578,3 +579,18 @@ function showAskMessage(text, tone) {
 }
 
 document.getElementById("ask-host").addEventListener("click", askHost);
+
+// Who's here right now, names only, in the same colours as chat; you're listed first.
+function renderOnline(people) {
+  const others = people.filter((person) => person.seatId !== mySeatId);
+  const me = people.find((person) => person.seatId === mySeatId);
+  const ordered = me ? [me, ...others] : others;
+  document.getElementById("online").hidden = ordered.length === 0;
+  document.getElementById("online-label").textContent = `In the room · ${ordered.length}`;
+  document.getElementById("online-list").replaceChildren(
+    ...ordered.map((person) => {
+      const item = element("li", `online-person ${nameTone(person.seatId)}`, person === me ? "You" : person.name);
+      return item;
+    }),
+  );
+}

@@ -52,12 +52,13 @@ export function serveOn(app: App, port: number) {
       open(socket) {
         if (socket.data.role === "guest") {
           app.sockets.attachGuest(socket, app.roomState(), app.chat.messages);
-          app.pushPeople();
+          // Everyone's "In the room" list (and the skip-vote threshold) changes with each arrival.
+          app.publishRoom();
           return;
         }
         app.sockets.attachPlayer(socket, { accessCode: app.sessions.accessCode, joinUrls: joinUrls(app.port) }, app.roomState(), app.chat.messages);
         app.pushAsks();
-        app.pushPeople();
+        app.publishRoom();
       },
       message(socket, raw) {
         if (socket.data.role !== "player" || !app.sockets.isActivePlayer(socket)) return;
@@ -107,10 +108,13 @@ export function serveOn(app: App, port: number) {
       close(socket) {
         if (socket.data.role === "guest") {
           app.sockets.detach(socket);
-          app.pushPeople();
+          app.publishRoom();
           return;
         }
-        if (app.sockets.detach(socket) && app.playback.hostDisconnected()) app.publishRoom();
+        if (app.sockets.detach(socket)) {
+          app.playback.hostDisconnected();
+          app.publishRoom();
+        }
       },
     },
     error(error) {

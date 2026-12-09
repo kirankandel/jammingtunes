@@ -26,6 +26,13 @@ export interface RoomState {
   volume: number;
   // Host setting: songs move on after this many minutes; 0 means no limit.
   maxSongMinutes: number;
+  // Who is connected right now, by name only; devices and addresses stay on the deck.
+  online: OnlinePerson[];
+}
+
+export interface OnlinePerson {
+  seatId: string;
+  name: string;
 }
 
 export interface JoinInfo {
@@ -105,6 +112,15 @@ export class SocketRegistry {
     const seats = new Set<string>();
     for (const socket of this.#guests.values()) if (socket.data.role === "guest") seats.add(socket.data.seatId);
     return seats;
+  }
+
+  /** Everyone connected right now, the host first while the deck is open. */
+  onlinePeople(host: OnlinePerson): OnlinePerson[] {
+    const people = this.#player ? [host] : [];
+    for (const socket of this.#guests.values()) {
+      if (socket.data.role === "guest") people.push({ seatId: socket.data.seatId, name: socket.data.name });
+    }
+    return people;
   }
 
   isOnline(tokenHash: string): boolean {
