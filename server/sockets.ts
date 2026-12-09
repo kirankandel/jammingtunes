@@ -1,3 +1,4 @@
+import type { BackgroundView } from "./background";
 import type { Reaction } from "./reactions";
 import type { SkipVoteView } from "./skip-votes";
 import type { ServerWebSocket } from "bun";
@@ -12,6 +13,8 @@ export interface RoomState {
   queue: readonly QueuedTrack[];
   nowPlaying: NowPlaying | null;
   history: readonly PlayedTrack[];
+  // The host's background playlist, while one is loaded. Only the deck shows it.
+  background: BackgroundView | null;
   skipVotes: SkipVoteView;
   mode: PlayMode;
   // Host switch: whether guests may show and download the shared session QR.

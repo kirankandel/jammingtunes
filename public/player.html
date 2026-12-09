@@ -90,6 +90,21 @@
           <p class="add-message" id="add-message" role="status" hidden></p>
         </form>
 
+        <details class="fold" data-fold="background">
+          <summary class="section-label"><span>Background music</span><span class="side">fills an empty queue</span></summary>
+          <form class="add" id="background-form" novalidate>
+            <div class="add-row">
+              <input class="add-input" id="background-link" name="background-link" type="text" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube playlist link" aria-label="YouTube playlist link" required />
+              <button class="add-button" type="submit">Load</button>
+            </div>
+            <p class="add-message" id="background-message" role="status" hidden></p>
+          </form>
+          <div class="background-now" id="background-now" hidden>
+            <p class="background-status" id="background-status"></p>
+            <button class="text-button" id="background-clear" type="button">Clear</button>
+          </div>
+        </details>
+
         <div class="join-block">
           <button class="switch" id="qr-toggle" type="button" role="switch" aria-checked="true">
             <span class="switch-label">Shared QR</span>

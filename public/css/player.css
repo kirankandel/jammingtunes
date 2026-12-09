@@ -657,3 +657,17 @@ a.button-primary:hover,
   letter-spacing: 0.06em;
   color: var(--signal);
 }
+
+.background-now {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-2);
+}
+
+.background-status {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-soft);
+}

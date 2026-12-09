@@ -1,3 +1,4 @@
+import type { BackgroundSnapshot } from "./background";
 import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -19,6 +20,8 @@ export interface Snapshot {
   queue: QueuedTrack[];
   playback: PlaybackSnapshot;
   settings: HostSettings;
+  // Missing in sessions saved before background music existed.
+  background?: BackgroundSnapshot | null;
 }
 
 // Per-user app data, not next to the program: a single-file executable may live somewhere

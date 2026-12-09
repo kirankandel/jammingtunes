@@ -1,4 +1,4 @@
-import { initHostTools, renderInvites } from "./host-tools.js";
+import { initHostTools, renderInvites, renderBackground } from "./host-tools.js";
 import { downloadInviteCard, fetchInvite } from "./invite.js";
 import { initPeople, renderPeople } from "./people.js";
 import { displayTitle } from "./titles.js";
@@ -208,6 +208,7 @@ function applyRoom(next) {
   renderNowPlaying(room.nowPlaying);
   renderHistory(room.history, queuedVideoIds(room));
   renderSkipVotes(room.skipVotes);
+  renderBackground(room.background);
   syncPlayer();
 }
 

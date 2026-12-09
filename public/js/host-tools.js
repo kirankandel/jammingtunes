@@ -13,11 +13,54 @@ let dialogInvite = null;
 export function initHostTools(queuedIds) {
   attachSearch({ form: $("add-form"), input: $("link"), queuedIds });
   $("add-form").addEventListener("submit", addTrackAsHost);
+  $("background-form").addEventListener("submit", loadBackground);
+  $("background-clear").addEventListener("click", clearBackground);
   $("invite-form").addEventListener("submit", createInvite);
   $("invite-list").addEventListener("click", onInviteListClick);
   $("invite-dialog-close").addEventListener("click", () => $("invite-dialog").close());
   $("invite-dialog-download").addEventListener("click", downloadDialogInvite);
   loadInvites();
+}
+
+// --- Background music --------------------------------------------------------
+
+/** Shows the loaded playlist and how many of its songs are left, from the room state. */
+export function renderBackground(view) {
+  $("background-now").hidden = view === null;
+  if (view) $("background-status").textContent = `${view.remaining} ${view.remaining === 1 ? "song" : "songs"} left from “${view.title}”`;
+}
+
+async function loadBackground(event) {
+  event.preventDefault();
+  const input = $("background-link");
+  const link = input.value.trim();
+  if (!link) return input.focus();
+
+  const button = event.currentTarget.querySelector(".add-button");
+  button.disabled = true;
+  showMessage("background-message", "Reading the playlist…");
+  try {
+    const { ok, body } = await postJson("/api/host/background", { link });
+    if (!ok) return showMessage("background-message", body.error, "error");
+    input.value = "";
+    showMessage("background-message", `Loaded ${body.count} songs. They play whenever nobody has a song waiting.`);
+  } catch (error) {
+    console.error(error);
+    showMessage("background-message", "Couldn't reach the server.", "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function clearBackground() {
+  try {
+    const response = await fetch("/api/host/background", { method: "DELETE" });
+    if (!response.ok) throw new Error(`Clearing background music failed with ${response.status}`);
+    $("background-message").hidden = true;
+  } catch (error) {
+    console.error(error);
+    showMessage("background-message", "Couldn't clear the background music.", "error");
+  }
 }
 
 // --- Adding songs ----------------------------------------------------------

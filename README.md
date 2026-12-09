@@ -73,6 +73,12 @@ page (pasting a link still works). For the official route, create a YouTube Data
 Google Cloud and start with `JT_YOUTUBE_API_KEY=<key>`; the free quota covers about 100
 searches a day.
 
+### Background music
+
+On the host deck, open **Background music** and paste a YouTube playlist link (up to 100 songs).
+Those songs play only when nobody has a song waiting, so guests always come first. The API key
+above is used for playlists too.
+
 ## Who can join
 
 The **Shared QR** switch on the host deck decides:

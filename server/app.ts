@@ -1,3 +1,4 @@
+import { BackgroundList } from "./background";
 import { DeviceNames } from "./device-names";
 import { listInviteViews } from "./host-api";
 import { inviteBaseUrl } from "./invite";
@@ -7,6 +8,7 @@ import { NetworkWatcher } from "./network-watch";
 import { buildPeopleView, type RemoveAction } from "./people-api";
 import { createDebouncedSaver, SnapshotStore, type HostSettings, type Snapshot } from "./persistence";
 import { Playback } from "./playback";
+import { PlaylistReader } from "./playlist";
 import { TrackQueue } from "./queue";
 import { ReactionLimiter } from "./reactions";
 import { SearchLimiter, SongSearch } from "./search";
@@ -33,7 +35,8 @@ export class App {
   readonly sessions = new SessionStore(createAccessCode());
   readonly sockets = new SocketRegistry();
   readonly queue = new TrackQueue();
-  readonly playback = new Playback(this.queue);
+  readonly background = new BackgroundList();
+  readonly playback = new Playback(this.queue, Date.now, this.background);
   readonly settings: HostSettings = { sharedQr: true, volume: 80 };
   readonly devices = new DeviceNames(() => this.pushPeople());
   readonly joinRequests = new JoinRequests();
@@ -43,6 +46,7 @@ export class App {
   readonly snapshots = new SnapshotStore();
   readonly saver = createDebouncedSaver(() => this.snapshots.save(this.#takeSnapshot()));
   readonly songSearch: SongSearch;
+  readonly playlists: PlaylistReader;
   readonly resumed: boolean;
   /** The port the server is listening on; set once listening starts. */
   port = 0;
@@ -53,6 +57,7 @@ export class App {
 
   constructor(options: AppOptions) {
     this.songSearch = new SongSearch({ apiKey: options.youtubeApiKey });
+    this.playlists = new PlaylistReader({ apiKey: options.youtubeApiKey });
     this.#onNewSession = options.onNewSession;
     this.#onNetworkChange = options.onNetworkChange;
     this.resumed = this.#restore(this.snapshots.load());
@@ -66,6 +71,7 @@ export class App {
     this.joinRequests.clear();
     this.sessions.reset(createAccessCode());
     this.queue.clear();
+    this.background.clear();
     this.playback.clear();
     this.snapshots.save(this.#takeSnapshot());
     this.#onNewSession(this.sessions.accessCode);
@@ -86,6 +92,7 @@ export class App {
       queue: this.queue.tracks,
       nowPlaying: this.playback.current,
       history: this.playback.history,
+      background: this.background.view(),
       skipVotes: this.skipVotes.view(this.playback.current?.track.id ?? null, this.sockets.onlineSeatIds()),
       mode: this.playback.mode,
       sharedQr: this.settings.sharedQr,
@@ -184,6 +191,7 @@ export class App {
       queue: [...this.queue.tracks],
       playback: this.playback.toSnapshot(),
       settings: { ...this.settings },
+      background: this.background.toSnapshot(),
     };
   }
 
@@ -193,6 +201,7 @@ export class App {
     this.queue.restore(snapshot.queue);
     this.playback.restore(snapshot.playback);
     Object.assign(this.settings, snapshot.settings);
+    this.background.restore(snapshot.background);
     return true;
   }
 }

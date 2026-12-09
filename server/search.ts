@@ -1,6 +1,7 @@
 // Song search for the add box. Uses the YouTube Data API when JT_YOUTUBE_API_KEY is set (stable,
 // ~100 searches a day on the free quota); otherwise reads YouTube's public results page, which
 // needs no key but can break whenever YouTube changes that page. Pasting a link always works.
+import { PAGE_HEADERS, readInitialData } from "./youtube-page";
 
 export const MAX_QUERY_LENGTH = 100;
 export const MAX_RESULTS = 8;
@@ -9,7 +10,6 @@ const CACHE_TTL_MS = 10 * 60_000;
 const MAX_CACHE_ENTRIES = 200;
 // "Videos only" filter on the results page, so channels and playlists don't take up rows.
 const VIDEOS_ONLY = "EgIQAQ%3D%3D";
-const INITIAL_DATA = /var ytInitialData\s*=\s*(\{.+?\});\s*<\/script>/s;
 
 export interface SearchResult {
   videoId: string;
@@ -26,14 +26,8 @@ const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 // Walks YouTube's page data for plain video entries. Live streams have no length and are
 // skipped: they can't be queued like a song.
 export function parseResultsPage(html: string): SearchResult[] | null {
-  const match = INITIAL_DATA.exec(html);
-  if (!match?.[1]) return null;
-  let data: unknown;
-  try {
-    data = JSON.parse(match[1]);
-  } catch {
-    return null;
-  }
+  const data = readInitialData(html);
+  if (data === null) return null;
 
   const results: SearchResult[] = [];
   const visit = (node: unknown): void => {
@@ -152,7 +146,7 @@ export class SongSearch {
     const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=${VIDEOS_ONLY}`;
     const response = await this.#fetch(url, {
       signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
-      headers: { "User-Agent": "Mozilla/5.0", "Accept-Language": "en" },
+      headers: PAGE_HEADERS,
     });
     if (!response.ok) return null;
     return parseResultsPage(await response.text());

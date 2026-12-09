@@ -2,6 +2,7 @@ import { handleCreateInvite, handleRevokeInvite, listInviteViews } from "../host
 import { isHostRequest } from "../network";
 import { handleBan, handleKick, handleRename, handleUnban } from "../people-api";
 import { handleAddTrack, handleHostRemoveTrack, HOST_IDENTITY } from "../queue-api";
+import type { App } from "../app";
 import type { RequestContext } from "./context";
 import { decideRequest } from "./join";
 
@@ -29,6 +30,14 @@ export function hostRoutes({ request, pathname, ip, app }: RequestContext): Prom
   }
   if (pathname === "/api/host/invites" && method === "POST") {
     return handleCreateInvite(request, app.sessions, app.hostInviteBaseUrl(), app.onSessionsChanged);
+  }
+  if (pathname === "/api/host/background" && method === "POST") {
+    return loadBackground(app, request);
+  }
+  if (pathname === "/api/host/background" && method === "DELETE") {
+    app.background.clear();
+    app.publishRoom();
+    return new Response(null, { status: 204 });
   }
   if (pathname === "/api/host/people" && method === "GET") {
     return Response.json(app.peopleView());
@@ -63,4 +72,25 @@ export function hostRoutes({ request, pathname, ip, app }: RequestContext): Prom
     );
   }
   return Response.json({ error: "Unknown host action." }, { status: 404 });
+}
+
+const PLAYLIST_FAILURES = {
+  "invalid-link": { status: 400, error: "That doesn't look like a YouTube playlist link." },
+  "not-found": { status: 404, error: "Couldn't find any songs in that playlist. Is it public?" },
+  unavailable: { status: 503, error: "Couldn't reach YouTube to read the playlist. Try again in a moment." },
+} as const;
+
+async function loadBackground(app: App, request: Request): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { link?: unknown } | null;
+  if (typeof body?.link !== "string" || body.link.length > 500) {
+    return Response.json({ error: PLAYLIST_FAILURES["invalid-link"].error }, { status: 400 });
+  }
+  const outcome = await app.playlists.read(body.link);
+  if (!outcome.ok) {
+    const failure = PLAYLIST_FAILURES[outcome.reason];
+    return Response.json({ error: failure.error }, { status: failure.status });
+  }
+  app.background.load(outcome.playlist.title, outcome.playlist.videos, HOST_IDENTITY);
+  app.onQueueChanged();
+  return Response.json({ title: outcome.playlist.title, count: outcome.playlist.videos.length });
 }
