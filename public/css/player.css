@@ -14,22 +14,33 @@
   min-width: 0;
 }
 
+/* Brand left, the mode switch centred in the space that's left, TV mode and status right; the
+   gap keeps them apart when the window is narrow. */
 .masthead {
   grid-column: 1 / -1;
+  gap: var(--space-5);
   margin-bottom: var(--space-6);
 }
 
+.masthead .mode-switch {
+  margin-inline: auto;
+}
+
 /* Mode switch — a segmented control styled like a tape-deck selector */
+/* The options sit apart inside the frame, so the chosen one reads as a separate key. */
 .mode-switch {
   display: inline-flex;
+  gap: 3px;
+  padding: 3px;
   border: 1px solid var(--ink);
   border-radius: var(--radius);
-  overflow: hidden;
 }
 
 .mode-option {
-  padding: 6px 12px;
+  min-height: 36px;
+  padding: 0 14px;
   border: 0;
+  border-radius: calc(var(--radius) - 1px);
   background: transparent;
   color: var(--ink-soft);
   font: inherit;
@@ -38,8 +49,10 @@
   cursor: pointer;
 }
 
-.mode-option + .mode-option {
-  border-left: 1px solid var(--ink);
+.mode-option:hover:not([aria-checked="true"]),
+.mode-option:focus-visible {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 
 .mode-option[aria-checked="true"] {
@@ -825,8 +838,7 @@ a.button-primary:hover,
 
 /* TV mode: the deck on the shared screen. Admin parts go; the room's view stays and grows. */
 .tv-toggle {
-  margin-left: auto;
-  margin-right: var(--space-4);
+  margin-right: calc(var(--space-4) - var(--space-5));
 }
 
 .tv-join {

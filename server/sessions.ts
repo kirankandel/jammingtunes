@@ -215,12 +215,15 @@ export class SessionStore {
   }
 
   /**
-   * Seats a device that joined before, as the same person, without a code. Bans still hold, and
-   * the name can't have been taken by someone else since.
+   * Seats a device that joined before, as the same person, without a code. Bans still hold, the
+   * name can't have been taken by someone else since, and an invite-only session lets back in
+   * only people whose personal invite still exists.
    */
-  rejoin(seatId: string, name: string, ip: string): JoinResult {
+  rejoin(seatId: string, name: string, ip: string, sharedCode: SharedCodePolicy = "open"): JoinResult {
     this.#dropExpired();
     if (this.#isBanned(ip, seatId)) return { ok: false, reason: "banned" };
+    const invited = [...this.#invites.values()].some((invite) => invite.seatId === seatId);
+    if (sharedCode === "closed" && !invited) return { ok: false, reason: "invite-only" };
     if (this.#isNameTaken(name, seatId)) return { ok: false, reason: "name-taken" };
     return this.#seatPerson(seatId, name, ip);
   }

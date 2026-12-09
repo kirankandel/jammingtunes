@@ -99,3 +99,19 @@ describe("revoking an invite", () => {
     expect((await call("POST", "/api/rejoin", { cookie: device })).status).toBe(404);
   });
 });
+
+describe("remembered devices and invite-only", () => {
+  test("with Shared QR off, only someone whose personal invite still exists comes back", async () => {
+    const device = await emmaJoins(); // joined with a personal invite
+    app.settings.sharedQr = false;
+    const [emma] = app.sessions.listPeople();
+    app.sessions.kick(emma!.seatId);
+    expect((await call("POST", "/api/rejoin", { cookie: device })).status).toBe(200);
+
+    app.startNewSession(); // new session: the invite is gone
+    app.settings.sharedQr = false;
+    const refused = await call("POST", "/api/rejoin", { cookie: device });
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).reason).toBe("invite-only");
+  });
+});

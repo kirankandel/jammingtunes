@@ -48,7 +48,7 @@ function rememberDevice(app: App, request: Request, session: Session): string {
 function rejoinRemembered(app: App, request: Request, ip: string): Response {
   const device = app.rememberedDevices.find(readCookie(request, DEVICE_COOKIE));
   if (!device) return Response.json({ error: "This device isn't remembered." }, { status: 404 });
-  const result = app.sessions.rejoin(device.seatId, device.name, ip);
+  const result = app.sessions.rejoin(device.seatId, device.name, ip, app.sharedCodePolicy());
   if (!result.ok) {
     const message = result.reason === "needs-approval" ? "Ask the host to let you in." : joinFailureMessage(result.reason);
     return Response.json({ error: message, reason: result.reason }, { status: 409 });

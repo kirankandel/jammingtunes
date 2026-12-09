@@ -112,7 +112,8 @@ ban anyone.
 
 **Returning guests** skip the code: a phone that has joined before is remembered for 30 days and
 comes straight back in under the same name, even after you start a new session. Removing,
-suspending or banning someone forgets their device. If this computer's address changes (a different
+suspending or banning someone forgets their device, and with **Shared QR** off only guests
+whose personal invite still exists come back this way. If this computer's address changes (a different
 Wi-Fi network), guests enter the code once more.
 
 ## Co-hosts
