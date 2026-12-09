@@ -118,9 +118,6 @@ export async function handleReaction(app: App, request: Request, seatId: string,
 function voteToSkip(app: App, seatId: string): Response {
   const current = app.playback.current;
   if (!current) return Response.json({ error: "Nothing is playing." }, { status: 409 });
-  if (current.track.addedBy.seatId === seatId) {
-    return Response.json({ error: "You can't vote to skip your own song." }, { status: 409 });
-  }
   app.skipVotes.vote(current.track.id, seatId);
   const { count, needed } = app.skipVotes.view(current.track.id, app.sockets.onlineSeatIds());
   if (count >= needed) {

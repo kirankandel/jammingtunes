@@ -479,11 +479,11 @@ async function sendReaction(event) {
 
 document.getElementById("reactions").addEventListener("click", sendReaction);
 
-// Voting the playing song off. Your own song has no vote button: you'd just be skipping yourself.
+// Voting the playing song off; everyone can vote, including whoever added it.
 function renderSkipVote(room) {
   const box = document.getElementById("skip-vote");
   const now = room.nowPlaying;
-  box.hidden = !now || !mySeatId || now.track.addedBy.seatId === mySeatId;
+  box.hidden = !now || !mySeatId;
   if (box.hidden) return;
   const { count, needed, voterIds } = room.skipVotes;
   const voted = voterIds.includes(mySeatId);
