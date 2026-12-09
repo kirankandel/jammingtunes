@@ -518,11 +518,16 @@ a.button-primary:hover,
   background: var(--rule);
 }
 
+/* Two lines before cutting off: next to the chat the column is narrow, and one line left only
+   the artist's first word. */
 .upnext-title {
+  display: -webkit-box;
   overflow: hidden;
   font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  line-height: 1.3;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
 }
 
 .upnext-meta {
@@ -815,9 +820,11 @@ a.button-primary:hover,
   margin-top: 0;
 }
 
-@media (min-width: 1180px) {
+/* Side by side only once each half has room: below this the queue's titles and the chat's
+   emoji row both get squeezed. */
+@media (min-width: 1440px) {
   .stage-lower {
-    grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr);
+    grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
     align-items: start;
   }
 }

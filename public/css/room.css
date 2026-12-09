@@ -229,6 +229,18 @@
   margin-left: auto;
 }
 
+/* A wide window has room beside the text, so the controls sit at the end of the row as on the deck. */
+@media (min-width: 720px) {
+  .track-actions {
+    grid-column: auto;
+    margin: 0;
+  }
+
+  .track-actions .track-remove {
+    margin-left: 0;
+  }
+}
+
 .track-move {
   width: 44px;
   height: 44px;
@@ -244,9 +256,17 @@
   color: var(--ink);
 }
 
-/* Kept in place so the arrows line up from row to row. */
+/* On a phone the controls have their own line, so an arrow that can't move just goes; on a wide
+   window it keeps its place so the arrows line up from row to row. */
 .track-move:disabled {
-  visibility: hidden;
+  display: none;
+}
+
+@media (min-width: 720px) {
+  .track-move:disabled {
+    display: inline-block;
+    visibility: hidden;
+  }
 }
 
 .room {
