@@ -13,7 +13,13 @@ const SNAPSHOT_VERSION = 1;
 export interface HostSettings {
   sharedQr: boolean;
   volume: number;
+  // Songs move on after playing this long; 0 means no limit. Sessions saved before this setting
+  // existed get the default, because saved settings are merged over the defaults.
+  maxSongMinutes: number;
 }
+
+export const DEFAULT_MAX_SONG_MINUTES = 15;
+export const MAX_SONG_MINUTES_LIMIT = 180;
 
 export interface Snapshot {
   sessions: SessionSnapshot;

@@ -204,6 +204,7 @@ function applyRoom(next) {
   renderModeSwitch(room.mode);
   renderSharing(room.sharedQr);
   applyVolume(room.volume);
+  if (document.activeElement !== $("song-limit")) $("song-limit").value = String(room.maxSongMinutes);
   renderUpNext(room.queue.filter((track) => !hostRemoval.isPending(track.id)));
   renderNowPlaying(room.nowPlaying);
   renderHistory(room.history, queuedVideoIds(room));
@@ -451,6 +452,17 @@ ui.volume.addEventListener("input", () => {
   if (ytReady) ytPlayer.setVolume(Number(ui.volume.value));
 });
 ui.volume.addEventListener("change", () => send({ type: "volume", volume: Number(ui.volume.value) }));
+
+// The song limit is sent when the host finishes editing it; out-of-range input snaps back.
+$("song-limit").addEventListener("change", () => {
+  const input = $("song-limit");
+  const minutes = Number(input.value);
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 180) {
+    input.value = String(room?.maxSongMinutes ?? 15);
+    return;
+  }
+  send({ type: "song-limit", minutes });
+});
 
 ui.newSession.addEventListener("click", async () => {
   const message = "Start a new session? The queue, everyone's seats and all personal invites are cleared, and the code changes.";

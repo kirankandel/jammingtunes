@@ -59,6 +59,11 @@
             <button class="button" id="play-pause" type="button" title="Pause or play (Space)" aria-keyshortcuts="Space" disabled>Pause</button>
             <button class="button" id="skip" type="button" title="Skip (N)" aria-keyshortcuts="N" disabled>Skip</button>
             <span class="skip-votes" id="skip-votes" role="status" hidden></span>
+            <label class="song-limit" title="Songs move on after this long. 0 means no limit.">
+              <span>Song limit</span>
+              <input class="song-limit-input" id="song-limit" type="number" min="0" max="180" step="1" inputmode="numeric" value="15" aria-describedby="song-limit-unit" />
+              <span id="song-limit-unit">min</span>
+            </label>
             <label class="volume">
               <span class="volume-label">Volume</span>
               <input class="volume-slider" id="volume" type="range" min="0" max="100" step="1" value="80" />

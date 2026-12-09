@@ -175,3 +175,23 @@ describe("Playback history", () => {
     expect(playback.history).toEqual([]);
   });
 });
+
+describe("Playback song limit", () => {
+  test("passes the limit once the song has played that long", () => {
+    const { playback } = setup(true);
+    playback.startIfIdle();
+    const id = playback.current!.track.id;
+    playback.report(id, { positionSeconds: 899, durationSeconds: 3600, paused: false });
+    expect(playback.passedLimit(900)).toBe(false);
+    playback.report(id, { positionSeconds: 900, durationSeconds: 3600, paused: false });
+    expect(playback.passedLimit(900)).toBe(true);
+  });
+
+  test("never passes a limit of zero, or when nothing plays", () => {
+    const { playback } = setup(true);
+    expect(playback.passedLimit(900)).toBe(false);
+    playback.startIfIdle();
+    playback.report(playback.current!.track.id, { positionSeconds: 5000, durationSeconds: 6000, paused: false });
+    expect(playback.passedLimit(0)).toBe(false);
+  });
+});

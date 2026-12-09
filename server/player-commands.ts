@@ -1,3 +1,4 @@
+import { MAX_SONG_MINUTES_LIMIT } from "./persistence";
 import type { Playback, PlayMode } from "./playback";
 
 export type PlayerCommand =
@@ -6,7 +7,8 @@ export type PlayerCommand =
   | { type: "progress"; trackId: string; positionSeconds: number; durationSeconds: number; paused: boolean }
   | { type: "mode"; mode: PlayMode }
   | { type: "shared-qr"; enabled: boolean }
-  | { type: "volume"; volume: number };
+  | { type: "volume"; volume: number }
+  | { type: "song-limit"; minutes: number };
 
 const TRACK_COMMANDS = new Set(["ended", "skip", "done", "failed"]);
 const MODES = new Set<PlayMode>(["embedded", "youtube-music"]);
@@ -35,6 +37,13 @@ export function parsePlayerCommand(raw: string | Buffer): PlayerCommand | null {
       : null;
   }
 
+  if (message.type === "song-limit") {
+    const { minutes } = message;
+    return typeof minutes === "number" && Number.isInteger(minutes) && minutes >= 0 && minutes <= MAX_SONG_MINUTES_LIMIT
+      ? { type: "song-limit", minutes }
+      : null;
+  }
+
   if (message.type === "mode") {
     return MODES.has(message.mode as PlayMode) ? { type: "mode", mode: message.mode as PlayMode } : null;
   }
@@ -57,7 +66,7 @@ export function parsePlayerCommand(raw: string | Buffer): PlayerCommand | null {
 
 // Returns true when the room state changed and should be broadcast.
 export function applyPlayerCommand(
-  command: Exclude<PlayerCommand, { type: "ready" } | { type: "shared-qr" } | { type: "volume" }>,
+  command: Exclude<PlayerCommand, { type: "ready" } | { type: "shared-qr" } | { type: "volume" } | { type: "song-limit" }>,
   playback: Playback,
 ): boolean {
   switch (command.type) {

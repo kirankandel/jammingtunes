@@ -123,6 +123,11 @@ export class Playback {
     return true;
   }
 
+  /** True once the playing song has run for at least `limitSeconds`; a limit of 0 means none. */
+  passedLimit(limitSeconds: number): boolean {
+    return limitSeconds > 0 && this.#current !== null && this.#current.positionSeconds >= limitSeconds;
+  }
+
   // The player went away mid-song: show it as paused rather than pretending it plays on.
   hostDisconnected(): boolean {
     if (this.#current?.status !== "playing") return false;

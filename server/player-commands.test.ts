@@ -30,3 +30,16 @@ describe("parsePlayerCommand", () => {
     expect(parsePlayerCommand(raw)).toBeNull();
   });
 });
+
+describe("song-limit command", () => {
+  test("accepts whole minutes from 0 to 180", () => {
+    expect(parsePlayerCommand(JSON.stringify({ type: "song-limit", minutes: 15 }))).toEqual({ type: "song-limit", minutes: 15 });
+    expect(parsePlayerCommand(JSON.stringify({ type: "song-limit", minutes: 0 }))).toEqual({ type: "song-limit", minutes: 0 });
+  });
+
+  test("refuses anything else", () => {
+    for (const minutes of [-1, 181, 2.5, "15", null]) {
+      expect(parsePlayerCommand(JSON.stringify({ type: "song-limit", minutes }))).toBeNull();
+    }
+  });
+});

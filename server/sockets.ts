@@ -22,6 +22,8 @@ export interface RoomState {
   sharedQr: boolean;
   // Host player volume, 0–100. Only the deck uses it; kept here so it is saved and restored.
   volume: number;
+  // Host setting: songs move on after this many minutes; 0 means no limit.
+  maxSongMinutes: number;
 }
 
 export interface JoinInfo {

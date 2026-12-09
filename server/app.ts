@@ -7,7 +7,7 @@ import { JoinRequests } from "./join-requests";
 import { joinUrls } from "./network";
 import { NetworkWatcher } from "./network-watch";
 import { buildPeopleView, type RemoveAction } from "./people-api";
-import { createDebouncedSaver, SnapshotStore, type HostSettings, type Snapshot } from "./persistence";
+import { createDebouncedSaver, DEFAULT_MAX_SONG_MINUTES, SnapshotStore, type HostSettings, type Snapshot } from "./persistence";
 import { Playback } from "./playback";
 import { PlaylistReader } from "./playlist";
 import { TrackQueue } from "./queue";
@@ -38,7 +38,7 @@ export class App {
   readonly queue = new TrackQueue();
   readonly background = new BackgroundList();
   readonly playback = new Playback(this.queue, Date.now, this.background);
-  readonly settings: HostSettings = { sharedQr: true, volume: 80 };
+  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES };
   readonly devices = new DeviceNames(() => this.pushPeople());
   readonly joinRequests = new JoinRequests();
   readonly searchLimiter = new SearchLimiter();
@@ -101,6 +101,7 @@ export class App {
       mode: this.playback.mode,
       sharedQr: this.settings.sharedQr,
       volume: this.settings.volume,
+      maxSongMinutes: this.settings.maxSongMinutes,
     };
   }
 

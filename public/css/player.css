@@ -199,11 +199,41 @@ a.button-primary:hover,
   align-items: center;
 }
 
+.song-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.song-limit-input {
+  width: 4.5em;
+  min-height: 36px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: 0;
+  text-align: right;
+}
+
+.song-limit-input:focus-visible {
+  border-color: var(--ink);
+  outline: none;
+}
+
 .volume {
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
-  margin-left: auto;
+  margin-left: var(--space-5);
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.12em;

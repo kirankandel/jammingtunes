@@ -77,6 +77,11 @@ export function serveOn(app: App, port: number) {
           return;
         }
 
+        if (command.type === "song-limit") {
+          if (app.setSetting("maxSongMinutes", command.minutes)) app.publishRoom();
+          return;
+        }
+
         if (command.type === "ready") {
           app.sockets.markPlayerReady(socket);
           app.playback.startIfIdle();
@@ -85,6 +90,11 @@ export function serveOn(app: App, port: number) {
         }
 
         if (applyPlayerCommand(command, app.playback)) {
+          // The host's song limit: progress reports arrive every few seconds, so a long song
+          // moves on within moments of reaching it.
+          if (command.type === "progress" && app.playback.passedLimit(app.settings.maxSongMinutes * 60)) {
+            app.playback.finish(command.trackId);
+          }
           // Only a started deck may begin the next song; changing the mode before pressing
           // Start must not quietly pull a track out of the queue.
           if (command.type !== "progress" && app.sockets.hasReadyPlayer) app.playback.startIfIdle();
