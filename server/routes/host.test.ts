@@ -87,6 +87,29 @@ describe("host routes for co-hosts", () => {
     expect((await call("POST", "/api/host/control", emma, { action: "volume", volume: 101 })).status).toBe(400);
   });
 
+  test("personal invites stay with the host: a co-host can't list, create or revoke them", async () => {
+    await call("POST", `/api/host/cohosts/${emma.seatId}`, null);
+    const invite = app.sessions.createInvite("Olivia");
+    if (!invite.ok) throw new Error("Couldn't invite Olivia");
+    expect((await call("GET", "/api/host/invites", emma)).status).toBe(403);
+    expect((await call("POST", "/api/host/invites", emma, { name: "Liam" })).status).toBe(403);
+    expect((await call("DELETE", `/api/host/invites/${invite.invite.code}`, emma)).status).toBe(403);
+  });
+
+  test("a co-host sees names, not other guests' addresses or devices", async () => {
+    await call("POST", `/api/host/cohosts/${emma.seatId}`, null);
+    const forCohost = JSON.stringify(await (await call("GET", "/api/host/people", emma)).json());
+    expect(forCohost).toContain("Jack");
+    expect(forCohost).not.toContain(jack.ip);
+    expect(JSON.stringify(await (await call("GET", "/api/host/people", null)).json())).toContain(jack.ip);
+  });
+
+  test("kicking a co-host ends their role, so their slot frees up", async () => {
+    await call("POST", `/api/host/cohosts/${emma.seatId}`, null);
+    await call("POST", `/api/host/people/${emma.seatId}/kick`, null);
+    expect(app.cohosts.view(0)).toEqual([]);
+  });
+
   test("appointing someone who has left is refused", async () => {
     expect((await call("POST", "/api/host/cohosts/nobody", null)).status).toBe(404);
   });

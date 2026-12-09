@@ -44,8 +44,7 @@ function renderWaitingRow(request) {
   text.className = "person-text";
   text.append(
     Object.assign(document.createElement("div"), { className: "invite-row-name", textContent: request.name }),
-    Object.assign(document.createElement("div"), { className: "person-meta", textContent: request.device ?? "Unknown device" }),
-    Object.assign(document.createElement("div"), { className: "person-meta", textContent: request.ip }),
+    ...deviceLines(request),
   );
   const letIn = actionButton("Let in", "approve", request);
   letIn.className = "add-button button-small";
@@ -101,12 +100,12 @@ function renderPersonRow(person) {
   row.dataset.seatId = person.seatId;
 
   const songs = person.queued === 1 ? "1 song" : `${person.queued} songs`;
-  const details = [person.ip, person.via === "invite" ? "invite" : "code", songs].join(" · ");
+  const details = [person.ip, person.via === "invite" ? "invite" : "code", songs].filter(Boolean).join(" · ");
   const text = document.createElement("div");
   text.className = "person-text";
   text.append(
     Object.assign(document.createElement("div"), { className: "invite-row-name", textContent: person.name }),
-    Object.assign(document.createElement("div"), { className: "person-meta", textContent: person.device ?? "Unknown device" }),
+    ...deviceLines(person).slice(0, 1),
     Object.assign(document.createElement("div"), { className: "person-meta", textContent: details }),
     cohostLine(person),
   );
@@ -136,6 +135,15 @@ function cohostLine(person) {
   return line;
 }
 
+// The host sees each device and address; a co-host's view leaves them out, so nothing is shown.
+function deviceLines(subject) {
+  if (!("ip" in subject)) return [];
+  return [
+    Object.assign(document.createElement("div"), { className: "person-meta", textContent: subject.device ?? "Unknown device" }),
+    Object.assign(document.createElement("div"), { className: "person-meta", textContent: subject.ip }),
+  ];
+}
+
 function renderBanRow(ban) {
   const row = document.createElement("li");
   row.className = "person-row";
@@ -143,7 +151,7 @@ function renderBanRow(ban) {
   text.className = "person-text";
   text.append(
     Object.assign(document.createElement("div"), { className: "invite-row-name", textContent: ban.name }),
-    Object.assign(document.createElement("div"), { className: "person-meta", textContent: `${ban.ip} · ${blockedUntil(ban)}` }),
+    Object.assign(document.createElement("div"), { className: "person-meta", textContent: [ban.ip, blockedUntil(ban)].filter(Boolean).join(" · ") }),
   );
   const unban = actionButton(ban.until === null ? "Unban" : "Lift", "unban", ban);
   unban.dataset.banId = ban.id;

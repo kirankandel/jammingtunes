@@ -1,3 +1,4 @@
+import { REMEMBER_FOR_MS } from "./remembered-devices";
 import { SEAT_LIFETIME_MS, type JoinFailure, type Session, type SessionStore, type SharedCodePolicy } from "./sessions";
 
 export const SESSION_COOKIE = "jt_seat";
@@ -10,6 +11,20 @@ const SEAT_COOKIE_MAX_AGE_SECONDS = SEAT_LIFETIME_MS / 1000;
 // SameSite=Strict keeps other sites from riding on it.
 export function seatCookie(token: string): string {
   return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SEAT_COOKIE_MAX_AGE_SECONDS}`;
+}
+
+export const DEVICE_COOKIE = "jt_device";
+
+// Lets a device that joined before skip the code next time (see remembered-devices.ts).
+export function deviceCookie(key: string): string {
+  return `${DEVICE_COOKIE}=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${REMEMBER_FOR_MS / 1000}`;
+}
+
+/** A JSON answer that sets several cookies at once. */
+export function jsonWithCookies(body: unknown, cookies: string[]): Response {
+  const headers = new Headers();
+  for (const cookie of cookies) headers.append("Set-Cookie", cookie);
+  return Response.json(body, { headers });
 }
 
 export function joinFailureMessage(reason: JoinFailure): string {
@@ -45,6 +60,8 @@ export interface JoinHooks {
   onTakeover: (replaced: Session) => void;
   // Files a request for the host and answers the guest (202 with the request id, or an error).
   requestApproval: (name: string, ip: string) => Response;
+  // Remembers the device that just took a seat; returns the cookie that does it.
+  rememberDevice: (session: Session) => string;
 }
 
 export async function handleJoin(request: Request, ip: string, store: SessionStore, hooks: JoinHooks): Promise<Response> {
@@ -62,10 +79,10 @@ export async function handleJoin(request: Request, ip: string, store: SessionSto
 
   for (const replaced of result.replaced) hooks.onTakeover(replaced);
 
-  return Response.json(
-    { name: result.session.name, returning: result.replaced.length > 0 },
-    { headers: { "Set-Cookie": seatCookie(result.token) } },
-  );
+  return jsonWithCookies({ name: result.session.name, returning: result.replaced.length > 0 }, [
+    seatCookie(result.token),
+    hooks.rememberDevice(result.session),
+  ]);
 }
 
 // The server only keeps token hashes, so renewal re-sends the token the browser just presented.

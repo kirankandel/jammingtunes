@@ -1,4 +1,6 @@
 // Who may use the host's controls: the host machine, or an active co-host from their phone.
+// Personal invites stay with the host: their codes rejoin as that person, and revoking one
+// removes whoever used it.
 // Co-hosts get the host's party controls; anything not listed here stays with the host, so a new
 // host route is host-only until someone decides a co-host should have it.
 
@@ -13,8 +15,6 @@ const COHOST_ALLOWED: RegExp[] = [
   /^POST \/api\/host\/people\/[\w-]+\/(rename|kick|ban)$/,
   /^POST \/api\/host\/requests\/[\w-]+\/(approve|decline)$/,
   /^DELETE \/api\/host\/bans\/[\w-]+$/,
-  /^(GET|POST) \/api\/host\/invites$/,
-  /^DELETE \/api\/host\/invites\/\d{6}$/,
   /^(POST|DELETE) \/api\/host\/background$/,
 ];
 

@@ -159,9 +159,11 @@ async function cancelWaiting() {
 
 document.getElementById("waiting-cancel").addEventListener("click", cancelWaiting);
 
+// Seated already, or a device that joined before (even in an earlier session): straight in.
+// Anything else, including a device the host removed, gets the form.
 async function skipIfAlreadySeated() {
-  const response = await fetch("/api/me");
-  if (response.ok) location.replace(ROOM_URL);
+  if ((await fetch("/api/me")).ok) return location.replace(ROOM_URL);
+  if ((await fetch("/api/rejoin", { method: "POST" })).ok) location.replace(ROOM_URL);
 }
 
 form.addEventListener("submit", join);

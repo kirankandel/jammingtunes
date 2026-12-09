@@ -3,7 +3,8 @@ import { attachAsks } from "./asks.js";
 import { renderKeyed } from "./keyed-list.js";
 import { attachTabs } from "./tabs.js";
 import { attachTvMode } from "./tv-mode.js";
-import { attachChat, isEmojiOnly, nameTone } from "./chat.js";
+import { attachChat, isEmojiOnly, knownPeople, nameTone } from "./chat.js";
+import { mentionParts, renderMentionParts } from "./mentions.js";
 import { downloadInviteCard, fetchInvite } from "./invite.js";
 import { initPeople, renderPeople, setCohosts } from "./people.js";
 import { displayTitle } from "./titles.js";
@@ -646,6 +647,7 @@ const renderChat = attachChat({
   postUrl: "/api/host/chat",
   mySeatId: () => HOST_SEAT_ID,
   deleteUrl: (id) => `/api/host/chat/${encodeURIComponent(id)}`,
+  people: () => room?.online ?? [],
 });
 let seenMessageIds = new Set();
 // Matches the chat-float animation in player.css.
@@ -667,8 +669,9 @@ function showChatFloat(message) {
   float.className = isEmojiOnly(message.text) ? "chat-float is-emoji" : "chat-float";
   float.append(
     Object.assign(document.createElement("span"), { className: `chat-float-name ${nameTone(message.seatId)}`, textContent: message.name }),
-    Object.assign(document.createElement("span"), { className: "chat-float-text", textContent: message.text }),
+    Object.assign(document.createElement("span"), { className: "chat-float-text" }),
   );
+  float.lastChild.append(...renderMentionParts(mentionParts(message.text, knownPeople(room?.online ?? [], [message]))));
   $("chat-layer").append(float);
   // Removed on a timer rather than animationend, which doesn't fire in a background tab.
   setTimeout(() => float.remove(), CHAT_FLOAT_MS);

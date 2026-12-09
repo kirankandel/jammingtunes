@@ -3,7 +3,7 @@ import type { ChatMessage } from "./chat";
 import type { Reaction, ReactionTallyView } from "./reactions";
 import type { SkipVoteView } from "./skip-votes";
 import type { ServerWebSocket } from "bun";
-import type { PeopleView } from "./people-api";
+import type { CohostPeopleView, PeopleView } from "./people-api";
 import type { HostInviteView } from "./host-api";
 import type { PlaybackAsk } from "./playback-asks";
 import type { NowPlaying, PlayedTrack, PlayMode } from "./playback";
@@ -53,7 +53,7 @@ export type ServerMessage =
   | { type: "join"; join: JoinInfo }
   | { type: "room"; room: RoomState }
   | { type: "invites"; invites: HostInviteView[] }
-  | { type: "people"; people: PeopleView }
+  | { type: "people"; people: PeopleView | CohostPeopleView }
   | { type: "renamed"; name: string }
   | { type: "reaction"; reaction: Reaction; name: string }
   | { type: "kicked"; reason: KickReason };

@@ -198,17 +198,31 @@ export class SessionStore {
     return { ok: true, ...this.#seat(randomUUID(), name, ip), replaced: [] };
   }
 
-  // One seat per person: the invite's seat moves to this device, and whatever this device
-  // was seated as before steps aside, so both "one per IP" and "one per person" hold.
   #joinWithInvite(invite: PersonalInvite, ip: string): JoinResult {
+    return this.#seatPerson(invite.seatId, invite.name, ip);
+  }
+
+  // One seat per person: their seat moves to this device, and whatever this device was seated
+  // as before steps aside, so both "one per IP" and "one per person" hold.
+  #seatPerson(seatId: string, name: string, ip: string): JoinResult {
     const replaced = new Set<Session>();
-    const samePerson = this.#findBySeatId(invite.seatId);
+    const samePerson = this.#findBySeatId(seatId);
     const sameDevice = this.#byIp.get(ip);
     if (samePerson) replaced.add(samePerson);
     if (sameDevice) replaced.add(sameDevice);
     for (const session of replaced) this.#remove(session);
+    return { ok: true, ...this.#seat(seatId, name, ip), replaced: [...replaced] };
+  }
 
-    return { ok: true, ...this.#seat(invite.seatId, invite.name, ip), replaced: [...replaced] };
+  /**
+   * Seats a device that joined before, as the same person, without a code. Bans still hold, and
+   * the name can't have been taken by someone else since.
+   */
+  rejoin(seatId: string, name: string, ip: string): JoinResult {
+    this.#dropExpired();
+    if (this.#isBanned(ip, seatId)) return { ok: false, reason: "banned" };
+    if (this.#isNameTaken(name, seatId)) return { ok: false, reason: "name-taken" };
+    return this.#seatPerson(seatId, name, ip);
   }
 
   // Seats someone the host approved. Checks run again: things may have changed while they waited.

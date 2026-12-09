@@ -1,3 +1,4 @@
+import type { RememberedDevice } from "./remembered-devices";
 import type { BackgroundSnapshot } from "./background";
 import type { ChatMessage } from "./chat";
 import { Database } from "bun:sqlite";
@@ -33,6 +34,8 @@ export interface Snapshot {
   chat?: ChatMessage[];
   // Co-host seats in rank order; missing in sessions saved before co-hosts existed.
   cohosts?: string[];
+  // Devices that skip the code; missing in sessions saved before they existed.
+  rememberedDevices?: RememberedDevice[];
 }
 
 // Per-user app data, not next to the program: a single-file executable may live somewhere

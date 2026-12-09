@@ -1,9 +1,12 @@
 // The room's chat, shared by the guest page and the deck. Messages are always shown as text,
 // never as HTML, and the list only follows new messages while the reader is at the bottom.
 
+import { attachMentionComplete, mentionParts, renderMentionParts } from "./mentions.js";
+import { nameTone } from "./name-tone.js";
+
+export { nameTone };
+
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-// Matches the .name-tone-* colours in components.css.
-const NAME_TONES = 6;
 const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0f|\s)+$/u;
 const MAX_BIG_EMOJI_LENGTH = 16;
 
@@ -12,12 +15,6 @@ export function isEmojiOnly(text) {
   return text.length <= MAX_BIG_EMOJI_LENGTH && EMOJI_ONLY.test(text);
 }
 
-/** The same person always gets the same name colour. */
-export function nameTone(seatId) {
-  let hash = 0;
-  for (const char of seatId) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
-  return `name-tone-${hash % NAME_TONES}`;
-}
 // How close to the bottom (in pixels) still counts as "reading the latest".
 const FOLLOW_THRESHOLD_PX = 48;
 
@@ -29,7 +26,10 @@ const FOLLOW_THRESHOLD_PX = 48;
  * }} parts
  */
 // canDelete is checked on every render, for viewers whose power to delete comes and goes (co-hosts).
-export function attachChat({ list, empty, form, input, status, postUrl, mySeatId, deleteUrl, canDelete = () => true }) {
+// people: who is in the room now, for @mention suggestions and colours.
+export function attachChat({ list, empty, form, input, status, postUrl, mySeatId, deleteUrl, canDelete = () => true, people = () => [] }) {
+  attachMentionComplete({ input, people: () => people().filter((person) => person.seatId !== mySeatId()) });
+
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const text = input.value.trim();
@@ -90,19 +90,30 @@ export function attachChat({ list, empty, form, input, status, postUrl, mySeatId
     empty.hidden = messages.length > 0;
     list.hidden = messages.length === 0;
     const deletable = Boolean(deleteUrl) && canDelete();
-    list.replaceChildren(...messages.map((message) => renderMessage(message, message.seatId === mySeatId(), deletable)));
+    const known = knownPeople(people(), messages);
+    list.replaceChildren(...messages.map((message) => renderMessage(message, message.seatId === mySeatId(), deletable, known, mySeatId())));
     if (following) list.scrollTop = list.scrollHeight;
   };
 }
 
-function renderMessage(message, mine, deletable) {
+// Everyone a mention could name: who's here now, plus whoever wrote in chat and has since left.
+export function knownPeople(online, messages) {
+  const bySeat = new Map(messages.map((message) => [message.seatId, { seatId: message.seatId, name: message.name }]));
+  for (const person of online) bySeat.set(person.seatId, person);
+  return [...bySeat.values()];
+}
+
+function renderMessage(message, mine, deletable, known, mySeatId) {
   const item = document.createElement("li");
-  item.className = ["chat-item", mine && "is-mine", isEmojiOnly(message.text) && "is-emoji"].filter(Boolean).join(" ");
+  const parts = mentionParts(message.text, known);
+  const text = Object.assign(document.createElement("span"), { className: "chat-text" });
+  text.append(...renderMentionParts(parts));
+  const mentionsMe = !mine && parts.some((part) => typeof part !== "string" && part.seatId === mySeatId);
+  item.className = ["chat-item", mine && "is-mine", mentionsMe && "is-mentioned", isEmojiOnly(message.text) && "is-emoji"].filter(Boolean).join(" ");
   const name = Object.assign(document.createElement("span"), {
     className: `chat-name ${nameTone(message.seatId)}`,
     textContent: mine ? "You" : message.name,
   });
-  const text = Object.assign(document.createElement("span"), { className: "chat-text", textContent: message.text });
   const time = Object.assign(document.createElement("time"), {
     className: "chat-time",
     dateTime: new Date(message.at).toISOString(),

@@ -31,6 +31,20 @@ export interface PeopleView {
   waiting: WaitingRow[];
 }
 
+// Co-hosts run the room from their phones but are guests too: they see names and status, never
+// another guest's IP address or device.
+type WithoutDevice<T> = Omit<T, "ip" | "device">;
+export interface CohostPeopleView {
+  people: WithoutDevice<PersonRow>[];
+  bans: WithoutDevice<BanRow>[];
+  waiting: WithoutDevice<WaitingRow>[];
+}
+
+export function withoutDeviceDetails(view: PeopleView): CohostPeopleView {
+  const strip = <T extends { ip: string }>({ ip: _ip, device: _device, ...rest }: T & { device?: unknown }) => rest;
+  return { people: view.people.map(strip), bans: view.bans.map(strip), waiting: view.waiting.map(strip) };
+}
+
 export interface PeopleLookups {
   deviceName: (ip: string) => string | null;
   isOnline: (tokenHash: string) => boolean;

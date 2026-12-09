@@ -715,3 +715,54 @@
     opacity: 1;
   }
 }
+
+/* @mentions: bold in the mentioned person's colour, so a name stands out in a busy chat. */
+.chat-mention {
+  font-weight: 700;
+}
+
+/* A message that mentions you gets a tinted band, so you notice it among the rest. */
+.chat-item.is-mentioned {
+  padding-inline: var(--space-2);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--signal) 12%, transparent);
+}
+
+/* Suggestions open above the box, over the quick emoji, so the keyboard never hides them. */
+.chat-form {
+  position: relative;
+}
+
+.mention-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + var(--space-1));
+  z-index: 4;
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+}
+
+.mention-list[hidden] {
+  display: none;
+}
+
+.mention-option {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mention-option[aria-selected="true"],
+.mention-option:hover {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}

@@ -1,5 +1,6 @@
 import type { App } from "../app";
-import { handleJoin, joinFailureMessage, seatCookie } from "../http";
+import { DEVICE_COOKIE, deviceCookie, handleJoin, joinFailureMessage, jsonWithCookies, readCookie, seatCookie } from "../http";
+import type { Session } from "../sessions";
 import type { RequestContext } from "./context";
 
 const JOIN_REQUEST_PATH = /^\/api\/join\/requests\/([\w-]+)$/;
@@ -11,6 +12,7 @@ export async function joinRoutes({ request, pathname, ip, app }: RequestContext)
       sharedCode: app.sharedCodePolicy(),
       onTakeover: (replaced) => app.sockets.kickGuest(replaced.tokenHash),
       requestApproval: (name, requestIp) => requestApproval(app, name, requestIp),
+      rememberDevice: (session) => rememberDevice(app, request, session),
     });
     if (response.ok) app.onSessionsChanged();
     return response;
@@ -21,14 +23,39 @@ export async function joinRoutes({ request, pathname, ip, app }: RequestContext)
     const outcome = app.joinRequests.check(id, ip);
     if (!outcome) return Response.json({ status: "gone" }, { status: 404 });
     if (outcome.status !== "approved") return Response.json(outcome);
-    return Response.json({ status: "approved", name: outcome.name }, { headers: { "Set-Cookie": seatCookie(outcome.token) } });
+    const cookies = [seatCookie(outcome.token)];
+    const seated = app.sessions.findByToken(outcome.token);
+    if (seated) cookies.push(rememberDevice(app, request, seated));
+    return jsonWithCookies({ status: "approved", name: outcome.name }, cookies);
   }
+  if (pathname === "/api/rejoin" && request.method === "POST") return rejoinRemembered(app, request, ip);
   if (id && request.method === "DELETE") {
     if (app.joinRequests.cancel(id, ip)) app.pushPeople();
     return new Response(null, { status: 204 });
   }
 
   return null;
+}
+
+// The browser's existing key is reused, so one device keeps one remembered entry.
+function rememberDevice(app: App, request: Request, session: Session): string {
+  const key = app.rememberedDevices.remember(session.seatId, session.name, readCookie(request, DEVICE_COOKIE));
+  app.saver.schedule();
+  return deviceCookie(key);
+}
+
+// A device that joined before comes straight back in as the same person: no code, no approval.
+function rejoinRemembered(app: App, request: Request, ip: string): Response {
+  const device = app.rememberedDevices.find(readCookie(request, DEVICE_COOKIE));
+  if (!device) return Response.json({ error: "This device isn't remembered." }, { status: 404 });
+  const result = app.sessions.rejoin(device.seatId, device.name, ip);
+  if (!result.ok) {
+    const message = result.reason === "needs-approval" ? "Ask the host to let you in." : joinFailureMessage(result.reason);
+    return Response.json({ error: message, reason: result.reason }, { status: 409 });
+  }
+  for (const replaced of result.replaced) app.sockets.kickGuest(replaced.tokenHash);
+  app.onSessionsChanged();
+  return jsonWithCookies({ name: result.session.name }, [seatCookie(result.token), rememberDevice(app, request, result.session)]);
 }
 
 function requestApproval(app: App, name: string, ip: string): Response {

@@ -96,6 +96,8 @@ decides.
 Everyone in the room can chat from their phone; new messages also float over the host's video
 for a few seconds. Messages are plain text, up to 300 characters, and disappear after 8 hours.
 The host can delete any message, and blocking someone removes theirs.
+Type **@** to mention someone: their name shows bold in their colour, and they see the message
+highlighted.
 
 ## Who can join
 
@@ -107,6 +109,11 @@ The **Shared QR** switch on the host deck decides:
 **Personal invites** (made on the deck, one per person, with their name locked in) always join
 straight away. From the deck's People list you can rename, remove, suspend (15 min to 4 hours) or
 ban anyone.
+
+**Returning guests** skip the code: a phone that has joined before is remembered for 30 days and
+comes straight back in under the same name, even after you start a new session. Removing,
+suspending or banning someone forgets their device. If this computer's address changes (a different
+Wi-Fi network), guests enter the code once more.
 
 ## Co-hosts
 
@@ -121,7 +128,8 @@ host or another co-host. A co-host's own songs follow the same rules as everyone
 There are always 2 co-host slots, and one more for every 5 people online beyond 10 (3 slots at
 15, 4 at 20). Co-hosts are ranked in the order they were chosen; if people leave and there are
 fewer slots, the last-chosen co-hosts are paused, and they get their controls back when people
-return. Blocking a co-host, or starting a new session, ends their role.
+return. Removing or blocking a co-host, or starting a new session, ends their role. Co-hosts
+see names only, not guests' devices or addresses, and personal invites stay with the host.
 
 ## Develop
 

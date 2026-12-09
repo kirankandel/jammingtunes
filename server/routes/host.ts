@@ -1,6 +1,7 @@
 import { handlePostMessage, handleRemoveMessage } from "../chat-api";
 import { handleCreateInvite, handleRevokeInvite, listInviteViews } from "../host-api";
 import { cohostRefusal } from "../host-access";
+import { withoutDeviceDetails } from "../people-api";
 import { MAX_SONG_MINUTES_LIMIT } from "../persistence";
 import { isHostRequest } from "../network";
 import { isAskKind } from "../playback-asks";
@@ -26,7 +27,8 @@ const HOST_TRACK_MOVE_PATH = /^\/api\/host\/queue\/([\w-]+)\/move$/;
 export function hostRoutes({ request, pathname, ip, session, app }: RequestContext): Promise<Response> | Response | null {
   if (!pathname.startsWith("/api/host/")) return null;
   const { method } = request;
-  if (!isHostRequest(request, ip)) {
+  const fromHostMachine = isHostRequest(request, ip);
+  if (!fromHostMachine) {
     const online = app.onlineGuestCount();
     if (!session || !app.cohosts.isActive(session.seatId, online)) {
       return Response.json({ error: "Only the host or a co-host can do that." }, { status: 403 });
@@ -82,7 +84,7 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
     return new Response(null, { status: 204 });
   }
   if (pathname === "/api/host/people" && method === "GET") {
-    return Response.json(app.peopleView());
+    return Response.json(fromHostMachine ? app.peopleView() : withoutDeviceDetails(app.peopleView()));
   }
 
   const person = HOST_PERSON_PATH.exec(pathname);
@@ -113,7 +115,11 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
     return handleRevokeInvite(
       inviteCode,
       app.sessions,
-      (unseated) => app.sockets.kickGuest(unseated.tokenHash, "revoked"),
+      (unseated) => {
+        app.sockets.kickGuest(unseated.tokenHash, "revoked");
+        app.rememberedDevices.forgetSeat(unseated.seatId);
+        if (app.cohosts.remove(unseated.seatId)) app.publishRoom();
+      },
       app.onSessionsChanged,
     );
   }

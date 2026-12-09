@@ -1,13 +1,14 @@
 import { BackgroundList } from "./background";
 import { ChatLog } from "./chat";
 import { CoHosts } from "./cohosts";
+import { RememberedDevices } from "./remembered-devices";
 import { DeviceNames } from "./device-names";
 import { listInviteViews } from "./host-api";
 import { inviteBaseUrl } from "./invite";
 import { JoinRequests } from "./join-requests";
 import { joinUrls } from "./network";
 import { NetworkWatcher } from "./network-watch";
-import { buildPeopleView, type RemoveAction } from "./people-api";
+import { buildPeopleView, type RemoveAction, withoutDeviceDetails } from "./people-api";
 import { createDebouncedSaver, DEFAULT_MAX_SONG_MINUTES, SnapshotStore, type HostSettings, type Snapshot } from "./persistence";
 import { Playback } from "./playback";
 import { PlaybackAsks } from "./playback-asks";
@@ -52,6 +53,8 @@ export class App {
   readonly chat = new ChatLog();
   readonly asks = new PlaybackAsks();
   readonly cohosts = new CoHosts();
+  // Kept across new sessions on purpose: it's what lets a returning guest skip the code.
+  readonly rememberedDevices = new RememberedDevices();
   readonly snapshots = new SnapshotStore();
   readonly saver = createDebouncedSaver(() => this.snapshots.save(this.#takeSnapshot()));
   readonly songSearch: SongSearch;
@@ -146,9 +149,9 @@ export class App {
 
   // The deck's People list: who is seated, online, and how many songs each has waiting.
   pushPeople = (): void => {
-    const message = { type: "people", people: this.peopleView() } as const;
-    this.sockets.sendToPlayer(message);
-    this.sockets.sendToSeats(this.activeCohostSeats(), message);
+    const people = this.peopleView();
+    this.sockets.sendToPlayer({ type: "people", people });
+    this.sockets.sendToSeats(this.activeCohostSeats(), { type: "people", people: withoutDeviceDetails(people) });
   };
 
   // Seats or invites changed: the deck's invite list needs refreshing and the session saving.
@@ -194,6 +197,7 @@ export class App {
   onPersonRenamed = (person: Session): void => {
     this.sockets.renameGuest(person.tokenHash, person.name);
     this.queue.renameOwner(person.seatId, person.name);
+    this.rememberedDevices.rename(person.seatId, person.name);
     this.playback.renameOwner(person.seatId, person.name);
     this.onSessionsChanged();
     this.publishRoom();
@@ -203,8 +207,11 @@ export class App {
   // suspended people keep theirs, since they may return.
   onPersonRemoved = (person: Session, action: RemoveAction): void => {
     this.sockets.kickGuest(person.tokenHash, "removed");
+    // Their seat is gone, so a co-host role would only hold a slot nobody can use, and a
+    // remembered device would let them straight back in.
+    this.cohosts.remove(person.seatId);
+    this.rememberedDevices.forgetSeat(person.seatId);
     if (action === "ban") {
-      this.cohosts.remove(person.seatId);
       this.queue.removeAllBy(person.seatId);
       if (this.chat.removeAllBy(person.seatId)) this.publishChat();
     }
@@ -260,6 +267,7 @@ export class App {
       background: this.background.toSnapshot(),
       chat: this.chat.toSnapshot(),
       cohosts: this.cohosts.toSnapshot(),
+      rememberedDevices: this.rememberedDevices.toSnapshot(),
     };
   }
 
@@ -272,6 +280,7 @@ export class App {
     this.background.restore(snapshot.background);
     this.chat.restore(snapshot.chat);
     this.cohosts.restore(snapshot.cohosts);
+    this.rememberedDevices.restore(snapshot.rememberedDevices);
     return true;
   }
 }

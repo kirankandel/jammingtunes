@@ -73,6 +73,7 @@ const renderChat = attachChat({
   mySeatId: () => mySeatId,
   deleteUrl: (id) => `/api/host/chat/${encodeURIComponent(id)}`,
   canDelete: () => amCohost,
+  people: () => lastRoom?.online ?? [],
 });
 let lastChat = [];
 function showChat(messages) {
