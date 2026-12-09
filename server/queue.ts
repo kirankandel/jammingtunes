@@ -13,7 +13,7 @@ export type AddResult = { ok: true; track: QueuedTrack } | { ok: false; reason: 
 export const MAX_QUEUE_LENGTH = 200;
 // Per person, the host included: with rounds nobody can block others, but without a cap one
 // person could still fill the far end of the queue with hours of songs.
-export const MAX_QUEUED_PER_PERSON = 10;
+export const MAX_QUEUED_PER_PERSON = 4;
 
 // The fairness rule: each person gets one song per round. A new song goes into the earliest
 // round where its owner has no song yet, behind everyone already in that round. Existing songs

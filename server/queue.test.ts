@@ -25,7 +25,7 @@ describe("TrackQueue", () => {
   test("stops at the maximum length", () => {
     const queue = new TrackQueue();
     for (let i = 0; i < MAX_QUEUE_LENGTH; i++) {
-      const person = { seatId: `seat-${i % 20}`, name: `Guest ${i % 20}` };
+      const person = { seatId: `seat-${i}`, name: `Guest ${i}` };
       expect(queue.add(video(i), person).ok).toBe(true);
     }
     expect(queue.add(video(MAX_QUEUE_LENGTH), { seatId: "late", name: "Late" })).toEqual({ ok: false, reason: "queue-full" });

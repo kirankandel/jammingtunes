@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-import { MAX_ADDS_PER_WINDOW, type AddAllowance } from "./add-allowance";
 import { MAX_QUEUED_PER_PERSON, type AddFailure, type QueuedTrack, type TrackQueue } from "./queue";
 import { lookupVideo, parseVideoId, type LookupResult } from "./youtube";
 
@@ -15,7 +13,7 @@ const FAILURES: Record<AddFailure | LookupFailure | "bad-link" | "now-playing", 
   "queue-full": { status: 409, message: "The queue is full. Wait for a few songs to play." },
   "too-many-queued": {
     status: 409,
-    message: `You have ${MAX_QUEUED_PER_PERSON} songs waiting. Add more once some have played.`,
+    message: `You have ${MAX_QUEUED_PER_PERSON} songs waiting. Add another once one has played.`,
   },
 };
 
@@ -32,7 +30,6 @@ export async function handleAddTrack(
   addedBy: QueuedTrack["addedBy"],
   queue: TrackQueue,
   playing: QueuedTrack | null,
-  allowance: AddAllowance,
   onChange: () => void,
 ): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { link?: unknown } | null;
@@ -40,60 +37,27 @@ export async function handleAddTrack(
   if (!videoId) return failure("bad-link");
   if (playing?.videoId === videoId) return failure("now-playing");
 
-  // Reserved before the YouTube lookup, so two quick adds can't both slip under the limit.
-  const reservation = randomUUID();
-  const allowed = allowance.reserve(addedBy.seatId, reservation);
-  if (!allowed.ok) return tooManyAdds(allowed.retryAt);
-
   const lookup = await lookupVideo(videoId);
-  if (!lookup.ok) {
-    allowance.release(reservation);
-    return failure(lookup.reason);
-  }
+  if (!lookup.ok) return failure(lookup.reason);
 
   const added = queue.add(lookup.video, addedBy, playing?.addedBy.seatId ?? null);
-  if (!added.ok) {
-    allowance.release(reservation);
-    return failure(added.reason);
-  }
-  allowance.rename(reservation, added.track.id);
+  if (!added.ok) return failure(added.reason);
 
   onChange();
-  return Response.json({ track: added.track, remainingAdds: allowed.remaining }, { status: 201 });
+  const waiting = queue.tracks.filter((track) => track.addedBy.seatId === addedBy.seatId).length;
+  return Response.json({ track: added.track, remainingAdds: MAX_QUEUED_PER_PERSON - waiting }, { status: 201 });
 }
 
-function tooManyAdds(retryAt: number): Response {
-  const minutes = Math.max(1, Math.ceil((retryAt - Date.now()) / 60_000));
-  const wait = minutes === 1 ? "a minute" : `${minutes} minutes`;
-  return Response.json(
-    {
-      error: `You've added ${MAX_ADDS_PER_WINDOW} songs in the last half hour. You can add another in ${wait}.`,
-      reason: "add-limit",
-      retryAt,
-    },
-    { status: 429 },
-  );
-}
-
-// Removing a song before it plays gives its owner the add back.
-export function handleHostRemoveTrack(trackId: string, queue: TrackQueue, allowance: AddAllowance, onChange: () => void): Response {
+export function handleHostRemoveTrack(trackId: string, queue: TrackQueue, onChange: () => void): Response {
   if (!queue.removeAny(trackId)) return Response.json({ error: "That track is already gone." }, { status: 404 });
-  allowance.release(trackId);
   onChange();
   return new Response(null, { status: 204 });
 }
 
-export function handleRemoveTrack(
-  trackId: string,
-  seatId: string,
-  queue: TrackQueue,
-  allowance: AddAllowance,
-  onChange: () => void,
-): Response {
+export function handleRemoveTrack(trackId: string, seatId: string, queue: TrackQueue, onChange: () => void): Response {
   if (!queue.remove(trackId, seatId)) {
     return Response.json({ error: "That track isn't yours to remove, or it's already gone." }, { status: 404 });
   }
-  allowance.release(trackId);
   onChange();
   return new Response(null, { status: 204 });
 }

@@ -1,4 +1,3 @@
-import { AddAllowance } from "./add-allowance";
 import { BackgroundList } from "./background";
 import { DeviceNames } from "./device-names";
 import { listInviteViews } from "./host-api";
@@ -45,7 +44,6 @@ export class App {
   readonly reactionLimiter = new ReactionLimiter();
   readonly reactions = new ReactionTally();
   readonly skipVotes = new SkipVotes();
-  readonly addAllowance = new AddAllowance();
   readonly snapshots = new SnapshotStore();
   readonly saver = createDebouncedSaver(() => this.snapshots.save(this.#takeSnapshot()));
   readonly songSearch: SongSearch;

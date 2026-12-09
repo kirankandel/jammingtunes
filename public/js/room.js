@@ -456,8 +456,8 @@ async function voteToSkip() {
 
 document.getElementById("skip-vote-button").addEventListener("click", voteToSkip);
 
-// The host limits everyone to a few adds per half hour; say how many are left so the limit
-// never comes as a surprise.
+// Everyone can have only a few songs waiting; say how many are left so the limit never comes
+// as a surprise.
 function addsLeftText(remaining) {
   if (remaining === 0) return "That's your last add for now.";
   return `You can add ${remaining} more ${remaining === 1 ? "song" : "songs"} for now.`;

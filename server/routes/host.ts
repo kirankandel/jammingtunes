@@ -24,7 +24,7 @@ export function hostRoutes({ request, pathname, ip, app }: RequestContext): Prom
     return new Response(null, { status: 204 });
   }
   if (pathname === "/api/host/queue" && method === "POST") {
-    return handleAddTrack(request, HOST_IDENTITY, app.queue, app.playback.current?.track ?? null, app.addAllowance, app.onQueueChanged);
+    return handleAddTrack(request, HOST_IDENTITY, app.queue, app.playback.current?.track ?? null, app.onQueueChanged);
   }
   if (pathname === "/api/host/invites" && method === "GET") {
     return Response.json({ invites: listInviteViews(app.sessions, app.hostInviteBaseUrl()) });
@@ -61,7 +61,7 @@ export function hostRoutes({ request, pathname, ip, app }: RequestContext): Prom
   }
   const trackId = HOST_TRACK_PATH.exec(pathname)?.[1];
   if (trackId && method === "DELETE") {
-    return handleHostRemoveTrack(trackId, app.queue, app.addAllowance, app.onQueueChanged);
+    return handleHostRemoveTrack(trackId, app.queue, app.onQueueChanged);
   }
   const moveId = HOST_TRACK_MOVE_PATH.exec(pathname)?.[1];
   if (moveId && method === "POST") {
