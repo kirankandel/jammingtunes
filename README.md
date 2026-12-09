@@ -141,9 +141,14 @@ bun install
 bun run dev          # restarts on changes; doesn't open the browser
 bun test
 bun run typecheck
+bun run smoke        # throwaway server; walks the main flows over HTTP and WebSockets
+bun run e2e          # host deck and a guest phone in headless Chrome
 bun run build        # executable for this computer, in dist/
 bun run build:all    # all five platforms
 ```
+
+`smoke` and `e2e` need a network connection, because songs come from YouTube. `e2e` also needs
+Google Chrome; set `CHROME` to its path if it isn't in the usual place.
 
 ## License
 
