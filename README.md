@@ -102,3 +102,7 @@ bun run typecheck
 bun run build        # executable for this computer, in dist/
 bun run build:all    # all five platforms
 ```
+
+## License
+
+Copyright 2026 Kiran Kandel. Licensed under the [Apache License 2.0](LICENSE).
