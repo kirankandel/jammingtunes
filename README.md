@@ -9,14 +9,14 @@ adds YouTube songs from their phone or laptop, and the queue takes turns so nobo
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/screenshots/guest-room.png" alt="A guest's view on a phone: what's playing, when their song comes up, and the queue"></td>
-    <td width="33%"><img src="docs/screenshots/search.png" alt="Searching for a song by name, with the one already queued marked In queue"></td>
-    <td width="33%"><img src="docs/screenshots/join.png" alt="The join page: enter the session code and a name"></td>
+    <td width="33%" valign="top"><img src="docs/screenshots/guest-room.png" alt="A guest's view on a phone: what's playing, when their song comes up, and the queue"></td>
+    <td width="33%" valign="top"><img src="docs/screenshots/search.png" alt="Searching for a song by name, with the one already queued marked In queue"></td>
+    <td width="33%" valign="top"><img src="docs/screenshots/join.png" alt="The join page: enter the session code and a name"></td>
   </tr>
   <tr>
-    <td>Guests see what's playing and when their song is up.</td>
-    <td>Search by name or paste a link.</td>
-    <td>Join with the code on the host's screen.</td>
+    <td valign="top">Guests see what's playing and when their song is up.</td>
+    <td valign="top">Search by name or paste a link.</td>
+    <td valign="top">Join with the code on the host's screen.</td>
   </tr>
 </table>
 
