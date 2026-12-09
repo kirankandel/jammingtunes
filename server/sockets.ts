@@ -5,6 +5,7 @@ import type { SkipVoteView } from "./skip-votes";
 import type { ServerWebSocket } from "bun";
 import type { PeopleView } from "./people-api";
 import type { HostInviteView } from "./host-api";
+import type { PlaybackAsk } from "./playback-asks";
 import type { NowPlaying, PlayedTrack, PlayMode } from "./playback";
 import type { QueuedTrack } from "./queue";
 
@@ -36,6 +37,7 @@ export type ServerMessage =
   | { type: "welcome"; name: string; seatId: string; room: RoomState; chat: readonly ChatMessage[] }
   | { type: "host-welcome"; join: JoinInfo; room: RoomState; chat: readonly ChatMessage[] }
   | { type: "chat"; messages: readonly ChatMessage[] }
+  | { type: "asks"; asks: PlaybackAsk[] }
   | { type: "join"; join: JoinInfo }
   | { type: "room"; room: RoomState }
   | { type: "invites"; invites: HostInviteView[] }

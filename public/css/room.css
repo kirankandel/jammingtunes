@@ -361,6 +361,32 @@
   color: var(--ink-soft);
 }
 
+.ask-host {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  margin-top: var(--space-1);
+}
+
+.ask-host-label {
+  margin-right: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.ask-message {
+  margin: var(--space-1) 0 0;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.ask-message[data-tone="error"] {
+  color: var(--signal);
+}
+
 .tracklist + .chat {
   margin-top: var(--space-7);
 }

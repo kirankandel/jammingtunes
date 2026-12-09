@@ -9,6 +9,7 @@ import { NetworkWatcher } from "./network-watch";
 import { buildPeopleView, type RemoveAction } from "./people-api";
 import { createDebouncedSaver, DEFAULT_MAX_SONG_MINUTES, SnapshotStore, type HostSettings, type Snapshot } from "./persistence";
 import { Playback } from "./playback";
+import { PlaybackAsks } from "./playback-asks";
 import { PlaylistReader } from "./playlist";
 import { TrackQueue } from "./queue";
 import { ReactionLimiter, ReactionTally } from "./reactions";
@@ -47,6 +48,7 @@ export class App {
   readonly reactions = new ReactionTally();
   readonly skipVotes = new SkipVotes();
   readonly chat = new ChatLog();
+  readonly asks = new PlaybackAsks();
   readonly snapshots = new SnapshotStore();
   readonly saver = createDebouncedSaver(() => this.snapshots.save(this.#takeSnapshot()));
   readonly songSearch: SongSearch;
@@ -79,6 +81,8 @@ export class App {
     this.playback.clear();
     this.chat.clear();
     this.sockets.broadcastChat([]);
+    this.asks.clear();
+    this.pushAsks();
     this.snapshots.save(this.#takeSnapshot());
     this.#onNewSession(this.sessions.accessCode);
   }
@@ -140,7 +144,13 @@ export class App {
   publishRoom = (): void => {
     this.sockets.broadcastRoom(this.roomState());
     this.pushPeople();
+    if (this.#settleAsks()) this.pushAsks();
     this.saver.schedule();
+  };
+
+  // Guests' requests to the host; only the deck shows them.
+  pushAsks = (): void => {
+    this.sockets.sendToPlayer({ type: "asks", asks: this.asks.list() });
   };
 
   publishChat = (): void => {
@@ -190,6 +200,7 @@ export class App {
     setInterval(() => {
       if (this.#listSizes() !== this.#lastListSizes) this.onSessionsChanged();
       if (this.chat.prune()) this.publishChat();
+      if (this.asks.prune()) this.pushAsks();
     }, EXPIRY_CHECK_MS).unref();
   }
 
@@ -197,6 +208,14 @@ export class App {
   shutdown(): void {
     this.saver.flush();
     this.snapshots.close();
+  }
+
+  // An ask to pause is done once the song is paused, and an ask to resume once it plays again.
+  #settleAsks(): boolean {
+    const status = this.playback.current?.status;
+    if (status === "paused") return this.asks.resolve("pause");
+    if (status === "playing") return this.asks.resolve("resume");
+    return this.asks.resolve("pause", "resume");
   }
 
   #listSizes(): string {

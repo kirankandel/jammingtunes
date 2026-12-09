@@ -109,6 +109,8 @@ function connect() {
       renderJoin(message.join);
       applyRoom(message.room);
       applyChat(message.chat ?? [], { announce: false });
+    } else if (message.type === "asks") {
+      renderAsks(message.asks);
     } else if (message.type === "chat") {
       applyChat(message.messages, { announce: true });
     } else if (message.type === "join") {
@@ -633,3 +635,58 @@ function showChatFloat(message) {
   // Removed on a timer rather than animationend, which doesn't fire in a background tab.
   setTimeout(() => float.remove(), CHAT_FLOAT_MS);
 }
+
+// Guests' requests, e.g. "Emma and Jack ask to pause". Pause and resume get a one-click button;
+// volume asks are answered with the slider, which clears them on the server.
+const ASK_TEXT = { pause: "ask to pause", resume: "ask to resume", louder: "ask to turn it up", quieter: "ask to turn it down" };
+const ASK_ACTION = { pause: "Pause", resume: "Resume" };
+
+function renderAsks(asks) {
+  const list = $("asks");
+  list.hidden = asks.length === 0;
+  list.replaceChildren(
+    ...asks.map((ask) => {
+      const item = document.createElement("li");
+      item.className = "ask";
+      const text = Object.assign(document.createElement("span"), { className: "ask-text" });
+      const asker = ask.names.length === 1 ? "asks" : "ask";
+      text.append(
+        Object.assign(document.createElement("strong"), { textContent: joinNames(ask.names) }),
+        ` ${ASK_TEXT[ask.kind].replace(/^ask/, asker)}`,
+      );
+      item.append(text);
+      if (ASK_ACTION[ask.kind]) item.append(askButton(ASK_ACTION[ask.kind], "act", ask.kind));
+      item.append(askButton("Dismiss", "dismiss", ask.kind));
+      return item;
+    }),
+  );
+}
+
+function askButton(label, action, kind) {
+  const button = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: label });
+  button.dataset.askAction = action;
+  button.dataset.kind = kind;
+  return button;
+}
+
+function joinNames(names) {
+  if (names.length <= 2) return names.join(" and ");
+  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+}
+
+async function onAskClick(event) {
+  const button = event.target.closest("button[data-ask-action]");
+  if (!button) return;
+  // Pausing or resuming clears the ask on the server by itself; dismissing clears it explicitly.
+  if (button.dataset.askAction === "act") return $("play-pause").click();
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/host/asks/${button.dataset.kind}`, { method: "DELETE" });
+    if (!response.ok) throw new Error(`Dismiss failed with ${response.status}`);
+  } catch (error) {
+    console.error(error);
+    button.disabled = false;
+  }
+}
+
+$("asks").addEventListener("click", onAskClick);

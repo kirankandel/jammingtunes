@@ -46,6 +46,13 @@
             <button class="text-button" id="skip-vote-button" type="button">Vote to skip</button>
             <span class="skip-vote-count" id="skip-vote-count" role="status"></span>
           </div>
+          <div class="ask-host" id="ask-host" role="group" aria-label="Ask the host" hidden>
+            <span class="ask-host-label">Ask the host</span>
+            <button class="text-button" type="button" id="ask-play" data-kind="pause">Pause</button>
+            <button class="text-button" type="button" data-kind="louder">Louder</button>
+            <button class="text-button" type="button" data-kind="quieter">Quieter</button>
+          </div>
+          <p class="ask-message" id="ask-message" role="status" hidden></p>
         </section>
 
         <form class="add" id="add-form" novalidate>

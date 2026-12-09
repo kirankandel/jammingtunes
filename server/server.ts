@@ -56,6 +56,7 @@ export function serveOn(app: App, port: number) {
           return;
         }
         app.sockets.attachPlayer(socket, { accessCode: app.sessions.accessCode, joinUrls: joinUrls(app.port) }, app.roomState(), app.chat.messages);
+        app.pushAsks();
         app.pushPeople();
       },
       message(socket, raw) {
@@ -74,6 +75,8 @@ export function serveOn(app: App, port: number) {
               : app.setSetting("volume", command.volume);
           if (changed) app.publishRoom();
           if (changed && command.type === "shared-qr" && !command.enabled) turnAwayWaiting(app);
+          // The host moved the volume, so guests' asks for louder or quieter are answered.
+          if (changed && command.type === "volume" && app.asks.resolve("louder", "quieter")) app.pushAsks();
           return;
         }
 

@@ -84,6 +84,7 @@ function renderRoom(serverRoom) {
   renderNowPlaying(room.nowPlaying);
   renderYourTurn(room);
   renderSkipVote(room);
+  renderAskHost(room);
   renderReactions(room.reactions ?? {});
   renderSharing(room.sharedQr);
 }
@@ -498,3 +499,41 @@ function floatFrom(button) {
   document.getElementById("reactions").append(float);
   setTimeout(() => float.remove(), REACTION_BURST_MS);
 }
+
+// Guests can't control the deck, but can ask the host; the host decides, so this only sends a request.
+function renderAskHost(room) {
+  const status = room.nowPlaying?.status;
+  document.getElementById("ask-host").hidden = status !== "playing" && status !== "paused";
+  const play = document.getElementById("ask-play");
+  play.dataset.kind = status === "paused" ? "resume" : "pause";
+  play.textContent = status === "paused" ? "Resume" : "Pause";
+}
+
+async function askHost(event) {
+  const button = event.target.closest("button[data-kind]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: button.dataset.kind }),
+    });
+    const body = await response.json().catch(() => ({}));
+    showAskMessage(body.message ?? body.error ?? "Couldn't ask the host right now.", response.ok ? "info" : "error");
+  } catch (error) {
+    console.error(error);
+    showAskMessage("Couldn't reach the host.", "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function showAskMessage(text, tone) {
+  const message = document.getElementById("ask-message");
+  message.textContent = text;
+  message.dataset.tone = tone;
+  message.hidden = false;
+}
+
+document.getElementById("ask-host").addEventListener("click", askHost);

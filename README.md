@@ -83,7 +83,9 @@ above is used for playlists too.
 
 The queue takes turns: one song per person each round. Everyone, the host included, can have up
 to 4 songs waiting at a time; once one plays or is removed, they can add another. The host can
-still move or remove any song, and guests can vote to skip the one playing.
+still move or remove any song, and guests can vote to skip the one playing. Guests can also ask
+the host to pause, resume, or turn it up or down; the request shows on the deck, and the host
+decides.
 
 ## Chat
 

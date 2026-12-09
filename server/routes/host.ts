@@ -1,6 +1,7 @@
 import { handlePostMessage, handleRemoveMessage } from "../chat-api";
 import { handleCreateInvite, handleRevokeInvite, listInviteViews } from "../host-api";
 import { isHostRequest } from "../network";
+import { isAskKind } from "../playback-asks";
 import { handleBan, handleKick, handleRename, handleUnban } from "../people-api";
 import { handleAddTrack, handleHostRemoveTrack, HOST_IDENTITY } from "../queue-api";
 import type { App } from "../app";
@@ -13,6 +14,7 @@ const HOST_PERSON_PATH = /^\/api\/host\/people\/([\w-]+)\/(rename|kick|ban)$/;
 const HOST_REQUEST_PATH = /^\/api\/host\/requests\/([\w-]+)\/(approve|decline)$/;
 const HOST_BAN_PATH = /^\/api\/host\/bans\/([\w-]+)$/;
 const HOST_TRACK_PATH = /^\/api\/host\/queue\/([\w-]+)$/;
+const HOST_ASK_PATH = /^\/api\/host\/asks\/([a-z]+)$/;
 const HOST_CHAT_MESSAGE_PATH = /^\/api\/host\/chat\/([\w-]+)$/;
 const HOST_TRACK_MOVE_PATH = /^\/api\/host\/queue\/([\w-]+)\/move$/;
 
@@ -24,6 +26,12 @@ export function hostRoutes({ request, pathname, ip, app }: RequestContext): Prom
 
   if (pathname === "/api/host/new-session" && method === "POST") {
     app.startNewSession();
+    return new Response(null, { status: 204 });
+  }
+  const askKind = HOST_ASK_PATH.exec(pathname)?.[1];
+  if (askKind && method === "DELETE") {
+    if (!isAskKind(askKind)) return Response.json({ error: "Unknown request." }, { status: 404 });
+    if (app.asks.resolve(askKind)) app.pushAsks();
     return new Response(null, { status: 204 });
   }
   if (pathname === "/api/host/chat" && method === "POST") {

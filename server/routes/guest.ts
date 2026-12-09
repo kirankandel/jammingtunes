@@ -1,6 +1,7 @@
 import type { App } from "../app";
 import { handlePostMessage } from "../chat-api";
 import { handleMe } from "../http";
+import { isAskKind, type AskKind } from "../playback-asks";
 import { buildInvite, inviteBaseUrl } from "../invite";
 import { isHostRequest, joinUrls } from "../network";
 import { handleAddTrack, handleRemoveTrack } from "../queue-api";
@@ -44,6 +45,11 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
   if (pathname === "/api/chat" && request.method === "POST") {
     if (!session) return JOIN_FIRST();
     return handlePostMessage(request, { seatId: session.seatId, name: session.name }, app.chat, app.publishChat);
+  }
+
+  if (pathname === "/api/ask" && request.method === "POST") {
+    if (!session) return JOIN_FIRST();
+    return askHost(app, request, { seatId: session.seatId, name: session.name });
   }
 
   if (pathname === "/api/skip-vote" && request.method === "POST") {
@@ -107,4 +113,28 @@ function voteToSkip(app: App, seatId: string): Response {
     app.publishRoom();
   }
   return new Response(null, { status: 204 });
+}
+
+const ASK_SENT: Record<AskKind, string> = {
+  pause: "Asked the host to pause.",
+  resume: "Asked the host to resume.",
+  louder: "Asked the host to turn it up.",
+  quieter: "Asked the host to turn it down.",
+};
+
+// Asking only makes sense for the current state: pausing something playing, resuming something paused.
+async function askHost(app: App, request: Request, person: { seatId: string; name: string }): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { kind?: unknown } | null;
+  if (!isAskKind(body?.kind)) return Response.json({ error: "Unknown request." }, { status: 400 });
+  const status = app.playback.current?.status;
+  if (!status) return Response.json({ error: "Nothing is playing." }, { status: 409 });
+  if (body.kind === "pause" && status !== "playing") return Response.json({ error: "It's not playing right now." }, { status: 409 });
+  if (body.kind === "resume" && status !== "paused") return Response.json({ error: "It's not paused." }, { status: 409 });
+  const asked = app.asks.ask(body.kind, person);
+  if (!asked.ok) {
+    const seconds = Math.max(1, Math.ceil((asked.retryAt - Date.now()) / 1000));
+    return Response.json({ error: `You just asked. Try again in ${seconds} seconds.` }, { status: 429 });
+  }
+  app.pushAsks();
+  return Response.json({ message: ASK_SENT[body.kind] }, { status: 201 });
 }

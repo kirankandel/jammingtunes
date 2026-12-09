@@ -860,3 +860,32 @@ a.button-primary:hover,
 .chat-panel .chat-list[hidden] {
   display: none;
 }
+
+/* Guests' requests sit right under the controls they're about, marked with the signal colour. */
+.asks {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.asks[hidden] {
+  display: none;
+}
+
+.ask {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px solid var(--signal);
+  background: color-mix(in srgb, var(--signal) 8%, transparent);
+}
+
+.ask + .ask {
+  margin-top: var(--space-2);
+}
+
+.ask-text {
+  margin-right: auto;
+  color: var(--ink);
+}
