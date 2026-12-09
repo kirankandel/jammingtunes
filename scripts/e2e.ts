@@ -1,0 +1,184 @@
+// End-to-end check: a throwaway server, the host deck and a guest phone page in headless Chrome,
+// walking joining, the queue, playback, reactions, votes, chat mentions, co-hosts, TV mode and
+// remembered devices. Needs Chrome and an internet connection (songs come from YouTube).
+// Run with: bun run e2e   (set CHROME to the browser's path if it isn't in the usual place)
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startTestServer } from "./test-server";
+
+const PORT = 3991;
+const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const { code: CODE, lanIp: LAN, stop } = await startTestServer(PORT, "e2e");
+const HOST = `http://localhost:${PORT}`;
+const GUEST = `http://${LAN}:${PORT}`;
+const LOOP = `http://127.0.0.1:${PORT}`;
+const profileDir = mkdtempSync(join(tmpdir(), "jt-e2e-chrome-"));
+let proc: ReturnType<typeof Bun.spawn> | undefined;
+const results: { name: string; ok: boolean; detail: string }[] = [];
+function check(name: string, ok: boolean, detail = "") {
+  results.push({ name, ok, detail });
+  console.log(`  ${ok ? "ok  " : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`);
+}
+
+try {
+const json = { "Content-Type": "application/json" };
+const hostH = { Origin: HOST, ...json };
+const host = (method: string, path: string, body?: unknown) => fetch(HOST + path, { method, headers: hostH, body: body ? JSON.stringify(body) : undefined });
+const as = (base: string, seat: string) => (method: string, path: string, body?: unknown) =>
+  fetch(base + path, { method, headers: { ...json, cookie: `jt_seat=${seat}` }, body: body ? JSON.stringify(body) : undefined });
+const cookieOf = (r: Response, name: string) => r.headers.getSetCookie().map((c) => new RegExp(`^${name}=([^;]+)`).exec(c)?.[1]).find(Boolean);
+
+// --- Joining -------------------------------------------------------------------------------
+const badCode = await fetch(GUEST + "/api/join", { method: "POST", headers: json, body: JSON.stringify({ code: "000000", name: "Zed" }) });
+check("wrong code is refused", badCode.status === 401);
+const ask = await (await fetch(GUEST + "/api/join", { method: "POST", headers: json, body: JSON.stringify({ code: CODE, name: "Emma" }) })).json();
+check("shared code asks the host for approval", Boolean(ask.pending && ask.requestId));
+const people0 = await (await host("GET", "/api/host/people")).json();
+check("host sees Emma waiting", people0.waiting.some((w: any) => w.name === "Emma"));
+await host("POST", `/api/host/requests/${ask.requestId}/approve`);
+const approved = await fetch(`${GUEST}/api/join/requests/${ask.requestId}`);
+const emma = cookieOf(approved, "jt_seat")!;
+const emmaDevice = cookieOf(approved, "jt_device")!;
+check("approved guest gets a seat and a remembered-device cookie", Boolean(emma && emmaDevice));
+const inv = await (await host("POST", "/api/host/invites", { name: "Jack" })).json();
+const jackJoin = await fetch(LOOP + "/api/join", { method: "POST", headers: json, body: JSON.stringify({ code: inv.accessCode ?? inv.invite?.accessCode, name: "" }) });
+const jack = cookieOf(jackJoin, "jt_seat")!;
+check("personal invite seats Jack straight away", jackJoin.status === 200 && Boolean(jack));
+const E = as(GUEST, emma), K = as(LOOP, jack);
+const jws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`, { headers: { cookie: `jt_seat=${jack}`, Origin: LOOP } } as any);
+await new Promise((r) => (jws.onopen = r));
+let jackRoom: any = null; let progressMessages = 0; let roomMessages = 0;
+jws.onmessage = (e) => { const m = JSON.parse(e.data as string); if (m.room) { jackRoom = m.room; roomMessages++; } if (m.type === "progress") progressMessages++; };
+
+// --- Queue rules ---------------------------------------------------------------------------
+const vids = ["fJ9rUzIMcZQ", "hTWKbfoikeg", "kJQP7kiw5Fk", "JGwWNGJdvx8", "60ItHLz5WEA", "RgKAFK5djSk", "CevxZvSJLk8", "OPf0YbXqDm0"];
+for (const v of vids.slice(0, 4)) await E("POST", "/api/queue", { link: v });
+const fifth = await E("POST", "/api/queue", { link: vids[4] });
+check("a guest can have at most 4 songs waiting", fifth.status >= 400, `5th add → ${fifth.status}`);
+for (const v of vids.slice(4, 6)) await K("POST", "/api/queue", { link: v });
+await host("POST", "/api/host/queue", { link: vids[6] });
+await Bun.sleep(300);
+const owners = jackRoom.queue.map((t: any) => t.addedBy.name);
+check("queue takes turns, one song per person per round", owners.slice(0, 3).sort().join() === "Emma,Host,Jack", owners.join(" → "));
+const dup = await K("POST", "/api/queue", { link: vids[0] });
+check("a song already queued can't be added twice", dup.status >= 400, `→ ${dup.status}`);
+
+// --- Deck in a real browser ----------------------------------------------------------------
+proc = Bun.spawn([CHROME, "--headless=new", "--disable-gpu", "--autoplay-policy=no-user-gesture-required", "--remote-debugging-port=9751", `--user-data-dir=${profileDir}`, "about:blank"], { stderr: "ignore", stdout: "ignore" });
+let t: any; for (let i = 0; i < 40 && !t; i++) { await Bun.sleep(250); try { t = (await (await fetch("http://127.0.0.1:9751/json")).json()).find((x: any) => x.type === "page"); } catch {} }
+async function tab(u: string) {
+  const c = new WebSocket(u); await new Promise((r) => (c.onopen = r)); let id = 0; const w = new Map<number, (v: any) => void>();
+  c.onmessage = (e) => { const m = JSON.parse(e.data as string); w.get(m.id)?.(m.result); };
+  const cdp = (method: string, params = {}) => new Promise<any>((r) => { const i = ++id; w.set(i, r); c.send(JSON.stringify({ id: i, method, params })); });
+  return { cdp, ev: async (e: string) => (await cdp("Runtime.evaluate", { expression: e, returnByValue: true, awaitPromise: true })).result?.value };
+}
+const deck = await tab(t.webSocketDebuggerUrl);
+await deck.cdp("Page.enable"); await deck.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+await deck.cdp("Page.navigate", { url: HOST + "/player.html" }); await Bun.sleep(2500);
+await deck.ev(`localStorage.clear()`);
+await deck.ev(`[...document.querySelectorAll("button")].find(b=>/Start the session/.test(b.textContent))?.click()`); await Bun.sleep(7000);
+check("deck starts playing the first song", jackRoom.nowPlaying?.status === "playing", jackRoom.nowPlaying?.track.title.slice(0, 30));
+const gap = await deck.ev(`(()=>{const [a,b]=[...document.querySelectorAll(".mode-option")].map(o=>o.getBoundingClientRect()); return Math.round(b.left-a.right)})()`);
+check("mode switch options have a gap between them", gap >= 3, `${gap}px`);
+
+// --- Phone in a real browser ---------------------------------------------------------------
+const nt = await (await fetch("http://127.0.0.1:9751/json/new?about:blank", { method: "PUT" })).json();
+const ph = await tab(nt.webSocketDebuggerUrl);
+await ph.cdp("Page.enable"); await ph.cdp("Network.enable");
+for (const [name, value] of [["jt_seat", emma], ["jt_device", emmaDevice]]) await ph.cdp("Network.setCookie", { name, value, domain: LAN, path: "/" });
+await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await ph.cdp("Page.navigate", { url: GUEST + "/room.html" }); await Bun.sleep(3000);
+check("phone shows Emma's room", (await ph.ev(`document.getElementById("guest-name").textContent`)) === "Emma");
+check("phone lists who's in the room", /Jack/.test(await ph.ev(`document.getElementById("online-list").textContent`)));
+
+// --- Flicker: list rows survive progress updates --------------------------------------------
+await ph.ev(`window.__added=0;new MutationObserver(r=>r.forEach(x=>window.__added+=x.addedNodes.length)).observe(document.getElementById("tracks"),{childList:true})`);
+await deck.ev(`window.__added=0;new MutationObserver(r=>r.forEach(x=>window.__added+=x.addedNodes.length)).observe(document.getElementById("upnext"),{childList:true})`);
+const before = { p: progressMessages, r: roomMessages };
+await Bun.sleep(12000);
+check("progress arrives as small messages, not full rooms", progressMessages - before.p >= 2 && roomMessages - before.r <= 1, `${progressMessages - before.p} progress, ${roomMessages - before.r} room`);
+check("no list rows rebuilt during playback (no flicker)", (await ph.ev("window.__added")) === 0 && (await deck.ev("window.__added")) === 0);
+
+// --- Reactions, skip vote, requests ---------------------------------------------------------
+await E("POST", "/api/react", { reaction: "love" }); await Bun.sleep(1100);
+await K("POST", "/api/react", { reaction: "love" }); await Bun.sleep(500);
+const loves = () => (jackRoom.reactions?.love ?? []) as string[];
+check("reactions are counted, one per person", loves().length === 2 && new Set(loves()).size === 2, `${loves().length} loves`);
+await Bun.sleep(1100);
+await E("POST", "/api/react", { reaction: "love" }); await Bun.sleep(400);
+check("reacting again doesn't count twice", loves().length <= 2 && new Set(loves()).size === loves().length, `${loves().length} loves`);
+await E("POST", "/api/ask", { kind: "pause" }); await Bun.sleep(500);
+check("host sees a guest's request to pause", /Emma/.test(await deck.ev(`document.getElementById("asks").textContent`)));
+await deck.ev(`document.getElementById("play-pause").click()`); await Bun.sleep(2500);
+check("pausing on the deck answers the request", (await deck.ev(`document.getElementById("asks").hidden`)) === true && jackRoom.nowPlaying?.status === "paused");
+await deck.ev(`document.getElementById("play-pause").click()`); await Bun.sleep(2000);
+const playingId = jackRoom.nowPlaying.track.id;
+const v1 = await (await E("POST", "/api/skip-vote")).status;
+await Bun.sleep(300);
+check("one skip vote doesn't skip", jackRoom.nowPlaying?.track.id === playingId, `vote → ${v1}`);
+await K("POST", "/api/skip-vote"); await Bun.sleep(1500);
+check("half the room voting skips the song", jackRoom.nowPlaying?.track.id !== playingId);
+
+// --- Chat and mentions ------------------------------------------------------------------------
+await ph.ev(`(()=>{const i=document.getElementById("chat-input"); i.focus(); i.value="nice one @J"; i.setSelectionRange(i.value.length,i.value.length); i.dispatchEvent(new Event("input"));})()`); await Bun.sleep(200);
+check("typing @J suggests Jack", (await ph.ev(`[...document.querySelectorAll(".mention-option")].map(o=>o.textContent).join()`)) === "@Jack");
+await ph.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+await ph.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }); await Bun.sleep(200);
+check("Enter picks the name without sending", (await ph.ev(`document.getElementById("chat-input").value`)) === "nice one @Jack ");
+await ph.ev(`document.getElementById("chat-form").requestSubmit()`); await Bun.sleep(700);
+await K("POST", "/api/chat", { text: "thanks @Emma" }); await Bun.sleep(700);
+check("mentions render bold in the person's colour", (await ph.ev(`[...document.querySelectorAll(".chat-mention")].every(m=>/name-tone-/.test(m.className) && getComputedStyle(m).fontWeight==="700")`)) === true);
+check("a message mentioning you is highlighted", (await ph.ev(`document.querySelectorAll(".chat-item.is-mentioned").length`)) === 1);
+check("the deck shows the chat with mentions", (await deck.ev(`document.querySelectorAll("#chat-list .chat-mention").length`)) === 2);
+const tooLong = await E("POST", "/api/chat", { text: "x".repeat(301) });
+check("overlong chat messages are refused", tooLong.status === 400);
+
+// --- Co-hosts ---------------------------------------------------------------------------------
+const people = await (await host("GET", "/api/host/people")).json();
+const emmaSeat = people.people.find((p: any) => p.name === "Emma").seatId;
+const jackSeat = people.people.find((p: any) => p.name === "Jack").seatId;
+check("guest can't use host controls before being a co-host", (await E("POST", "/api/host/control", { action: "pause" })).status === 403);
+await deck.ev(`document.getElementById("tab-people").click()`); await Bun.sleep(200);
+await deck.ev(`[...document.querySelectorAll("#people-list .person-row")].find(r=>r.querySelector(".invite-row-name").textContent==="Emma").querySelector('.person-cohost button').click()`); await Bun.sleep(1500);
+check("deck appoints Emma co-host from People", /Co-host 1/.test(await deck.ev(`document.getElementById("people-list").textContent`)));
+check("Emma's phone shows the co-host panel", (await ph.ev(`!document.getElementById("cohost").hidden && !document.getElementById("cohost-powers").hidden`)) === true);
+check("co-host phone hides guests' IPs", !(await ph.ev(`document.getElementById("people-list").textContent`)).includes("127.0.0.1"));
+await ph.ev(`document.getElementById("cohost-play").click()`); await Bun.sleep(2500);
+check("co-host pause reaches the deck", jackRoom.nowPlaying?.status === "paused");
+await ph.ev(`document.getElementById("cohost-play").click()`); await Bun.sleep(2000);
+check("co-host can't start a new session", (await E("POST", "/api/host/new-session")).status === 403);
+check("co-host can't list personal invites", (await E("GET", "/api/host/invites")).status === 403);
+check("co-host can't appoint co-hosts", (await E("POST", `/api/host/cohosts/${jackSeat}`)).status === 403);
+const moveOther = await E("POST", `/api/host/queue/${jackRoom.queue.at(-1).id}/move`, { direction: "up" });
+check("co-host can move anyone's song", moveOther.status === 204, `→ ${moveOther.status}`);
+await host("DELETE", `/api/host/cohosts/${emmaSeat}`); await Bun.sleep(800);
+check("removing the co-host takes the panel away", (await ph.ev(`document.getElementById("cohost").hidden`)) === true);
+
+// --- TV mode and tabs --------------------------------------------------------------------------
+await deck.ev(`document.getElementById("tv-toggle").click()`); await Bun.sleep(400);
+check("TV mode hides the host controls", (await deck.ev(`[".sidebar",".controls",".chat-panel"].every(s=>getComputedStyle(document.querySelector(s)).display==="none")`)) === true);
+check("TV mode shows the join code", (await deck.ev(`getComputedStyle(document.getElementById("tv-join")).display`)) === "flex");
+await deck.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await Bun.sleep(300);
+check("Escape leaves TV mode", (await deck.ev(`document.body.dataset.tv`)) === "false");
+check("deck remembers the open tab", (await deck.ev(`localStorage.getItem("jammingtunes.deck-tab")`)) === "tab-people");
+
+// --- Remembered devices ------------------------------------------------------------------------
+await host("POST", "/api/host/new-session"); await Bun.sleep(4500);
+check("after a new session, Emma's phone is back in without a code", (await ph.ev(`location.pathname + " " + (document.getElementById("guest-name")?.textContent ?? "")`)) === "/room.html Emma");
+await host("POST", `/api/host/people/${(await (await host("GET", "/api/host/people")).json()).people.find((p: any) => p.name === "Emma").seatId}/kick`);
+await Bun.sleep(2500);
+check("a kicked guest lands on the join page", (await ph.ev(`location.pathname`)) === "/");
+const again = await fetch(GUEST + "/api/rejoin", { method: "POST", headers: { cookie: `jt_device=${emmaDevice}` } });
+check("a kicked guest's device is forgotten", again.status === 404);
+
+} finally {
+  proc?.kill();
+  await stop();
+  rmSync(profileDir, { recursive: true, force: true });
+}
+
+const failed = results.filter((r) => !r.ok).length;
+console.log(failed === 0 ? `\nAll ${results.length} end-to-end checks passed.` : `\n${failed} end-to-end check(s) failed.`);
+process.exit(failed === 0 ? 0 : 1);
