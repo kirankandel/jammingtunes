@@ -127,11 +127,12 @@ function tickProgress() {
 }
 
 function renderQueue(queue) {
-  tracksEl.replaceChildren(...queue.map(renderTrack));
+  const mine = queue.filter((track) => track.addedBy.seatId === mySeatId).map((track) => track.id);
+  tracksEl.replaceChildren(...queue.map((track, index) => renderTrack(track, index, mine)));
   trackCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
 }
 
-function renderTrack(track, index) {
+function renderTrack(track, index, mine) {
   const item = element("li", "track");
 
   const number = element("span", "track-number", String(index + 1).padStart(2, "0"));
@@ -156,9 +157,48 @@ function renderTrack(track, index) {
     remove.type = "button";
     remove.dataset.trackId = track.id;
     remove.setAttribute("aria-label", `Remove ${track.title}`);
-    item.append(remove);
+    const position = mine.indexOf(track.id);
+    const actions = element("div", "track-actions");
+    actions.append(
+      moveButton(track, "up", position === 0),
+      moveButton(track, "down", position === mine.length - 1),
+      remove,
+    );
+    item.append(actions);
   }
   return item;
+}
+
+// Swaps with your previous or next song; other people's songs never move.
+function moveButton(track, direction, atEnd) {
+  const button = element("button", "track-move", direction === "up" ? "↑" : "↓");
+  button.type = "button";
+  button.disabled = atEnd;
+  button.dataset.moveId = track.id;
+  button.dataset.direction = direction;
+  button.setAttribute("aria-label", `Play ${track.title} ${direction === "up" ? "earlier" : "later"}`);
+  return button;
+}
+
+async function moveOwnTrack(event) {
+  const button = event.target.closest("button[data-move-id]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/queue/${encodeURIComponent(button.dataset.moveId)}/move`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ direction: button.dataset.direction }),
+    });
+    if (!response.ok) {
+      showAddMessage((await response.json().catch(() => null))?.error ?? "Couldn't move that song.", "error");
+      button.disabled = false;
+    }
+  } catch (error) {
+    console.error(error);
+    showAddMessage("Couldn't reach the host to move that song.", "error");
+    button.disabled = false;
+  }
 }
 
 function element(tag, className = "", text = "") {
@@ -376,6 +416,7 @@ async function checkIn() {
 attachSearch({ form: addForm, input: linkInput, queuedIds: () => queuedVideoIds });
 addForm.addEventListener("submit", addTrack);
 tracksEl.addEventListener("click", removeTrack);
+tracksEl.addEventListener("click", moveOwnTrack);
 setInterval(tickProgress, 1000);
 checkIn();
 connect();

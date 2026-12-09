@@ -10,6 +10,7 @@ import { MAX_QUERY_LENGTH } from "../search";
 import type { RequestContext } from "./context";
 
 const TRACK_PATH = /^\/api\/queue\/([\w-]+)$/;
+const TRACK_MOVE_PATH = /^\/api\/queue\/([\w-]+)\/move$/;
 const JOIN_FIRST = () => Response.json({ error: "Join the session first." }, { status: 401 });
 
 /** What a seated guest can do: who am I, the shared QR, search, and their own songs. */
@@ -68,7 +69,23 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
   if (trackId && request.method === "DELETE") {
     return handleRemoveTrack(trackId, session.seatId, app.queue, app.onQueueChanged);
   }
+  const moveId = TRACK_MOVE_PATH.exec(pathname)?.[1];
+  if (moveId && request.method === "POST") {
+    return moveOwnTrack(app, request, moveId, session.seatId);
+  }
   return null;
+}
+
+async function moveOwnTrack(app: App, request: Request, trackId: string, seatId: string): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { direction?: unknown } | null;
+  if (body?.direction !== "up" && body?.direction !== "down") {
+    return Response.json({ error: "Say whether to move it up or down." }, { status: 400 });
+  }
+  if (!app.queue.moveOwn(trackId, seatId, body.direction)) {
+    return Response.json({ error: "You can only swap between your own songs." }, { status: 409 });
+  }
+  app.publishRoom();
+  return new Response(null, { status: 204 });
 }
 
 async function search(app: App, query: string, who: string): Promise<Response> {

@@ -205,3 +205,39 @@ describe("TrackQueue.move", () => {
     expect(queue.tracks.map((t) => t.title)).toEqual(["Song 0", "Song 1", "Song 2"]);
   });
 });
+
+describe("TrackQueue.moveOwn", () => {
+  const song = (n: number) => ({ videoId: `own${String(n).padStart(8, "0")}`, title: `Song ${n}`, channel: "A", embeddable: true });
+
+  // Fair order puts these as: Emma 0, Jack 1, Emma 2, Jack 3, Emma 4.
+  function roundRobin() {
+    const queue = new TrackQueue();
+    const emma = { seatId: "emma", name: "Emma" };
+    const jack = { seatId: "jack", name: "Jack" };
+    queue.add(song(0), emma);
+    queue.add(song(2), emma);
+    queue.add(song(4), emma);
+    queue.add(song(1), jack);
+    queue.add(song(3), jack);
+    return queue;
+  }
+  const order = (queue: TrackQueue) => queue.tracks.map((t) => `${t.addedBy.name} ${t.title.slice(5)}`);
+
+  test("swaps with the person's own neighbouring song, leaving others in place", () => {
+    const queue = roundRobin();
+    expect(order(queue)).toEqual(["Emma 0", "Jack 1", "Emma 2", "Jack 3", "Emma 4"]);
+    const last = queue.tracks[4]!.id;
+    expect(queue.moveOwn(last, "emma", "up")).toBe(true);
+    expect(order(queue)).toEqual(["Emma 0", "Jack 1", "Emma 4", "Jack 3", "Emma 2"]);
+    expect(queue.moveOwn(last, "emma", "up")).toBe(true);
+    expect(order(queue)).toEqual(["Emma 4", "Jack 1", "Emma 0", "Jack 3", "Emma 2"]);
+  });
+
+  test("refuses past their own first or last song, and other people's songs", () => {
+    const queue = roundRobin();
+    expect(queue.moveOwn(queue.tracks[0]!.id, "emma", "up")).toBe(false);
+    expect(queue.moveOwn(queue.tracks[4]!.id, "emma", "down")).toBe(false);
+    expect(queue.moveOwn(queue.tracks[1]!.id, "emma", "down")).toBe(false);
+    expect(order(queue)).toEqual(["Emma 0", "Jack 1", "Emma 2", "Jack 3", "Emma 4"]);
+  });
+});

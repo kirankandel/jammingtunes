@@ -98,6 +98,20 @@ export class TrackQueue {
     return true;
   }
 
+  /**
+   * A guest's own reorder: swaps the song with that person's previous or next song, so their
+   * order changes but every slot (and everyone else's turn) stays where it was.
+   */
+  moveOwn(trackId: string, seatId: string, direction: "up" | "down"): boolean {
+    const own = this.#tracks.flatMap((track, index) => (track.addedBy.seatId === seatId ? [index] : []));
+    const at = own.findIndex((index) => this.#tracks[index]!.id === trackId);
+    const other = direction === "up" ? at - 1 : at + 1;
+    if (at === -1 || other < 0 || other >= own.length) return false;
+    const [from, to] = [own[at]!, own[other]!];
+    [this.#tracks[from], this.#tracks[to]] = [this.#tracks[to]!, this.#tracks[from]!];
+    return true;
+  }
+
   // Used on ban: everything the person queued goes with them.
   removeAllBy(seatId: string): number {
     const before = this.#tracks.length;

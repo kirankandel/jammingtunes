@@ -194,6 +194,38 @@
   color: var(--signal);
 }
 
+/* Your own songs' controls sit on a line under the text, so the title keeps its full width. */
+.track-actions {
+  grid-column: 3 / -1;
+  display: flex;
+  align-items: center;
+  margin: calc(-1 * var(--space-2)) 0 0 calc(-1 * var(--space-2));
+}
+
+.track-actions .track-remove {
+  margin-left: auto;
+}
+
+.track-move {
+  width: 32px;
+  height: 36px;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.track-move:hover,
+.track-move:focus-visible {
+  color: var(--ink);
+}
+
+/* Kept in place so the arrows line up from row to row. */
+.track-move:disabled {
+  visibility: hidden;
+}
+
 .room {
   padding-top: max(var(--space-5), env(safe-area-inset-top));
   padding-left: max(var(--space-5), env(safe-area-inset-left));
