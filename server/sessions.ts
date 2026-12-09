@@ -314,13 +314,14 @@ export class SessionStore {
   }
 
   // Revoking also unseats the person, so a leaked QR stops working everywhere at once.
-  revokeInvite(code: string): { revoked: boolean; unseated: Session | null } {
+  /** The invite's seat comes back even when nobody is sitting in it, so it can be forgotten too. */
+  revokeInvite(code: string): { revoked: false } | { revoked: true; seatId: string; unseated: Session | null } {
     const invite = this.#invites.get(code);
-    if (!invite) return { revoked: false, unseated: null };
+    if (!invite) return { revoked: false };
     this.#invites.delete(code);
     const seated = this.#findBySeatId(invite.seatId);
     if (seated) this.#remove(seated);
-    return { revoked: true, unseated: seated };
+    return { revoked: true, seatId: invite.seatId, unseated: seated };
   }
 
   listInvites(): InviteStatus[] {

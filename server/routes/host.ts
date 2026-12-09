@@ -115,10 +115,10 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
     return handleRevokeInvite(
       inviteCode,
       app.sessions,
-      (unseated) => {
-        app.sockets.kickGuest(unseated.tokenHash, "revoked");
-        app.rememberedDevices.forgetSeat(unseated.seatId);
-        if (app.cohosts.remove(unseated.seatId)) app.publishRoom();
+      (seatId, unseated) => {
+        if (unseated) app.sockets.kickGuest(unseated.tokenHash, "revoked");
+        app.rememberedDevices.forgetSeat(seatId);
+        if (app.cohosts.remove(seatId)) app.publishRoom();
       },
       app.onSessionsChanged,
     );

@@ -42,12 +42,14 @@ export async function handleCreateInvite(
 export function handleRevokeInvite(
   code: string,
   sessions: SessionStore,
-  onUnseated: (session: Session) => void,
+  // Called for every revoked invite, with whoever was using it if they were seated, so the seat's
+  // remembered devices and co-host role go even when the person is away.
+  onRevoked: (seatId: string, unseated: Session | null) => void,
   onChange: () => void,
 ): Response {
-  const { revoked, unseated } = sessions.revokeInvite(code);
-  if (!revoked) return Response.json({ error: "That invite doesn't exist." }, { status: 404 });
-  if (unseated) onUnseated(unseated);
+  const result = sessions.revokeInvite(code);
+  if (!result.revoked) return Response.json({ error: "That invite doesn't exist." }, { status: 404 });
+  onRevoked(result.seatId, result.unseated);
   onChange();
   return new Response(null, { status: 204 });
 }

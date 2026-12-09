@@ -151,6 +151,8 @@ describe("SessionStore personal invites", () => {
 
     const result = store.revokeInvite(invite.invite.code);
     expect(result.revoked).toBe(true);
+    if (!result.revoked) return;
+    expect(result.seatId).toBe(seated.session.seatId);
     expect(result.unseated?.tokenHash).toBe(seated.session.tokenHash);
     expect(store.findByToken(seated.token)).toBeNull();
     expect(store.join(invite.invite.code, "", "10.0.0.2")).toEqual({ ok: false, reason: "bad-code" });

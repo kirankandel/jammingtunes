@@ -14,13 +14,15 @@ const MAX_SUGGESTIONS = 6;
 export function mentionParts(text, people) {
   const named = people.filter((person) => person.name).sort((a, b) => b.name.length - a.name.length);
   if (named.length === 0 || !text.includes("@")) return [text];
-  const pattern = new RegExp(`@(${named.map((person) => escapeRegExp(person.name)).join("|")})(?![\\p{L}\\p{N}])`, "giu");
+  // One capture group per person, so the match itself says who was named; looking the name up
+  // again with a different case rule could miss (e.g. "İ"), and a missing person broke the chat.
+  const pattern = new RegExp(`@(?:${named.map((person) => `(${escapeRegExp(person.name)})`).join("|")})(?![\\p{L}\\p{N}])`, "giu");
   const parts = [];
   let last = 0;
   for (const match of text.matchAll(pattern)) {
-    const person = named.find((candidate) => candidate.name.toLocaleLowerCase() === match[1].toLocaleLowerCase());
+    const person = named[match.slice(1).findIndex((group) => group !== undefined)];
     if (match.index > last) parts.push(text.slice(last, match.index));
-    parts.push(person);
+    parts.push(person ?? match[0]);
     last = match.index + match[0].length;
   }
   if (last < text.length) parts.push(text.slice(last));

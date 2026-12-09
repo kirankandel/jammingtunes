@@ -81,3 +81,21 @@ describe("remembered devices", () => {
     expect(JSON.stringify(app.rememberedDevices.toSnapshot())).not.toContain(key);
   });
 });
+
+describe("revoking an invite", () => {
+  test("forgets the person's device even when they aren't in the room", async () => {
+    const invite = app.sessions.createInvite("Emma");
+    if (!invite.ok) throw new Error("Couldn't invite Emma");
+    const { code } = invite.invite;
+    const joined = await call("POST", "/api/join", { body: { code, name: "" } });
+    const device = `jt_device=${cookieValue(joined, "jt_device")}`;
+    const [emma] = app.sessions.listPeople();
+    app.sessions.kick(emma!.seatId); // gone from the room, but the device is still remembered
+
+    const { hostRoutes } = await import("./host");
+    const path = `/api/host/invites/${code}`;
+    const request = new Request(`http://localhost:3000${path}`, { method: "DELETE", headers: { Host: "localhost:3000" } });
+    expect((await hostRoutes({ request, pathname: path, ip: "127.0.0.1", seatToken: undefined, session: null, app }))?.status).toBe(204);
+    expect((await call("POST", "/api/rejoin", { cookie: device })).status).toBe(404);
+  });
+});

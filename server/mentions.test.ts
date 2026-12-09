@@ -32,3 +32,12 @@ describe("mentionParts", () => {
     expect(mentionParts("@JxRx hi", [dotted])).toEqual(["@JxRx hi"]);
   });
 });
+
+describe("mentionParts with unusual letters", () => {
+  test("never yields an empty mention, whatever the case folding", () => {
+    const isil = { seatId: "seat-isil", name: "İsil" };
+    const parts = mentionParts("hi @İsil and @isil and @İSİL", [isil]);
+    expect(parts.every((part) => typeof part === "string" || part.seatId === "seat-isil")).toBe(true);
+    expect(parts).toContain(isil);
+  });
+});
