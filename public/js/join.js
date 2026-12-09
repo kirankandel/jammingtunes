@@ -76,7 +76,7 @@ function clearError() {
 }
 
 async function join(event) {
-  event.preventDefault();
+  event?.preventDefault();
   clearError();
   submitButton.disabled = true;
 
@@ -174,6 +174,7 @@ function prefillFromInviteLink() {
   const params = new URLSearchParams(location.hash.slice(1));
   const code = params.get("code");
   if (!code || !/^\d{6}$/.test(code)) return false;
+  clearError();
 
   const invitedName = params.get("name")?.trim();
   if (invitedName) {
@@ -185,9 +186,21 @@ function prefillFromInviteLink() {
   }
 
   fillFrom(0, code);
-  if (invitedName) submitButton.focus();
   history.replaceState(null, "", location.pathname);
+  if (invitedName) joinWithInvite(invitedName);
   return true;
+}
+
+// A personal invite has everything needed, so there's nothing to confirm: join straight away. If
+// it fails (revoked, or a new session), the form stays with the error, as if Join had been tapped.
+async function joinWithInvite(invitedName) {
+  const lede = document.querySelector(".lede");
+  const welcome = lede.textContent;
+  lede.textContent = `Joining as ${invitedName}…`;
+  submitButton.disabled = true;
+  await join();
+  lede.textContent = welcome;
+  submitButton.focus();
 }
 
 // Sent here by the room when a seat no longer exists, typically because the host started a new session.
@@ -220,3 +233,5 @@ explainEndedSeat();
 digits[0].focus();
 // An invite link always shows the form, even on a seated device: it may be switching person.
 if (!prefillFromInviteLink()) skipIfAlreadySeated().catch(() => {});
+// Opening an invite link while already on this page changes only the #part, which doesn't reload.
+window.addEventListener("hashchange", prefillFromInviteLink);
