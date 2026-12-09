@@ -8,6 +8,7 @@ import { mentionParts, renderMentionParts } from "./mentions.js";
 import { downloadInviteCard, fetchInvite } from "./invite.js";
 import { initPeople, renderPeople, setCohosts } from "./people.js";
 import { displayTitle } from "./titles.js";
+import { formatTime } from "./format-time.js";
 import { createUndoableRemoval } from "./undo.js";
 import { attachHistory } from "./history.js";
 
@@ -353,11 +354,6 @@ function renderProgress(position, duration) {
   ui.progressFill.style.width = `${ratio * 100}%`;
   ui.timePosition.textContent = formatTime(position);
   ui.timeDuration.textContent = formatTime(duration);
-}
-
-function formatTime(totalSeconds) {
-  const seconds = Math.max(0, Math.floor(totalSeconds));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 // --- YouTube player --------------------------------------------------------

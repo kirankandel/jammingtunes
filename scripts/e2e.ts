@@ -92,6 +92,11 @@ await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, de
 await ph.cdp("Page.navigate", { url: GUEST + "/room.html" }); await Bun.sleep(3000);
 check("phone shows Emma's room", (await ph.ev(`document.getElementById("guest-name").textContent`)) === "Emma");
 check("phone lists who's in the room", /Jack/.test(await ph.ev(`document.getElementById("online-list").textContent`)));
+const times = async () => await ph.ev(`document.getElementById("now-times").hidden ? "hidden" : document.getElementById("now-position").textContent + "/" + document.getElementById("now-duration").textContent`);
+const firstTimes = await times();
+await Bun.sleep(2200);
+const laterTimes = await times();
+check("phone shows the song's time, counting up", /^\d+:\d\d\/\d+:\d\d$/.test(firstTimes) && firstTimes !== laterTimes && firstTimes.split("/")[1] !== "0:00", `${firstTimes} → ${laterTimes}`);
 
 // --- Flicker: list rows survive progress updates --------------------------------------------
 await ph.ev(`window.__added=0;new MutationObserver(r=>r.forEach(x=>window.__added+=x.addedNodes.length)).observe(document.getElementById("tracks"),{childList:true})`);

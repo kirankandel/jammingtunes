@@ -138,6 +138,20 @@
   background: var(--rule);
 }
 
+.progress-times {
+  display: flex;
+  justify-content: space-between;
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+
+.progress-times[hidden] {
+  display: none;
+}
+
 .progress-fill {
   display: block;
   width: 0;

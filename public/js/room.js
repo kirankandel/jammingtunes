@@ -2,6 +2,7 @@ import { attachSearch } from "./search.js";
 import { attachChat, nameTone } from "./chat.js";
 import { attachCohostPanel } from "./cohost.js";
 import { displayTitle } from "./titles.js";
+import { formatTime } from "./format-time.js";
 import { createUndoableRemoval } from "./undo.js";
 import { renderKeyed } from "./keyed-list.js";
 import { attachHistory } from "./history.js";
@@ -29,6 +30,9 @@ const nowArt = document.getElementById("now-art");
 const nowTitle = document.getElementById("now-title");
 const nowMeta = document.getElementById("now-meta");
 const nowProgress = document.getElementById("now-progress");
+const nowTimes = document.getElementById("now-times");
+const nowPosition = document.getElementById("now-position");
+const nowDuration = document.getElementById("now-duration");
 
 const STATUS_LABELS = { connecting: "Connecting", live: "Live", reconnecting: "Reconnecting", moved: "Seat moved" };
 
@@ -145,11 +149,15 @@ function applyProgress({ trackId, status, positionSeconds, durationSeconds }) {
 function tickProgress() {
   if (!nowPlaying || nowPlaying.durationSeconds <= 0 || nowPlaying.status === "needs-host") {
     nowProgress.style.width = "0%";
+    nowTimes.hidden = true;
     return;
   }
   const elapsed = nowPlaying.status === "playing" ? (performance.now() - nowReceivedAt) / 1000 : 0;
-  const ratio = Math.min((nowPlaying.positionSeconds + elapsed) / nowPlaying.durationSeconds, 1);
-  nowProgress.style.width = `${ratio * 100}%`;
+  const position = Math.min(nowPlaying.positionSeconds + elapsed, nowPlaying.durationSeconds);
+  nowProgress.style.width = `${(position / nowPlaying.durationSeconds) * 100}%`;
+  nowPosition.textContent = formatTime(position);
+  nowDuration.textContent = formatTime(nowPlaying.durationSeconds);
+  nowTimes.hidden = false;
 }
 
 function renderQueue(queue) {
