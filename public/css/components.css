@@ -545,8 +545,20 @@
   margin-bottom: var(--space-7);
 }
 
+/* A small dot marking the chat as live. */
+.chat-live::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: var(--space-2);
+  border-radius: 50%;
+  background: var(--signal);
+  vertical-align: 1px;
+}
+
 .chat-list {
-  max-height: 320px;
+  max-height: min(55vh, 460px);
   margin: 0 0 var(--space-3);
   padding: 0;
   overflow-y: auto;
@@ -576,12 +588,62 @@
   color: var(--ink-soft);
 }
 
-.chat-item.is-mine .chat-name {
-  color: var(--signal);
-}
+/* One colour per person, so a busy chat is easy to follow. */
+.name-tone-0 { color: #ff8a65; }
+.name-tone-1 { color: #f2c14e; }
+.name-tone-2 { color: #7bd389; }
+.name-tone-3 { color: #6ec6ff; }
+.name-tone-4 { color: #c39bff; }
+.name-tone-5 { color: #ff8fc7; }
 
 .chat-text {
   color: var(--ink);
+}
+
+.chat-item.is-emoji .chat-text {
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+.chat-empty {
+  margin: var(--space-3) 0 var(--space-4);
+  font-family: var(--font-display);
+  font-style: italic;
+  color: var(--ink-faint);
+}
+
+.chat-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.chat-quick button {
+  width: 44px;
+  height: 40px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  font-size: 20px;
+  cursor: pointer;
+  transition: transform 120ms var(--ease-out), border-color 120ms;
+}
+
+.chat-quick button:hover,
+.chat-quick button:focus-visible {
+  border-color: var(--ink);
+  transform: translateY(-2px);
+}
+
+.chat-quick button:active {
+  transform: scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-quick button {
+    transition: none;
+  }
 }
 
 /* Pinned to the row's corner so it never takes a line of its own. */

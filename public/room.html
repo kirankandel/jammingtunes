@@ -76,11 +76,14 @@
       </section>
 
       <section class="chat" aria-labelledby="chat-label">
-        <h2 class="section-label" id="chat-label"><span>Chat</span><span class="side">clears after 8 hours</span></h2>
+        <h2 class="section-label" id="chat-label"><span class="chat-live">Live chat</span><span class="side">clears after 8 hours</span></h2>
         <ol class="chat-list" id="chat-list" aria-live="polite" hidden></ol>
-        <p class="upnext-note" id="chat-empty">No messages yet. Say hi to the room.</p>
+        <p class="chat-empty" id="chat-empty">Quiet so far. Say hi, it shows up on the big screen too.</p>
         <form class="chat-form" id="chat-form" novalidate>
-          <div class="add-row">
+          <div class="chat-quick" role="group" aria-label="Quick reactions">
+            <button type="button" data-emoji="🔥">🔥</button><button type="button" data-emoji="🙌">🙌</button><button type="button" data-emoji="💃">💃</button><button type="button" data-emoji="🎉">🎉</button><button type="button" data-emoji="😂">😂</button><button type="button" data-emoji="❤️">❤️</button>
+          </div>
+                    <div class="add-row">
             <input class="add-input" id="chat-input" type="text" maxlength="300" enterkeyhint="send" autocomplete="off" placeholder="Say something" aria-label="Message" />
             <button class="add-button" type="submit">Send</button>
           </div>

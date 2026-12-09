@@ -1,5 +1,5 @@
 import { initHostTools, renderInvites, renderBackground } from "./host-tools.js";
-import { attachChat } from "./chat.js";
+import { attachChat, isEmojiOnly, nameTone } from "./chat.js";
 import { downloadInviteCard, fetchInvite } from "./invite.js";
 import { initPeople, renderPeople } from "./people.js";
 import { displayTitle } from "./titles.js";
@@ -624,9 +624,9 @@ function applyChat(messages, { announce }) {
 
 function showChatFloat(message) {
   const float = document.createElement("div");
-  float.className = "chat-float";
+  float.className = isEmojiOnly(message.text) ? "chat-float is-emoji" : "chat-float";
   float.append(
-    Object.assign(document.createElement("span"), { className: "chat-float-name", textContent: message.name }),
+    Object.assign(document.createElement("span"), { className: `chat-float-name ${nameTone(message.seatId)}`, textContent: message.name }),
     Object.assign(document.createElement("span"), { className: "chat-float-text", textContent: message.text }),
   );
   $("chat-layer").append(float);

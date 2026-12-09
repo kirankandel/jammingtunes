@@ -2,6 +2,22 @@
 // never as HTML, and the list only follows new messages while the reader is at the bottom.
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+// Matches the .name-tone-* colours in components.css.
+const NAME_TONES = 6;
+const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0f|\s)+$/u;
+const MAX_BIG_EMOJI_LENGTH = 16;
+
+/** True for short messages made only of emoji; those are shown large. */
+export function isEmojiOnly(text) {
+  return text.length <= MAX_BIG_EMOJI_LENGTH && EMOJI_ONLY.test(text);
+}
+
+/** The same person always gets the same name colour. */
+export function nameTone(seatId) {
+  let hash = 0;
+  for (const char of seatId) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+  return `name-tone-${hash % NAME_TONES}`;
+}
 // How close to the bottom (in pixels) still counts as "reading the latest".
 const FOLLOW_THRESHOLD_PX = 48;
 
@@ -13,10 +29,19 @@ const FOLLOW_THRESHOLD_PX = 48;
  * }} parts
  */
 export function attachChat({ list, empty, form, input, status, postUrl, mySeatId, deleteUrl }) {
-  form.addEventListener("submit", async (event) => {
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
     const text = input.value.trim();
     if (!text) return input.focus();
+    send(text, { clearInput: true });
+  });
+
+  form.querySelector(".chat-quick")?.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-emoji]");
+    if (button) send(button.dataset.emoji, { clearInput: false });
+  });
+
+  async function send(text, { clearInput }) {
     const sendButton = form.querySelector("button[type=submit]");
     sendButton.disabled = true;
     try {
@@ -27,7 +52,7 @@ export function attachChat({ list, empty, form, input, status, postUrl, mySeatId
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) return showStatus(body.error ?? "That message didn't send. Try again.");
-      input.value = "";
+      if (clearInput) input.value = "";
       status.hidden = true;
     } catch (error) {
       console.error(error);
@@ -35,7 +60,7 @@ export function attachChat({ list, empty, form, input, status, postUrl, mySeatId
     } finally {
       sendButton.disabled = false;
     }
-  });
+  }
 
   if (deleteUrl) {
     list.addEventListener("click", async (event) => {
@@ -70,9 +95,9 @@ export function attachChat({ list, empty, form, input, status, postUrl, mySeatId
 
 function renderMessage(message, mine, deletable) {
   const item = document.createElement("li");
-  item.className = mine ? "chat-item is-mine" : "chat-item";
+  item.className = ["chat-item", mine && "is-mine", isEmojiOnly(message.text) && "is-emoji"].filter(Boolean).join(" ");
   const name = Object.assign(document.createElement("span"), {
-    className: "chat-name",
+    className: `chat-name ${nameTone(message.seatId)}`,
     textContent: mine ? "You" : message.name,
   });
   const text = Object.assign(document.createElement("span"), { className: "chat-text", textContent: message.text });

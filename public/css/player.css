@@ -790,7 +790,12 @@ a.button-primary:hover,
 .chat-float-name {
   margin-right: var(--space-2);
   font-weight: 700;
-  color: var(--signal);
+}
+
+.chat-float.is-emoji .chat-float-text {
+  font-size: 40px;
+  line-height: 1;
+  vertical-align: middle;
 }
 
 @keyframes chat-float {
@@ -825,6 +830,33 @@ a.button-primary:hover,
   }
 }
 
-.chat .chat-list {
-  max-height: 260px;
+/* Up next and the live chat share the space under the video; chat stacks below on narrow screens. */
+.stage-lower {
+  display: grid;
+  gap: var(--space-7);
+  margin-top: var(--space-7);
+}
+
+.stage-lower .stage-upnext {
+  margin-top: 0;
+}
+
+@media (min-width: 1180px) {
+  .stage-lower {
+    grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr);
+    align-items: start;
+  }
+}
+
+.chat-panel {
+  margin-bottom: 0;
+}
+
+.chat-panel .chat-list {
+  height: 380px;
+  max-height: none;
+}
+
+.chat-panel .chat-list[hidden] {
+  display: none;
 }

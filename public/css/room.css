@@ -360,3 +360,7 @@
   font-size: 12px;
   color: var(--ink-soft);
 }
+
+.tracklist + .chat {
+  margin-top: var(--space-7);
+}
