@@ -246,7 +246,10 @@ nameInput.addEventListener("input", refreshState);
 prefillRememberedName();
 explainEndedSeat();
 digits[0].focus();
-// An invite link always shows the form, even on a seated device: it may be switching person.
-if (!prefillFromInviteLink()) skipIfAlreadySeated().catch(() => {});
+// A personal invite always shows the form, even on a seated device: it may be switching person.
+// The room's QR carries only the shared code, so a returning phone that scans it goes straight back in.
+const isPersonalInvite = new URLSearchParams(location.hash.slice(1)).has("name");
+prefillFromInviteLink();
+if (!isPersonalInvite) skipIfAlreadySeated().catch(() => {});
 // Opening an invite link while already on this page changes only the #part, which doesn't reload.
 window.addEventListener("hashchange", prefillFromInviteLink);
