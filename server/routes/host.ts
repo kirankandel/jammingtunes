@@ -6,7 +6,7 @@ import { MAX_SONG_MINUTES_LIMIT } from "../persistence";
 import { isHostRequest } from "../network";
 import { isAskKind } from "../playback-asks";
 import { handleBan, handleKick, handleRename, handleUnban } from "../people-api";
-import { handleAddTrack, handleHostRemoveTrack, HOST_IDENTITY } from "../queue-api";
+import { handleAddTrack, handleHostRemoveTrack, handleMoveSaved, handleRemoveSaved, HOST_IDENTITY } from "../queue-api";
 import type { App } from "../app";
 import type { RequestContext } from "./context";
 import { handleReaction } from "./guest";
@@ -22,6 +22,9 @@ const HOST_CHAT_MESSAGE_PATH = /^\/api\/host\/chat\/([\w-]+)$/;
 const HOST_COHOST_PATH = /^\/api\/host\/cohosts\/([\w-]+)$/;
 const CONTROL_ACTIONS = new Set(["pause", "resume", "skip", "volume"]);
 const HOST_TRACK_MOVE_PATH = /^\/api\/host\/queue\/([\w-]+)\/move$/;
+// The host's own saved list; co-hosts have their own, through the guest routes.
+const HOST_SAVED_PATH = /^\/api\/host\/saved\/([\w-]+)$/;
+const HOST_SAVED_MOVE_PATH = /^\/api\/host\/saved\/([\w-]+)\/move$/;
 
 /** Everything under /api/host/: answered for the host machine, and for active co-hosts within limits. */
 export function hostRoutes({ request, pathname, ip, session, app }: RequestContext): Promise<Response> | Response | null {
@@ -36,6 +39,14 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
     const refusal = cohostRefusal(method, pathname, (seatId) => app.cohosts.view(online).some((c) => c.seatId === seatId));
     if (refusal) return Response.json({ error: refusal }, { status: 403 });
   }
+
+  const savedId = HOST_SAVED_PATH.exec(pathname)?.[1];
+  const savedMoveId = HOST_SAVED_MOVE_PATH.exec(pathname)?.[1];
+  if ((savedId || savedMoveId) && !fromHostMachine) {
+    return Response.json({ error: "Only the host can change the host's saved songs." }, { status: 403 });
+  }
+  if (savedId && method === "DELETE") return handleRemoveSaved(savedId, HOST_IDENTITY.seatId, app.saved, app.publishRoom);
+  if (savedMoveId && method === "POST") return handleMoveSaved(request, savedMoveId, HOST_IDENTITY.seatId, app.saved, app.publishRoom);
 
   const cohostSeat = HOST_COHOST_PATH.exec(pathname)?.[1];
   if (cohostSeat && method === "POST") return appointCohost(app, cohostSeat);
@@ -67,7 +78,7 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
     return handleReaction(app, request, HOST_IDENTITY.seatId, HOST_IDENTITY.name);
   }
   if (pathname === "/api/host/queue" && method === "POST") {
-    return handleAddTrack(request, HOST_IDENTITY, app.queue, app.playback.current?.track ?? null, app.onQueueChanged);
+    return handleAddTrack(request, HOST_IDENTITY, app.queue, app.saved, app.playback.current?.track ?? null, app.onQueueChanged);
   }
   if (pathname === "/api/host/invites" && method === "GET") {
     return Response.json({ invites: listInviteViews(app.sessions, app.hostInviteBaseUrl()) });

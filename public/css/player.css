@@ -548,6 +548,44 @@ a.button-primary:hover,
   display: none;
 }
 
+/* Saved for later: the rest of the host's side, not pressed yet. Same rows as Up next, quieter:
+   dashed rules and dimmed art; only the song that goes in next keeps the signal colour. */
+.deck-saved {
+  margin-top: var(--space-6);
+}
+
+.deck-saved .section-label,
+.deck-saved-list li {
+  border-bottom-style: dashed;
+}
+
+.deck-saved-list .upnext-art {
+  opacity: 0.55;
+  filter: saturate(0.4);
+}
+
+.deck-saved-list .upnext-title {
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.deck-saved-list li[data-next="true"]::before {
+  content: "Next";
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--signal);
+}
+
+.deck-saved-list li[data-next="true"] .upnext-art {
+  opacity: 0.85;
+  filter: saturate(0.8);
+}
+
+.deck-saved-list li[data-next="true"] .upnext-title {
+  color: var(--ink);
+}
+
 /* Start overlay */
 .start {
   position: fixed;
@@ -859,7 +897,7 @@ a.button-primary:hover,
   grid-template-columns: minmax(0, 1fr);
 }
 
-[data-tv="true"] :is(.sidebar, .mode-switch, .controls, .asks, .deck-reactions, .chat-panel, .upnext-actions, .upnext-note, .history) {
+[data-tv="true"] :is(.sidebar, .mode-switch, .controls, .asks, .deck-reactions, .chat-panel, .upnext-actions, .upnext-note, .history, .deck-saved) {
   display: none;
 }
 

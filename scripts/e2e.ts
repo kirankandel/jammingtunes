@@ -55,8 +55,11 @@ jws.onmessage = (e) => { const m = JSON.parse(e.data as string); if (m.room) { j
 // --- Queue rules ---------------------------------------------------------------------------
 const vids = ["fJ9rUzIMcZQ", "hTWKbfoikeg", "kJQP7kiw5Fk", "JGwWNGJdvx8", "60ItHLz5WEA", "RgKAFK5djSk", "CevxZvSJLk8", "OPf0YbXqDm0"];
 for (const v of vids.slice(0, 4)) await E("POST", "/api/queue", { link: v });
-const fifth = await E("POST", "/api/queue", { link: vids[4] });
-check("a guest can have at most 4 songs waiting", fifth.status >= 400, `5th add → ${fifth.status}`);
+// Past the cap of 4, a song is saved for later instead of queued; it goes in when one of hers plays.
+const savedVid = "9bZkp7q19f0";
+const fifth = await E("POST", "/api/queue", { link: savedVid });
+const fifthBody = await fifth.json();
+check("a guest's 5th song is saved for later, not queued", fifth.status === 202 && fifthBody.saved?.videoId === savedVid, `5th add → ${fifth.status}`);
 for (const v of vids.slice(4, 6)) await K("POST", "/api/queue", { link: v });
 await host("POST", "/api/host/queue", { link: vids[6] });
 await Bun.sleep(300);
@@ -80,6 +83,10 @@ await deck.cdp("Page.navigate", { url: HOST + "/player.html" }); await Bun.sleep
 await deck.ev(`localStorage.clear()`);
 await deck.ev(`[...document.querySelectorAll("button")].find(b=>/Start the session/.test(b.textContent))?.click()`); await Bun.sleep(7000);
 check("deck starts playing the first song", jackRoom.nowPlaying?.status === "playing", jackRoom.nowPlaying?.track.title.slice(0, 30));
+check(
+  "when her song plays, Emma's saved song joins Up next",
+  jackRoom.nowPlaying?.track.addedBy.name === "Emma" && jackRoom.queue.some((t: any) => t.videoId === savedVid && t.addedBy.name === "Emma"),
+);
 const gap = await deck.ev(`(()=>{const [a,b]=[...document.querySelectorAll(".mode-option")].map(o=>o.getBoundingClientRect()); return Math.round(b.left-a.right)})()`);
 check("mode switch options have a gap between them", gap >= 3, `${gap}px`);
 

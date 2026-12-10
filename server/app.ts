@@ -15,11 +15,12 @@ import { PlaybackAsks } from "./playback-asks";
 import { PlaylistReader } from "./playlist";
 import { HOST_IDENTITY } from "./queue-api";
 import { TrackQueue } from "./queue";
+import { SavedForLater } from "./saved";
 import { ReactionLimiter, ReactionTally } from "./reactions";
 import { SearchLimiter, SongSearch } from "./search";
 import { SkipVotes } from "./skip-votes";
 import { createAccessCode, SessionStore, type Session, type SharedCodePolicy } from "./sessions";
-import { SocketRegistry, type RoomState } from "./sockets";
+import { SocketRegistry, type RoomState, type ServerMessage } from "./sockets";
 
 // Suspensions lift, join requests and chat messages expire on their own; whoever shows them is
 // refreshed when that happens.
@@ -41,6 +42,7 @@ export class App {
   readonly sessions = new SessionStore(createAccessCode());
   readonly sockets = new SocketRegistry();
   readonly queue = new TrackQueue();
+  readonly saved = new SavedForLater();
   readonly background = new BackgroundList();
   readonly playback = new Playback(this.queue, Date.now, this.background, (videoId) => this.reactions.view(videoId).love.length);
   readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES };
@@ -83,6 +85,7 @@ export class App {
     this.joinRequests.clear();
     this.sessions.reset(createAccessCode());
     this.queue.clear();
+    this.saved.clear();
     this.background.clear();
     this.playback.clear();
     this.chat.clear();
@@ -169,13 +172,36 @@ export class App {
     this.#publishQueued = true;
     queueMicrotask(() => {
       this.#publishQueued = false;
+      this.#refillFromSaved();
       this.sockets.broadcastRoom(this.roomState());
+      this.#pushSaved();
       this.pushPeople();
       if (this.#settleAsks()) this.pushAsks();
       this.saver.schedule();
     });
   };
   #publishQueued = false;
+
+  // Anything that frees a slot (a song played, skipped or removed) ends in publishRoom, so this is
+  // the one place saved songs move into the queue.
+  #refillFromSaved(): void {
+    const { promoted, dropped } = this.saved.refill(this.queue, this.playback.current?.track ?? null);
+    for (const track of dropped) this.#sendTo(track.addedBy.seatId, { type: "saved-dropped", title: track.title });
+    if (promoted.length > 0 && this.sockets.hasReadyPlayer) this.playback.startIfIdle();
+  }
+
+  // Each list is private, so it goes only to its owner: the deck for the host, the phone for a guest.
+  #pushSaved(): void {
+    this.sockets.sendToPlayer({ type: "saved", saved: this.saved.listFor(HOST_IDENTITY.seatId) });
+    for (const seatId of this.sockets.onlineSeatIds()) {
+      this.sockets.sendToSeats(new Set([seatId]), { type: "saved", saved: this.saved.listFor(seatId) });
+    }
+  }
+
+  #sendTo(seatId: string, message: ServerMessage): void {
+    if (seatId === HOST_IDENTITY.seatId) this.sockets.sendToPlayer(message);
+    else this.sockets.sendToSeats(new Set([seatId]), message);
+  }
 
   // Guests' requests to the host; the deck and active co-hosts show them.
   pushAsks = (): void => {
@@ -197,6 +223,7 @@ export class App {
   onPersonRenamed = (person: Session): void => {
     this.sockets.renameGuest(person.tokenHash, person.name);
     this.queue.renameOwner(person.seatId, person.name);
+    this.saved.renameOwner(person.seatId, person.name);
     this.rememberedDevices.rename(person.seatId, person.name);
     this.playback.renameOwner(person.seatId, person.name);
     this.onSessionsChanged();
@@ -213,6 +240,7 @@ export class App {
     this.rememberedDevices.forgetSeat(person.seatId);
     if (action === "ban") {
       this.queue.removeAllBy(person.seatId);
+      this.saved.removeAllBy(person.seatId);
       if (this.chat.removeAllBy(person.seatId)) this.publishChat();
     }
     this.onSessionsChanged();
@@ -262,6 +290,7 @@ export class App {
     return {
       sessions: this.sessions.toSnapshot(),
       queue: [...this.queue.tracks],
+      saved: this.saved.toSnapshot(),
       playback: this.playback.toSnapshot(),
       settings: { ...this.settings },
       background: this.background.toSnapshot(),
@@ -275,6 +304,7 @@ export class App {
     if (!snapshot) return false;
     this.sessions.restore(snapshot.sessions);
     this.queue.restore(snapshot.queue);
+    this.saved.restore(snapshot.saved);
     this.playback.restore(snapshot.playback);
     Object.assign(this.settings, snapshot.settings);
     this.background.restore(snapshot.background);

@@ -1,9 +1,10 @@
 import { MAX_QUEUED_PER_PERSON, type AddFailure, type QueuedTrack, type TrackQueue } from "./queue";
+import { MAX_SAVED_PER_PERSON, type SavedForLater, type SaveFailure } from "./saved";
 import { lookupVideo, parseVideoId, type LookupResult } from "./youtube";
 
 type LookupFailure = Extract<LookupResult, { ok: false }>["reason"];
 
-const FAILURES: Record<AddFailure | LookupFailure | "bad-link" | "now-playing", { status: number; message: string }> = {
+const FAILURES: Record<AddFailure | SaveFailure | LookupFailure | "bad-link" | "now-playing", { status: number; message: string }> = {
   "bad-link": { status: 400, message: "That doesn't look like a YouTube link." },
   "not-found": { status: 404, message: "YouTube couldn't find that video." },
   unavailable: { status: 422, message: "That video is private or unavailable." },
@@ -14,6 +15,11 @@ const FAILURES: Record<AddFailure | LookupFailure | "bad-link" | "now-playing", 
   "too-many-queued": {
     status: 409,
     message: `You have ${MAX_QUEUED_PER_PERSON} songs waiting. Add another once one has played.`,
+  },
+  "already-saved": { status: 409, message: "That song is already in your saved list." },
+  "saved-full": {
+    status: 409,
+    message: `You have ${MAX_SAVED_PER_PERSON} songs saved for later. Add more once some have gone in.`,
   },
 };
 
@@ -29,6 +35,7 @@ export async function handleAddTrack(
   request: Request,
   addedBy: QueuedTrack["addedBy"],
   queue: TrackQueue,
+  saved: SavedForLater,
   playing: QueuedTrack | null,
   onChange: () => void,
 ): Promise<Response> {
@@ -41,6 +48,13 @@ export async function handleAddTrack(
   if (!lookup.ok) return failure(lookup.reason);
 
   const added = queue.add(lookup.video, addedBy, playing?.addedBy.seatId ?? null);
+  // At the cap, the song waits in the person's own list and goes in when one of theirs has played.
+  if (!added.ok && added.reason === "too-many-queued") {
+    const kept = saved.save(lookup.video, addedBy);
+    if (!kept.ok) return failure(kept.reason);
+    onChange();
+    return Response.json({ saved: kept.track, savedCount: saved.listFor(addedBy.seatId).length }, { status: 202 });
+  }
   if (!added.ok) return failure(added.reason);
 
   onChange();
@@ -57,6 +71,30 @@ export function handleHostRemoveTrack(trackId: string, queue: TrackQueue, onChan
 export function handleRemoveTrack(trackId: string, seatId: string, queue: TrackQueue, onChange: () => void): Response {
   if (!queue.remove(trackId, seatId)) {
     return Response.json({ error: "That track isn't yours to remove, or it's already gone." }, { status: 404 });
+  }
+  onChange();
+  return new Response(null, { status: 204 });
+}
+
+export function handleRemoveSaved(trackId: string, seatId: string, saved: SavedForLater, onChange: () => void): Response {
+  if (!saved.remove(trackId, seatId)) return Response.json({ error: "That song is no longer saved." }, { status: 404 });
+  onChange();
+  return new Response(null, { status: 204 });
+}
+
+export async function handleMoveSaved(
+  request: Request,
+  trackId: string,
+  seatId: string,
+  saved: SavedForLater,
+  onChange: () => void,
+): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { direction?: unknown } | null;
+  if (body?.direction !== "up" && body?.direction !== "down") {
+    return Response.json({ error: "Say whether to move it up or down." }, { status: 400 });
+  }
+  if (!saved.move(trackId, seatId, body.direction)) {
+    return Response.json({ error: "That song can't move further." }, { status: 409 });
   }
   onChange();
   return new Response(null, { status: 204 });

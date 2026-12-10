@@ -56,7 +56,10 @@ export type ServerMessage =
   | { type: "people"; people: PeopleView | CohostPeopleView }
   | { type: "renamed"; name: string }
   | { type: "reaction"; reaction: Reaction; name: string }
-  | { type: "kicked"; reason: KickReason };
+  | { type: "kicked"; reason: KickReason }
+  // Private to one person: their songs saved past the queue cap, and any that had to be dropped.
+  | { type: "saved"; saved: readonly QueuedTrack[] }
+  | { type: "saved-dropped"; title: string };
 
 // "removed" covers both kick and ban: the guest isn't told which, so a ban isn't advertised.
 export type KickReason = "taken-over" | "revoked" | "session-ended" | "removed";

@@ -255,6 +255,83 @@ async function moveOwnTrack(event) {
   }
 }
 
+// --- Saved for later (songs past your queue cap; private to this person) ---
+
+const savedSection = document.getElementById("saved");
+const savedTracksEl = document.getElementById("saved-tracks");
+const savedCount = document.getElementById("saved-count");
+
+function renderSaved(saved) {
+  savedSection.hidden = saved.length === 0;
+  savedCount.textContent = saved.length === 1 ? "1 song" : `${saved.length} songs`;
+  renderKeyed(savedTracksEl, saved, {
+    key: (track) => track.id,
+    signature: (track, index) => [track, index, saved.length],
+    render: (track, index) => renderSavedTrack(track, index, saved.length),
+  });
+}
+
+function renderSavedTrack(track, index, total) {
+  const item = element("li", "track saved-track");
+  // The first one is what goes in next, so it says so; the rest only need their place.
+  const marker = index === 0 ? element("span", "track-number saved-next", "Next") : element("span", "track-number", String(index + 1).padStart(2, "0"));
+
+  const art = element("img", "track-art");
+  art.src = `https://i.ytimg.com/vi/${encodeURIComponent(track.videoId)}/mqdefault.jpg`;
+  art.alt = "";
+  art.loading = "lazy";
+
+  const text = element("div");
+  const title = element("p", "track-title", displayTitle(track.title));
+  title.title = track.title;
+  text.append(title, element("p", "track-meta", track.channel));
+
+  const remove = element("button", "track-remove", "Remove");
+  remove.type = "button";
+  remove.dataset.savedRemove = track.id;
+  remove.setAttribute("aria-label", `Remove ${track.title} from saved for later`);
+  const actions = element("div", "track-actions");
+  actions.append(savedMoveButton(track, "up", index === 0), savedMoveButton(track, "down", index === total - 1), remove);
+
+  item.append(marker, art, text, actions);
+  return item;
+}
+
+function savedMoveButton(track, direction, atEnd) {
+  const button = element("button", "track-move", direction === "up" ? "↑" : "↓");
+  button.type = "button";
+  button.disabled = atEnd;
+  button.dataset.savedMove = track.id;
+  button.dataset.direction = direction;
+  button.setAttribute("aria-label", `Move ${track.title} ${direction === "up" ? "earlier" : "later"} in saved for later`);
+  return button;
+}
+
+async function changeSaved(event) {
+  const button = event.target.closest("button[data-saved-move], button[data-saved-remove]");
+  if (!button) return;
+  const id = button.dataset.savedMove ?? button.dataset.savedRemove;
+  const isMove = Boolean(button.dataset.savedMove);
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/saved/${encodeURIComponent(id)}${isMove ? "/move" : ""}`, {
+      method: isMove ? "POST" : "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: isMove ? JSON.stringify({ direction: button.dataset.direction }) : undefined,
+    });
+    if (!response.ok) {
+      showAddMessage((await response.json().catch(() => null))?.error ?? "Couldn't change your saved songs.", "error");
+      button.disabled = false;
+    }
+  } catch (error) {
+    console.error(error);
+    showAddMessage("Couldn't reach the host to change your saved songs.", "error");
+    button.disabled = false;
+  }
+}
+
+savedTracksEl.addEventListener("click", changeSaved);
+
 function element(tag, className = "", text = "") {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -289,7 +366,11 @@ async function addTrack(event) {
       return;
     }
     linkInput.value = "";
-    showAddMessage(`Added “${displayTitle(body.track.title)}”. ${addsLeftText(body.remainingAdds)}`);
+    if (body.saved) {
+      showAddMessage(`Saved “${displayTitle(body.saved.title)}” for later. It joins Up next when one of yours has played.`);
+    } else {
+      showAddMessage(`Added “${displayTitle(body.track.title)}”. ${addsLeftText(body.remainingAdds)}`);
+    }
   } catch {
     showAddMessage("Couldn't reach the host. Check you're on the same Wi-Fi.", "error");
   } finally {
@@ -333,6 +414,10 @@ function handleMessage(event) {
     cohostPanel.renderAsks(message.asks);
   } else if (message.type === "room") {
     renderRoom(message.room);
+  } else if (message.type === "saved") {
+    renderSaved(message.saved);
+  } else if (message.type === "saved-dropped") {
+    showAddMessage(`“${displayTitle(message.title)}” came off your saved list: someone else queued it first.`);
   } else if (message.type === "renamed") {
     guestName.textContent = message.name;
     rememberName(message.name);
@@ -581,7 +666,7 @@ document.getElementById("skip-vote-button").addEventListener("click", voteToSkip
 // Everyone can have only a few songs waiting; say how many are left so the limit never comes
 // as a surprise.
 function addsLeftText(remaining) {
-  if (remaining === 0) return "That's your last add for now.";
+  if (remaining === 0) return "Anything more you add is saved for later.";
   return `You can add ${remaining} more ${remaining === 1 ? "song" : "songs"} for now.`;
 }
 

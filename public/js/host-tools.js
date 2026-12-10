@@ -79,7 +79,10 @@ async function addTrackAsHost(event) {
     const { ok, body } = await postJson("/api/host/queue", { link });
     if (!ok) return showMessage("add-message", body.error, "error");
     input.value = "";
-    const left = body.remainingAdds === 0 ? "That's your last add for now." : `${body.remainingAdds} more for now.`;
+    if (body.saved) {
+      return showMessage("add-message", `Saved “${displayTitle(body.saved.title)}” for later. It joins Up next when one of yours has played.`);
+    }
+    const left = body.remainingAdds === 0 ? "Anything more you add is saved for later." : `${body.remainingAdds} more for now.`;
     showMessage("add-message", `Added “${displayTitle(body.track.title)}”. ${left}`);
   } catch (error) {
     console.error(error);
@@ -207,7 +210,7 @@ async function postJson(url, payload) {
   return { ok: response.ok, body: await response.json() };
 }
 
-function showMessage(id, text, tone = "info") {
+export function showMessage(id, text, tone = "info") {
   const element = $(id);
   element.textContent = text;
   element.dataset.tone = tone;

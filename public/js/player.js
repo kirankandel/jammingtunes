@@ -1,4 +1,4 @@
-import { initHostTools, renderInvites, renderBackground } from "./host-tools.js";
+import { initHostTools, renderInvites, renderBackground, showMessage } from "./host-tools.js";
 import { attachAsks } from "./asks.js";
 import { renderKeyed } from "./keyed-list.js";
 import { attachTabs } from "./tabs.js";
@@ -131,6 +131,10 @@ function connect() {
       loadInvite().then(() => room && renderSharing(room.sharedQr));
     } else if (message.type === "room") {
       applyRoom(message.room);
+    } else if (message.type === "saved") {
+      renderSaved(message.saved);
+    } else if (message.type === "saved-dropped") {
+      showMessage("add-message", `“${displayTitle(message.title)}” came off your saved list: someone else queued it first.`);
     } else if (message.type === "invites") {
       renderInvites(message.invites);
     } else if (message.type === "reaction") {
@@ -274,6 +278,79 @@ function renderUpNext(queue) {
     },
   });
 }
+
+// --- Saved for later: the host's own songs past the cap, private to the deck ---
+
+const savedSection = $("deck-saved");
+const savedList = $("deck-saved-list");
+
+function renderSaved(saved) {
+  savedSection.hidden = saved.length === 0;
+  $("deck-saved-count").textContent = saved.length === 1 ? "1 song" : `${saved.length} songs`;
+  renderKeyed(savedList, saved, {
+    key: (track) => track.id,
+    signature: (track, index) => [track, index, saved.length],
+    render: (track, index) => {
+      const item = document.createElement("li");
+      // The one that goes in next says so in place of its number.
+      if (index === 0) item.dataset.next = "true";
+      const art = Object.assign(document.createElement("img"), {
+        className: "upnext-art",
+        src: `https://i.ytimg.com/vi/${encodeURIComponent(track.videoId)}/mqdefault.jpg`,
+        alt: "",
+        loading: "lazy",
+      });
+      const text = document.createElement("div");
+      text.append(
+        Object.assign(document.createElement("div"), { className: "upnext-title", textContent: displayTitle(track.title), title: track.title }),
+        Object.assign(document.createElement("div"), { className: "upnext-meta", textContent: track.channel }),
+      );
+      const remove = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: "Remove" });
+      remove.dataset.savedRemove = track.id;
+      remove.setAttribute("aria-label", `Remove ${track.title} from saved for later`);
+      const actions = document.createElement("div");
+      actions.className = "upnext-actions";
+      actions.append(savedMoveButton(track, "up", index === 0), savedMoveButton(track, "down", index === saved.length - 1), remove);
+      item.append(art, text, actions);
+      return item;
+    },
+  });
+}
+
+function savedMoveButton(track, direction, atEnd) {
+  const button = Object.assign(document.createElement("button"), {
+    type: "button",
+    className: "text-button move-button",
+    textContent: direction === "up" ? "↑" : "↓",
+    disabled: atEnd,
+  });
+  button.dataset.savedMove = track.id;
+  button.dataset.direction = direction;
+  button.setAttribute("aria-label", `Move ${track.title} ${direction === "up" ? "earlier" : "later"} in saved for later`);
+  return button;
+}
+
+async function changeSaved(event) {
+  const button = event.target.closest("button[data-saved-move], button[data-saved-remove]");
+  if (!button) return;
+  const id = button.dataset.savedMove ?? button.dataset.savedRemove;
+  const isMove = Boolean(button.dataset.savedMove);
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/host/saved/${encodeURIComponent(id)}${isMove ? "/move" : ""}`, {
+      method: isMove ? "POST" : "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: isMove ? JSON.stringify({ direction: button.dataset.direction }) : undefined,
+    });
+    if (!response.ok) throw new Error(`Changing a saved song failed with ${response.status}`);
+  } catch (error) {
+    console.error(error);
+    showMessage("add-message", "Couldn't change your saved songs.", "error");
+    button.disabled = false;
+  }
+}
+
+savedList.addEventListener("click", changeSaved);
 
 // The host can override the fair order, one step at a time.
 function moveButton(track, direction, atEnd) {

@@ -4,13 +4,15 @@ import { handleMe } from "../http";
 import { isAskKind, type AskKind } from "../playback-asks";
 import { buildInvite, inviteBaseUrl } from "../invite";
 import { isHostRequest, joinUrls } from "../network";
-import { handleAddTrack, handleRemoveTrack } from "../queue-api";
+import { handleAddTrack, handleMoveSaved, handleRemoveSaved, handleRemoveTrack } from "../queue-api";
 import { isReaction } from "../reactions";
 import { MAX_QUERY_LENGTH } from "../search";
 import type { RequestContext } from "./context";
 
 const TRACK_PATH = /^\/api\/queue\/([\w-]+)$/;
 const TRACK_MOVE_PATH = /^\/api\/queue\/([\w-]+)\/move$/;
+const SAVED_PATH = /^\/api\/saved\/([\w-]+)$/;
+const SAVED_MOVE_PATH = /^\/api\/saved\/([\w-]+)\/move$/;
 const JOIN_FIRST = () => Response.json({ error: "Join the session first." }, { status: 401 });
 
 /** What a seated guest can do: who am I, the shared QR, search, and their own songs. */
@@ -58,12 +60,21 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
     return voteToSkip(app, session.seatId);
   }
 
+  if (pathname.startsWith("/api/saved/")) {
+    if (!session) return JOIN_FIRST();
+    const savedId = SAVED_PATH.exec(pathname)?.[1];
+    if (savedId && request.method === "DELETE") return handleRemoveSaved(savedId, session.seatId, app.saved, app.publishRoom);
+    const savedMoveId = SAVED_MOVE_PATH.exec(pathname)?.[1];
+    if (savedMoveId && request.method === "POST") return handleMoveSaved(request, savedMoveId, session.seatId, app.saved, app.publishRoom);
+    return null;
+  }
+
   if (!pathname.startsWith("/api/queue")) return null;
   if (!session) return JOIN_FIRST();
 
   if (pathname === "/api/queue" && request.method === "POST") {
     const addedBy = { seatId: session.seatId, name: session.name };
-    return handleAddTrack(request, addedBy, app.queue, app.playback.current?.track ?? null, app.onQueueChanged);
+    return handleAddTrack(request, addedBy, app.queue, app.saved, app.playback.current?.track ?? null, app.onQueueChanged);
   }
   const trackId = TRACK_PATH.exec(pathname)?.[1];
   if (trackId && request.method === "DELETE") {

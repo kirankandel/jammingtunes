@@ -275,6 +275,58 @@
   visibility: hidden;
 }
 
+/* Saved for later: the rest of your side, not pressed yet. Same row anatomy as Up next so the
+   controls work the same, but quieter: dashed rules and dimmed art read as "waiting", and only
+   the song that goes in next keeps the signal colour. */
+.saved {
+  margin-top: var(--space-6);
+}
+
+.saved .section-label {
+  border-bottom-style: dashed;
+}
+
+.saved-note {
+  max-width: 52ch;
+  margin: 0 0 var(--space-2);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-faint);
+}
+
+.saved-track {
+  border-bottom-style: dashed;
+}
+
+.saved-track .track-art {
+  opacity: 0.55;
+  filter: saturate(0.4);
+  transition:
+    opacity 200ms var(--ease-out),
+    filter 200ms var(--ease-out);
+}
+
+.saved-track .track-title {
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.saved-track:first-child .track-art {
+  opacity: 0.85;
+  filter: saturate(0.8);
+}
+
+.saved-track:first-child .track-title {
+  color: var(--ink);
+}
+
+.saved-next {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--signal);
+}
+
 .room {
   padding-top: max(var(--space-5), env(safe-area-inset-top));
   padding-left: max(var(--space-5), env(safe-area-inset-left));

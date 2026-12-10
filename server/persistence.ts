@@ -36,6 +36,8 @@ export interface Snapshot {
   cohosts?: string[];
   // Devices that skip the code; missing in sessions saved before they existed.
   rememberedDevices?: RememberedDevice[];
+  // Songs saved past each person's queue cap; missing in sessions saved before they existed.
+  saved?: QueuedTrack[];
 }
 
 // Per-user app data, not next to the program: a single-file executable may live somewhere
