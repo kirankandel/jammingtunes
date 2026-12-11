@@ -600,6 +600,17 @@ a.button-primary:hover,
   font-family: var(--font-mono);
 }
 
+.everyone-saved-person .approve-all {
+  margin-left: var(--space-2);
+}
+
+.saved-approved {
+  padding: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
 .everyone-saved-person .deck-saved-list li {
   padding-left: var(--space-3);
 }

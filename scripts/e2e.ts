@@ -201,6 +201,24 @@ check("Emma's phone drops the song and says the host removed it", (await ph.ev(`
 const coHostTry = await E("DELETE", "/api/host/everyone-saved/anything");
 check("a guest can't remove anyone's saved songs", coHostTry.status === 403, `→ ${coHostTry.status}`);
 
+// With approval on, a saved song stays put when a slot opens, until the host approves it.
+await deck.ev(`document.getElementById("tab-settings").click()`); await Bun.sleep(200);
+await deck.ev(`document.getElementById("approve-saved-toggle").click()`); await Bun.sleep(800);
+check("the host turns on approval for saved songs", jackRoom.approveSaved === true);
+const waitingSong = await E("POST", "/api/queue", { link: vids[7] });
+const emmaQueued = (jackRoom.queue as any[]).filter((t) => t.addedBy.name === "Emma");
+await E("DELETE", `/api/queue/${emmaQueued.at(-1).id}`); await Bun.sleep(1000);
+const queuedVideoIds = () => (jackRoom.queue as any[]).map((t) => t.videoId);
+check("an unapproved saved song stays saved when a slot opens", waitingSong.status === 202 && !queuedVideoIds().includes(vids[7]));
+check("Emma's phone says it's waiting for the host", /Waiting for the host/.test(await ph.ev(`document.getElementById("saved-tracks").textContent`)));
+check("the deck counts it as waiting", /1 waiting/.test(await deck.ev(`document.getElementById("everyone-saved-count").textContent`)));
+await deck.ev(`(()=>{const f=document.getElementById("everyone-saved"); f.open=true; const g=${emmaGroup}; g.open=true;})()`); await Bun.sleep(200);
+check("the deck offers Approve all and Approve", (await deck.ev(`[...${emmaGroup}.querySelectorAll("button")].map(b=>b.textContent).join()`)) === "Approve all,Approve,Remove");
+await deck.ev(`${emmaGroup}.querySelector("button[data-approve-saved]").click()`); await Bun.sleep(1200);
+check("approving moves it into Up next", queuedVideoIds().includes(vids[7]));
+await deck.ev(`document.getElementById("approve-saved-toggle").click()`); await Bun.sleep(800);
+check("the host turns approval off again", jackRoom.approveSaved === false);
+
 // --- Co-hosts ---------------------------------------------------------------------------------
 const people = await (await host("GET", "/api/host/people")).json();
 const emmaSeat = people.people.find((p: any) => p.name === "Emma").seatId;

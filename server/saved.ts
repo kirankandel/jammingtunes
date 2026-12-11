@@ -16,21 +16,26 @@ export interface RefillResult {
   dropped: QueuedTrack[];
 }
 
+// approved: set by the host; only checked while the host requires approval.
+export interface SavedTrack extends QueuedTrack {
+  approved?: boolean;
+}
+
 export interface SavedList {
   seatId: string;
   name: string;
-  tracks: readonly QueuedTrack[];
+  tracks: readonly SavedTrack[];
 }
 
 export class SavedForLater {
-  readonly #bySeat = new Map<string, QueuedTrack[]>();
+  readonly #bySeat = new Map<string, SavedTrack[]>();
   readonly #now: () => number;
 
   constructor(now: () => number = Date.now) {
     this.#now = now;
   }
 
-  listFor(seatId: string): readonly QueuedTrack[] {
+  listFor(seatId: string): readonly SavedTrack[] {
     return this.#bySeat.get(seatId) ?? [];
   }
 
@@ -40,7 +45,7 @@ export class SavedForLater {
   }
 
   /** The saved song with this ID, whoever's list it is in. */
-  find(trackId: string): QueuedTrack | null {
+  find(trackId: string): SavedTrack | null {
     for (const list of this.#bySeat.values()) {
       const track = list.find((saved) => saved.id === trackId);
       if (track) return track;
@@ -55,6 +60,23 @@ export class SavedForLater {
     const track: QueuedTrack = { ...video, id: randomUUID(), addedBy, addedAt: this.#now() };
     this.#bySeat.set(addedBy.seatId, [...list, track]);
     return { ok: true, track };
+  }
+
+  /** False when the song isn't saved or was already approved. */
+  approve(trackId: string): boolean {
+    const track = this.find(trackId);
+    if (!track || track.approved) return false;
+    const list = this.listFor(track.addedBy.seatId);
+    this.#setList(track.addedBy.seatId, list.map((saved) => (saved.id === trackId ? { ...saved, approved: true } : saved)));
+    return true;
+  }
+
+  /** Approves everything in one person's list; false when nothing was waiting. */
+  approveAll(seatId: string): boolean {
+    const list = this.listFor(seatId);
+    if (list.every((track) => track.approved)) return false;
+    this.#setList(seatId, list.map((track) => ({ ...track, approved: true })));
+    return true;
   }
 
   remove(trackId: string, seatId: string): boolean {
@@ -75,23 +97,30 @@ export class SavedForLater {
     return true;
   }
 
-  /** Moves saved songs into the queue for everyone who has room again. */
-  refill(queue: TrackQueue, playing: QueuedTrack | null): RefillResult {
+  /**
+   * Moves saved songs into the queue for everyone who has room again. For people whose songs need
+   * approval, their first approved song goes in, and songs still waiting keep their place.
+   */
+  refill(queue: TrackQueue, playing: QueuedTrack | null, needsApproval: (seatId: string) => boolean = () => false): RefillResult {
     const result: RefillResult = { promoted: [], dropped: [] };
     for (const [seatId, list] of this.#bySeat) {
       const remaining = [...list];
-      while (remaining.length > 0) {
-        const next = remaining[0]!;
+      const requireApproval = needsApproval(seatId);
+      for (;;) {
+        const index = requireApproval ? remaining.findIndex((track) => track.approved) : remaining.length > 0 ? 0 : -1;
+        if (index === -1) break;
+        const next = remaining[index]!;
         if (next.videoId === playing?.videoId) {
-          result.dropped.push(remaining.shift()!);
+          result.dropped.push(...remaining.splice(index, 1));
           continue;
         }
-        const added = queue.add(next, next.addedBy, playing?.addedBy.seatId ?? null);
+        const { videoId, title, channel, embeddable } = next;
+        const added = queue.add({ videoId, title, channel, embeddable }, next.addedBy, playing?.addedBy.seatId ?? null);
         if (added.ok) {
           result.promoted.push(added.track);
-          remaining.shift();
+          remaining.splice(index, 1);
         } else if (added.reason === "duplicate") {
-          result.dropped.push(remaining.shift()!);
+          result.dropped.push(...remaining.splice(index, 1));
         } else {
           break;
         }
@@ -115,11 +144,11 @@ export class SavedForLater {
     this.#bySeat.clear();
   }
 
-  toSnapshot(): QueuedTrack[] {
+  toSnapshot(): SavedTrack[] {
     return [...this.#bySeat.values()].flat();
   }
 
-  restore(tracks: readonly QueuedTrack[] = []): void {
+  restore(tracks: readonly SavedTrack[] = []): void {
     this.#bySeat.clear();
     for (const track of tracks) {
       const list = this.#bySeat.get(track.addedBy.seatId) ?? [];
@@ -127,7 +156,7 @@ export class SavedForLater {
     }
   }
 
-  #setList(seatId: string, list: QueuedTrack[]): void {
+  #setList(seatId: string, list: SavedTrack[]): void {
     if (list.length === 0) this.#bySeat.delete(seatId);
     else this.#bySeat.set(seatId, list);
   }

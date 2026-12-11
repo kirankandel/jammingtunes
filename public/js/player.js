@@ -52,6 +52,7 @@ const ui = {
   joinCopy: $("join-copy"),
   qrToggle: $("qr-toggle"),
   shoutOutsToggle: $("shout-outs-toggle"),
+  approveSavedToggle: $("approve-saved-toggle"),
   volume: $("volume"),
   newSession: $("new-session"),
   upnext: $("upnext"),
@@ -243,6 +244,11 @@ function applyRoom(next) {
   setCohosts(room.cohosts ?? []);
   setBadges(room.badges ?? {});
   ui.shoutOutsToggle.setAttribute("aria-checked", String(room.shoutOuts));
+  ui.approveSavedToggle.setAttribute("aria-checked", String(room.approveSaved));
+  if (room.approveSaved !== approvingSaved) {
+    approvingSaved = room.approveSaved;
+    renderEveryoneSaved(latestGuestLists);
+  }
   renderBackground(room.background);
   syncPlayer();
 }
@@ -365,15 +371,26 @@ const everyoneSaved = $("everyone-saved");
 const everyonePeople = $("everyone-saved-people");
 // Which people the host has opened, so a room update doesn't fold them back up.
 const openSavedSeats = new Set();
+let latestGuestLists = [];
+// The host's switch: guests' saved songs wait for approval while it's on.
+let approvingSaved = false;
+
+// While approval is on, the song that goes in next is the first approved one, not the top one.
+function nextSavedIndex(tracks) {
+  return approvingSaved ? tracks.findIndex((track) => track.approved) : 0;
+}
 
 function renderEveryoneSaved(lists) {
+  latestGuestLists = lists;
   const songs = lists.reduce((total, list) => total + list.tracks.length, 0);
+  const waiting = approvingSaved ? lists.reduce((total, list) => total + list.tracks.filter((track) => !track.approved).length, 0) : 0;
   everyoneSaved.hidden = songs === 0;
   $("everyone-saved-count").textContent =
-    `${songs === 1 ? "1 song" : `${songs} songs`} from ${lists.length === 1 ? "1 person" : `${lists.length} people`}`;
+    `${songs === 1 ? "1 song" : `${songs} songs`} from ${lists.length === 1 ? "1 person" : `${lists.length} people`}` +
+    (waiting > 0 ? ` · ${waiting} waiting` : "");
   renderKeyed(everyonePeople, lists, {
     key: (list) => list.seatId,
-    signature: (list) => list,
+    signature: (list) => [list, approvingSaved],
     render: renderSavedPerson,
   });
 }
@@ -394,14 +411,22 @@ function renderSavedPerson(list) {
   );
   const songs = document.createElement("ol");
   songs.className = "upnext deck-saved-list";
-  songs.append(...list.tracks.map((track, index) => renderGuestSavedRow(track, index, list.name)));
-  group.append(summary, songs);
+  const next = nextSavedIndex(list.tracks);
+  songs.append(...list.tracks.map((track, index) => renderGuestSavedRow(track, index === next, list.name)));
+  group.append(summary);
+  if (approvingSaved && list.tracks.some((track) => !track.approved)) {
+    const approveAll = Object.assign(document.createElement("button"), { type: "button", className: "text-button approve-all", textContent: "Approve all" });
+    approveAll.dataset.approvePerson = list.seatId;
+    approveAll.setAttribute("aria-label", `Approve all of ${list.name}'s saved songs`);
+    group.append(approveAll);
+  }
+  group.append(songs);
   return group;
 }
 
-function renderGuestSavedRow(track, index, owner) {
+function renderGuestSavedRow(track, isNext, owner) {
   const item = document.createElement("li");
-  if (index === 0) item.dataset.next = "true";
+  if (isNext) item.dataset.next = "true";
   const art = Object.assign(document.createElement("img"), {
     className: "upnext-art",
     src: `https://i.ytimg.com/vi/${encodeURIComponent(track.videoId)}/mqdefault.jpg`,
@@ -418,18 +443,35 @@ function renderGuestSavedRow(track, index, owner) {
   remove.setAttribute("aria-label", `Remove ${track.title} from ${owner}'s saved songs`);
   const actions = document.createElement("div");
   actions.className = "upnext-actions";
+  if (approvingSaved && track.approved) {
+    actions.append(Object.assign(document.createElement("span"), { className: "saved-approved", textContent: "Approved" }));
+  } else if (approvingSaved) {
+    const approve = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: "Approve" });
+    approve.dataset.approveSaved = track.id;
+    approve.setAttribute("aria-label", `Approve ${track.title} from ${owner}'s saved songs`);
+    actions.append(approve);
+  }
   actions.append(remove);
   item.append(art, text, actions);
   return item;
 }
 
+function everyoneSavedRequest(button) {
+  if (button.dataset.approvePerson) {
+    return [`/api/host/everyone-saved/people/${encodeURIComponent(button.dataset.approvePerson)}/approve`, "POST"];
+  }
+  if (button.dataset.approveSaved) return [`/api/host/everyone-saved/${encodeURIComponent(button.dataset.approveSaved)}/approve`, "POST"];
+  return [`/api/host/everyone-saved/${encodeURIComponent(button.dataset.guestSavedRemove)}`, "DELETE"];
+}
+
 everyonePeople.addEventListener("click", async (event) => {
-  const button = event.target.closest("button[data-guest-saved-remove]");
+  const button = event.target.closest("button[data-guest-saved-remove], button[data-approve-saved], button[data-approve-person]");
   if (!button) return;
   button.disabled = true;
   try {
-    const response = await fetch(`/api/host/everyone-saved/${encodeURIComponent(button.dataset.guestSavedRemove)}`, { method: "DELETE" });
-    if (!response.ok && response.status !== 404) throw new Error(`Remove failed with ${response.status}`);
+    const [url, method] = everyoneSavedRequest(button);
+    const response = await fetch(url, { method });
+    if (!response.ok && response.status !== 404) throw new Error(`${method} ${url} failed with ${response.status}`);
   } catch (error) {
     console.error(error);
     button.disabled = false;
@@ -680,6 +722,10 @@ ui.newSession.addEventListener("click", async () => {
     ui.newSession.disabled = false;
     window.alert("Couldn't start a new session. Check that JammingTunes is still running.");
   }
+});
+
+ui.approveSavedToggle.addEventListener("click", () => {
+  send({ type: "approve-saved", enabled: ui.approveSavedToggle.getAttribute("aria-checked") !== "true" });
 });
 
 ui.shoutOutsToggle.addEventListener("click", () => {

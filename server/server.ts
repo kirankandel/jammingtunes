@@ -83,6 +83,11 @@ export function serveOn(app: App, port: number) {
           return;
         }
 
+        if (command.type === "approve-saved") {
+          if (app.setSetting("approveSaved", command.enabled)) app.publishRoom();
+          return;
+        }
+
         if (command.type === "shout-outs") {
           if (app.setSetting("shoutOuts", command.enabled)) app.publishRoom();
           return;

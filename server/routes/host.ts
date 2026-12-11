@@ -27,6 +27,8 @@ const HOST_SAVED_PATH = /^\/api\/host\/saved\/([\w-]+)$/;
 const HOST_SAVED_MOVE_PATH = /^\/api\/host\/saved\/([\w-]+)\/move$/;
 // Guests' saved songs, which only the host (not co-hosts) can look over and remove.
 const EVERYONE_SAVED_PATH = /^\/api\/host\/everyone-saved\/([\w-]+)$/;
+const APPROVE_SAVED_PATH = /^\/api\/host\/everyone-saved\/([\w-]+)\/approve$/;
+const APPROVE_PERSON_PATH = /^\/api\/host\/everyone-saved\/people\/([\w-]+)\/approve$/;
 
 /** Everything under /api/host/: answered for the host machine, and for active co-hosts within limits. */
 export function hostRoutes({ request, pathname, ip, session, app }: RequestContext): Promise<Response> | Response | null {
@@ -49,6 +51,16 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
   }
   if (savedId && method === "DELETE") return handleRemoveSaved(savedId, HOST_IDENTITY.seatId, app.saved, app.publishRoom);
   if (savedMoveId && method === "POST") return handleMoveSaved(request, savedMoveId, HOST_IDENTITY.seatId, app.saved, app.publishRoom);
+
+  const approvePerson = APPROVE_PERSON_PATH.exec(pathname)?.[1];
+  const approveSong = approvePerson ? undefined : APPROVE_SAVED_PATH.exec(pathname)?.[1];
+  if ((approvePerson || approveSong) && method === "POST") {
+    if (!fromHostMachine) return Response.json({ error: "Only the host can approve guests' saved songs." }, { status: 403 });
+    const changed = approvePerson ? app.saved.approveAll(approvePerson) : app.saved.approve(approveSong!);
+    if (changed) app.publishRoom();
+    else if (approveSong && !app.saved.find(approveSong)) return Response.json({ error: "That song is no longer saved." }, { status: 404 });
+    return new Response(null, { status: 204 });
+  }
 
   const guestSavedId = EVERYONE_SAVED_PATH.exec(pathname)?.[1];
   if (guestSavedId && method === "DELETE") {

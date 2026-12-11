@@ -118,6 +118,10 @@ function renderRoom(serverRoom) {
   renderOnline(room.online ?? [], room.badges ?? {});
   renderReactions(room.reactions ?? {});
   renderSharing(room.sharedQr);
+  if (Boolean(room.approveSaved) !== approvingSaved) {
+    approvingSaved = Boolean(room.approveSaved);
+    renderSaved(lastSaved);
+  }
 }
 
 function renderNowPlaying(now, badges = {}) {
@@ -264,21 +268,31 @@ async function moveOwnTrack(event) {
 const savedSection = document.getElementById("saved");
 const savedTracksEl = document.getElementById("saved-tracks");
 const savedCount = document.getElementById("saved-count");
+const savedNote = document.getElementById("saved-note");
+
+// The host's switch: while it's on, saved songs wait for the host's approval.
+let approvingSaved = false;
+let lastSaved = [];
 
 function renderSaved(saved) {
+  lastSaved = saved;
+  savedNote.textContent = approvingSaved
+    ? "Only you and the host see these. The host checks each one; your first approved song joins Up next when one of yours has played."
+    : "Only you see these. The top one joins Up next as soon as one of your songs has played.";
   savedSection.hidden = saved.length === 0;
   savedCount.textContent = saved.length === 1 ? "1 song" : `${saved.length} songs`;
+  const nextIndex = approvingSaved ? saved.findIndex((track) => track.approved) : 0;
   renderKeyed(savedTracksEl, saved, {
     key: (track) => track.id,
-    signature: (track, index) => [track, index, saved.length],
-    render: (track, index) => renderSavedTrack(track, index, saved.length),
+    signature: (track, index) => [track, index, saved.length, approvingSaved, nextIndex],
+    render: (track, index) => renderSavedTrack(track, index, saved.length, index === nextIndex),
   });
 }
 
-function renderSavedTrack(track, index, total) {
+function renderSavedTrack(track, index, total, isNext) {
   const item = element("li", "track saved-track");
   // The first one is what goes in next, so it says so; the rest only need their place.
-  const marker = index === 0 ? element("span", "track-number saved-next", "Next") : element("span", "track-number", String(index + 1).padStart(2, "0"));
+  const marker = isNext ? element("span", "track-number saved-next", "Next") : element("span", "track-number", String(index + 1).padStart(2, "0"));
 
   const art = element("img", "track-art");
   art.src = `https://i.ytimg.com/vi/${encodeURIComponent(track.videoId)}/mqdefault.jpg`;
@@ -288,7 +302,9 @@ function renderSavedTrack(track, index, total) {
   const text = element("div");
   const title = element("p", "track-title", displayTitle(track.title));
   title.title = track.title;
-  text.append(title, element("p", "track-meta", track.channel));
+  const meta = element("p", "track-meta", track.channel);
+  if (approvingSaved) meta.append(element("span", track.approved ? "saved-state is-approved" : "saved-state", track.approved ? "Approved" : "Waiting for the host"));
+  text.append(title, meta);
 
   const remove = element("button", "track-remove", "Remove");
   remove.type = "button";
