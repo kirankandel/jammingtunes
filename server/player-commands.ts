@@ -1,5 +1,6 @@
 import { MAX_SONG_MINUTES_LIMIT } from "./persistence";
 import type { Playback, PlayMode } from "./playback";
+import { QUEUE_ORDERS, type QueueOrder } from "./queue";
 
 export type PlayerCommand =
   | { type: "ready" }
@@ -10,7 +11,8 @@ export type PlayerCommand =
   | { type: "volume"; volume: number }
   | { type: "song-limit"; minutes: number }
   | { type: "shout-outs"; enabled: boolean }
-  | { type: "approve-saved"; enabled: boolean };
+  | { type: "approve-saved"; enabled: boolean }
+  | { type: "queue-order"; order: QueueOrder };
 
 const TRACK_COMMANDS = new Set(["ended", "skip", "done", "failed"]);
 const MODES = new Set<PlayMode>(["embedded", "youtube-music"]);
@@ -30,6 +32,10 @@ export function parsePlayerCommand(raw: string | Buffer): PlayerCommand | null {
 
   if (message.type === "shared-qr") {
     return typeof message.enabled === "boolean" ? { type: "shared-qr", enabled: message.enabled } : null;
+  }
+
+  if (message.type === "queue-order") {
+    return QUEUE_ORDERS.includes(message.order as QueueOrder) ? { type: "queue-order", order: message.order as QueueOrder } : null;
   }
 
   if (message.type === "approve-saved") {
@@ -76,7 +82,7 @@ export function parsePlayerCommand(raw: string | Buffer): PlayerCommand | null {
 
 // Returns true when the room state changed and should be broadcast.
 export function applyPlayerCommand(
-  command: Exclude<PlayerCommand, { type: "ready" } | { type: "shared-qr" } | { type: "volume" } | { type: "song-limit" } | { type: "shout-outs" } | { type: "approve-saved" }>,
+  command: Exclude<PlayerCommand, { type: "ready" } | { type: "shared-qr" } | { type: "volume" } | { type: "song-limit" } | { type: "shout-outs" } | { type: "approve-saved" } | { type: "queue-order" }>,
   playback: Playback,
 ): boolean {
   switch (command.type) {

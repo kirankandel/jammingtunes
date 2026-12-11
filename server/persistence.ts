@@ -1,4 +1,5 @@
 import type { ShoutOutsSnapshot } from "./shout-outs";
+import type { QueueOrder } from "./queue";
 import type { RememberedDevice } from "./remembered-devices";
 import type { BackgroundSnapshot } from "./background";
 import type { ChatMessage } from "./chat";
@@ -23,6 +24,7 @@ export interface HostSettings {
   shoutOuts: boolean;
   // Guests' saved songs wait for the host's approval before going into Up next.
   approveSaved: boolean;
+  queueOrder: QueueOrder;
 }
 
 export const DEFAULT_MAX_SONG_MINUTES = 15;

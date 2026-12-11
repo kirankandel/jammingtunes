@@ -83,6 +83,11 @@ export function serveOn(app: App, port: number) {
           return;
         }
 
+        if (command.type === "queue-order") {
+          if (app.setQueueOrder(command.order)) app.publishRoom();
+          return;
+        }
+
         if (command.type === "approve-saved") {
           if (app.setSetting("approveSaved", command.enabled)) app.publishRoom();
           return;

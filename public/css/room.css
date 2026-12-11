@@ -255,6 +255,12 @@
   }
 }
 
+/* While voting, the vote takes the end of the row, so your own controls stay on the line below. */
+.track:has(.track-vote) .track-actions {
+  grid-column: 3 / -1;
+  margin: calc(-1 * var(--space-2)) 0 0 calc(-1 * var(--space-2));
+}
+
 .track-move {
   width: 44px;
   height: 44px;
@@ -784,4 +790,68 @@
 
 .saved-state.is-approved {
   color: var(--ink-soft);
+}
+
+/* How Up next is ordered, beside its heading. */
+.queue-order-chip {
+  margin-right: var(--space-2);
+  padding: 1px var(--space-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-soft);
+}
+
+/* Vote order: a compact up-vote with its count; filled in the signal colour once you've voted. */
+.track-vote {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: var(--space-1);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+  color: var(--ink-soft);
+}
+
+button.track-vote {
+  cursor: pointer;
+}
+
+button.track-vote:hover,
+button.track-vote:focus-visible {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.track-vote svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.track-vote[aria-pressed="true"] {
+  border-color: var(--signal);
+  background: var(--signal);
+  color: var(--signal-ink);
+}
+
+.track-vote.is-mine {
+  border-style: dashed;
+}
+
+.track-pinned {
+  margin-left: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--signal);
 }

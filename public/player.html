@@ -89,7 +89,7 @@
         <div class="stage-lower">
         <section class="stage-upnext" aria-label="Up next">
           <p class="section-label"><span>Up next</span><span class="side" id="queue-count">0 tracks</span></p>
-          <p class="upnext-note">One song per person each round. You can move or remove any song.</p>
+          <p class="upnext-note" id="upnext-note">One song per person each round. You can move or remove any song.</p>
           <ol class="upnext" id="upnext"></ol>
           <p class="upnext-empty">Nothing queued.</p>
 
@@ -188,6 +188,15 @@
           </section>
         </div>
         <div class="rail-panel" role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" hidden>
+          <details class="fold" data-fold="queue-order" open>
+            <summary class="section-label"><span>Queue order</span><span class="side">how Up next is sorted</span></summary>
+            <div class="mode-switch queue-order-switch" id="queue-order" role="radiogroup" aria-label="Queue order" aria-describedby="queue-order-note">
+              <button type="button" role="radio" class="mode-option" data-queue-order="fair" aria-checked="true">Taking turns</button>
+              <button type="button" role="radio" class="mode-option" data-queue-order="vote" aria-checked="false">Votes</button>
+              <button type="button" role="radio" class="mode-option" data-queue-order="open" aria-checked="false">First come</button>
+            </div>
+            <p class="upnext-note" id="queue-order-note"></p>
+          </details>
           <details class="fold" data-fold="approve-saved" open>
             <summary class="section-label"><span>Saved songs</span><span class="side">guests' songs past their limit</span></summary>
             <button class="switch" id="approve-saved-toggle" type="button" role="switch" aria-checked="false" aria-describedby="approve-saved-note">

@@ -8,7 +8,7 @@ const COHOST_ALLOWED: RegExp[] = [
   /^POST \/api\/host\/control$/,
   /^POST \/api\/host\/song-limit$/,
   /^DELETE \/api\/host\/queue\/[\w-]+$/,
-  /^POST \/api\/host\/queue\/[\w-]+\/move$/,
+  /^POST \/api\/host\/queue\/[\w-]+\/(move|unpin)$/,
   /^DELETE \/api\/host\/chat\/[\w-]+$/,
   /^DELETE \/api\/host\/asks\/[a-z]+$/,
   /^GET \/api\/host\/people$/,

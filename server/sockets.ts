@@ -7,7 +7,7 @@ import type { CohostPeopleView, PeopleView } from "./people-api";
 import type { HostInviteView } from "./host-api";
 import type { PlaybackAsk } from "./playback-asks";
 import type { NowPlaying, PlayedTrack, PlayMode } from "./playback";
-import type { QueuedTrack } from "./queue";
+import type { QueuedTrack, QueueOrder } from "./queue";
 import type { SavedList } from "./saved";
 import type { Badge } from "./shout-outs";
 
@@ -34,6 +34,7 @@ export interface RoomState {
   cohosts: { seatId: string; rank: number; active: boolean }[];
   shoutOuts: boolean;
   approveSaved: boolean;
+  queueOrder: QueueOrder;
   // Badges by seat; empty while shout-outs are off.
   badges: Record<string, Badge[]>;
 }

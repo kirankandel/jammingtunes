@@ -22,6 +22,7 @@ const HOST_CHAT_MESSAGE_PATH = /^\/api\/host\/chat\/([\w-]+)$/;
 const HOST_COHOST_PATH = /^\/api\/host\/cohosts\/([\w-]+)$/;
 const CONTROL_ACTIONS = new Set(["pause", "resume", "skip", "volume"]);
 const HOST_TRACK_MOVE_PATH = /^\/api\/host\/queue\/([\w-]+)\/move$/;
+const HOST_TRACK_UNPIN_PATH = /^\/api\/host\/queue\/([\w-]+)\/unpin$/;
 // The host's own saved list; co-hosts have their own, through the guest routes.
 const HOST_SAVED_PATH = /^\/api\/host\/saved\/([\w-]+)$/;
 const HOST_SAVED_MOVE_PATH = /^\/api\/host\/saved\/([\w-]+)\/move$/;
@@ -142,6 +143,12 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
   if (moveId && method === "POST") {
     return moveTrack(app, request, moveId);
   }
+  const unpinId = HOST_TRACK_UNPIN_PATH.exec(pathname)?.[1];
+  if (unpinId && method === "POST") {
+    if (!app.queue.unpin(unpinId, app.playingSeatId())) return Response.json({ error: "That song isn't pinned." }, { status: 409 });
+    app.publishRoom();
+    return new Response(null, { status: 204 });
+  }
   const inviteCode = HOST_INVITE_PATH.exec(pathname)?.[1];
   if (inviteCode && method === "DELETE") {
     return handleRevokeInvite(
@@ -184,7 +191,7 @@ async function moveTrack(app: App, request: Request, trackId: string): Promise<R
   if (body?.direction !== "up" && body?.direction !== "down") {
     return Response.json({ error: "Say whether to move it up or down." }, { status: 400 });
   }
-  if (!app.queue.move(trackId, body.direction)) {
+  if (!app.queue.move(trackId, body.direction, app.playingSeatId())) {
     return Response.json({ error: "That song can't move that way." }, { status: 409 });
   }
   app.publishRoom();

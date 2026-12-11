@@ -241,3 +241,94 @@ describe("TrackQueue.moveOwn", () => {
     expect(order(queue)).toEqual(["Emma 0", "Jack 1", "Emma 2", "Jack 3", "Emma 4"]);
   });
 });
+
+describe("queue orders", () => {
+  const emma = { seatId: "emma", name: "Emma" };
+  const jack = { seatId: "jack", name: "Jack" };
+  const liam = { seatId: "liam", name: "Liam" };
+  const titles = (queue: TrackQueue) => queue.tracks.map((t) => t.title);
+  const idOf = (queue: TrackQueue, title: string) => queue.tracks.find((t) => t.title === title)!.id;
+
+  // Round 1: Song 1 (Emma), Song 2 (Jack), Song 3 (Liam). Round 2: Song 4 (Emma), Song 5 (Jack).
+  function twoRounds(): TrackQueue {
+    let clock = 0;
+    const queue = new TrackQueue(() => clock++);
+    queue.add(video(1), emma);
+    queue.add(video(2), jack);
+    queue.add(video(3), liam);
+    queue.add(video(4), emma);
+    queue.add(video(5), jack);
+    return queue;
+  }
+
+  test("open order adds to the end, whoever already has songs waiting", () => {
+    const queue = new TrackQueue();
+    queue.setOrder("open", null);
+    queue.add(video(1), emma);
+    queue.add(video(2), emma);
+    queue.add(video(3), jack);
+    expect(titles(queue)).toEqual(["Song 1", "Song 2", "Song 3"]);
+  });
+
+  test("votes reorder songs within a round, never across rounds", () => {
+    const queue = twoRounds();
+    queue.setOrder("vote", null);
+    expect(queue.vote(idOf(queue, "Song 3"), "emma", null)).toBe(true);
+    expect(titles(queue)).toEqual(["Song 3", "Song 1", "Song 2", "Song 4", "Song 5"]);
+    queue.vote(idOf(queue, "Song 5"), "liam", null);
+    expect(titles(queue)).toEqual(["Song 3", "Song 1", "Song 2", "Song 5", "Song 4"]);
+  });
+
+  test("a vote is one per person, can be taken back, and never on your own song", () => {
+    const queue = twoRounds();
+    queue.setOrder("vote", null);
+    const song3 = idOf(queue, "Song 3");
+    queue.vote(song3, "emma", null);
+    expect(queue.vote(song3, "liam", null)).toBe(false);
+    expect(queue.tracks.find((t) => t.id === song3)!.votes).toEqual(["emma"]);
+    queue.vote(song3, "emma", null);
+    expect(queue.tracks.find((t) => t.id === song3)!.votes).toEqual([]);
+    expect(titles(queue)).toEqual(["Song 1", "Song 2", "Song 3", "Song 4", "Song 5"]);
+  });
+
+  test("votes only count in vote order", () => {
+    const queue = twoRounds();
+    expect(queue.vote(idOf(queue, "Song 3"), "emma", null)).toBe(false);
+  });
+
+  test("a song the host moves stays pinned while votes sort the rest, until unpinned", () => {
+    const queue = twoRounds();
+    queue.setOrder("vote", null);
+    queue.move(idOf(queue, "Song 2"), "up", null);
+    expect(titles(queue)).toEqual(["Song 2", "Song 1", "Song 3", "Song 4", "Song 5"]);
+    queue.vote(idOf(queue, "Song 3"), "emma", null);
+    expect(titles(queue)).toEqual(["Song 2", "Song 3", "Song 1", "Song 4", "Song 5"]);
+    expect(queue.unpin(idOf(queue, "Song 2"), null)).toBe(true);
+    expect(queue.tracks.some((t) => t.pinned)).toBe(false);
+    expect(titles(queue)).toEqual(["Song 3", "Song 1", "Song 2", "Song 4", "Song 5"]);
+  });
+
+  test("switching away from votes keeps the order and lets go of pins", () => {
+    const queue = twoRounds();
+    queue.setOrder("vote", null);
+    queue.move(idOf(queue, "Song 2"), "up", null);
+    expect(queue.setOrder("fair", null)).toBe(true);
+    expect(queue.setOrder("fair", null)).toBe(false);
+    expect(titles(queue)).toEqual(["Song 2", "Song 1", "Song 3", "Song 4", "Song 5"]);
+    expect(queue.tracks.some((t) => t.pinned)).toBe(false);
+  });
+
+  test("guests can't swap their own songs in vote order", () => {
+    const queue = twoRounds();
+    queue.setOrder("vote", null);
+    expect(queue.moveOwn(idOf(queue, "Song 4"), "emma", "up")).toBe(false);
+  });
+
+  test("a banned person's votes go with them", () => {
+    const queue = twoRounds();
+    queue.setOrder("vote", null);
+    queue.vote(idOf(queue, "Song 3"), "emma", null);
+    queue.removeAllBy("emma");
+    expect(queue.tracks.every((t) => !t.votes?.includes("emma"))).toBe(true);
+  });
+});

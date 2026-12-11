@@ -25,7 +25,7 @@ const $ = (id) => document.getElementById(id);
 const ui = {
   status: $("status"),
   statusLabel: $("status-label"),
-  modeOptions: [...document.querySelectorAll(".mode-option")],
+  modeOptions: [...document.querySelectorAll(".mode-option[data-mode]")],
   idleCard: $("idle-card"),
   handoffCard: $("handoff-card"),
   handoffEyebrow: $("handoff-eyebrow"),
@@ -53,6 +53,7 @@ const ui = {
   qrToggle: $("qr-toggle"),
   shoutOutsToggle: $("shout-outs-toggle"),
   approveSavedToggle: $("approve-saved-toggle"),
+  queueOrderOptions: document.querySelectorAll("#queue-order [data-queue-order]"),
   volume: $("volume"),
   newSession: $("new-session"),
   upnext: $("upnext"),
@@ -245,6 +246,7 @@ function applyRoom(next) {
   setBadges(room.badges ?? {});
   ui.shoutOutsToggle.setAttribute("aria-checked", String(room.shoutOuts));
   ui.approveSavedToggle.setAttribute("aria-checked", String(room.approveSaved));
+  renderQueueOrder(room.queueOrder ?? "fair");
   if (room.approveSaved !== approvingSaved) {
     approvingSaved = room.approveSaved;
     renderEveryoneSaved(latestGuestLists);
@@ -261,7 +263,7 @@ function renderUpNext(queue) {
   ui.queueCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
   renderKeyed(ui.upnext, queue, {
     key: (track) => track.id,
-    signature: (track, index) => [track, index, queue.length, room.badges?.[track.addedBy.seatId]],
+    signature: (track, index) => [track, index, queue.length, room.badges?.[track.addedBy.seatId], room.queueOrder],
     render: (track, index) => {
       const item = document.createElement("li");
       const art = Object.assign(document.createElement("img"), {
@@ -285,11 +287,58 @@ function renderUpNext(queue) {
       remove.setAttribute("aria-label", `Remove ${track.title}`);
       const actions = document.createElement("div");
       actions.className = "upnext-actions";
+      if (room.queueOrder === "vote") actions.append(...voteStanding(track));
       actions.append(moveButton(track, "up", index === 0), moveButton(track, "down", index === queue.length - 1), remove);
       item.append(art, text, actions);
       return item;
     },
   });
+}
+
+// --- Queue order: taking turns, votes within turns, or first come first served ---
+
+const QUEUE_ORDER_NOTES = {
+  fair: ["One song per person each round.", "One song per person each round. You can move or remove any song."],
+  vote: [
+    "Guests vote on songs. Everyone still gets one song per round; within a round, the most votes play first.",
+    "Votes sort each round. A song you move stays pinned where you put it until you unpin it.",
+  ],
+  open: ["Songs play in the order they were added. Each person can still queue only four.", "Songs play in the order they were added. You can move or remove any song."],
+};
+
+function renderQueueOrder(order) {
+  for (const option of ui.queueOrderOptions) option.setAttribute("aria-checked", String(option.dataset.queueOrder === order));
+  const [settingsNote, upnextNote] = QUEUE_ORDER_NOTES[order] ?? QUEUE_ORDER_NOTES.fair;
+  $("queue-order-note").textContent = settingsNote;
+  $("upnext-note").textContent = upnextNote;
+}
+
+for (const option of ui.queueOrderOptions) {
+  option.addEventListener("click", () => send({ type: "queue-order", order: option.dataset.queueOrder }));
+}
+
+// In vote order each song shows its votes, and a pinned one says so with a way to let it go.
+function voteStanding(track) {
+  const votes = track.votes?.length ?? 0;
+  const count = Object.assign(document.createElement("span"), { className: "vote-count", textContent: votes === 1 ? "1 vote" : `${votes} votes` });
+  if (!track.pinned) return [count];
+  const unpin = Object.assign(document.createElement("button"), { type: "button", className: "text-button pin-button", textContent: "Unpin" });
+  unpin.dataset.unpin = track.id;
+  unpin.setAttribute("aria-label", `Unpin ${track.title} so votes can move it`);
+  return [count, unpin];
+}
+
+async function unpinTrack(event) {
+  const button = event.target.closest("button[data-unpin]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/host/queue/${encodeURIComponent(button.dataset.unpin)}/unpin`, { method: "POST" });
+    if (!response.ok && response.status !== 409) throw new Error(`Unpin failed with ${response.status}`);
+  } catch (error) {
+    console.error(error);
+    button.disabled = false;
+  }
 }
 
 // --- Saved for later: the host's own songs past the cap, private to the deck ---
@@ -691,6 +740,7 @@ for (const option of ui.modeOptions) {
 ui.blockedAction.addEventListener("click", () => location.reload());
 ui.upnext.addEventListener("click", removeTrackAsHost);
 ui.upnext.addEventListener("click", moveTrackAsHost);
+ui.upnext.addEventListener("click", unpinTrack);
 
 // Volume changes apply instantly; the server only hears the final value, to save it.
 ui.volume.addEventListener("input", () => {

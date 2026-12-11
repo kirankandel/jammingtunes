@@ -615,6 +615,28 @@ a.button-primary:hover,
   padding-left: var(--space-3);
 }
 
+/* Queue order: the tape-deck selector again, full width in the Settings panel. */
+.queue-order-switch {
+  display: flex;
+  margin: var(--space-2) 0;
+}
+
+.queue-order-switch .mode-option {
+  flex: 1;
+}
+
+.vote-count {
+  padding: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.pin-button {
+  color: var(--signal);
+}
+
 /* Start overlay */
 .start {
   position: fixed;

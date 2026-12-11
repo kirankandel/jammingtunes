@@ -9,7 +9,7 @@ const snapshot: Snapshot = {
   sessions: { accessCode: "482913", sessions: [], invites: [] },
   queue: [],
   playback: { mode: "youtube-music", current: null },
-  settings: { sharedQr: false, volume: 40, maxSongMinutes: 20, shoutOuts: true, approveSaved: false },
+  settings: { sharedQr: false, volume: 40, maxSongMinutes: 20, shoutOuts: true, approveSaved: false, queueOrder: "fair" },
 };
 
 let dir: string;

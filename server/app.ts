@@ -14,7 +14,7 @@ import { Playback, type EndedSong } from "./playback";
 import { PlaybackAsks } from "./playback-asks";
 import { PlaylistReader } from "./playlist";
 import { HOST_IDENTITY } from "./queue-api";
-import { TrackQueue } from "./queue";
+import { TrackQueue, type QueueOrder } from "./queue";
 import { SavedForLater } from "./saved";
 import { ReactionLimiter, ReactionTally } from "./reactions";
 import { SearchLimiter, SongSearch } from "./search";
@@ -46,7 +46,7 @@ export class App {
   readonly saved = new SavedForLater();
   readonly background = new BackgroundList();
   readonly playback = new Playback(this.queue, Date.now, this.background, (videoId) => this.reactions.view(videoId).love.length);
-  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES, shoutOuts: true, approveSaved: false };
+  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES, shoutOuts: true, approveSaved: false, queueOrder: "fair" };
   readonly devices = new DeviceNames(() => this.pushPeople());
   readonly joinRequests = new JoinRequests();
   readonly searchLimiter = new SearchLimiter();
@@ -127,6 +127,7 @@ export class App {
       cohosts: this.cohosts.view(this.onlineGuestCount()),
       shoutOuts: this.settings.shoutOuts,
       approveSaved: this.settings.approveSaved,
+      queueOrder: this.settings.queueOrder,
       badges: this.settings.shoutOuts ? this.shoutOuts.badges() : {},
     };
   }
@@ -147,6 +148,17 @@ export class App {
   /** Guests connected right now; sets how many co-hosts can be active. */
   onlineGuestCount(): number {
     return this.sockets.onlineSeatIds().size;
+  }
+
+  /** Whoever's song is playing counts as having had their turn this round. */
+  playingSeatId(): string | null {
+    return this.playback.current?.track.addedBy.seatId ?? null;
+  }
+
+  setQueueOrder(order: QueueOrder): boolean {
+    if (!this.setSetting("queueOrder", order)) return false;
+    this.queue.setOrder(order, this.playingSeatId());
+    return true;
   }
 
   setSetting<K extends keyof HostSettings>(key: K, value: HostSettings[K]): boolean {
@@ -344,6 +356,7 @@ export class App {
     this.saved.restore(snapshot.saved);
     this.playback.restore(snapshot.playback);
     Object.assign(this.settings, snapshot.settings);
+    this.queue.setOrder(this.settings.queueOrder, this.playback.current?.track.addedBy.seatId ?? null);
     this.background.restore(snapshot.background);
     this.chat.restore(snapshot.chat);
     this.shoutOuts.restore(snapshot.shoutOuts);

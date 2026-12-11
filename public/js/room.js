@@ -110,7 +110,8 @@ function renderRoom(serverRoom) {
   const room = { ...serverRoom, queue: serverRoom.queue.filter((track) => !removal.isPending(track.id)) };
   queuedVideoIds = new Set([...room.queue.map((track) => track.videoId), ...(room.nowPlaying ? [room.nowPlaying.track.videoId] : [])]);
   renderHistory(room.history ?? [], queuedVideoIds, room.nowPlaying?.track.videoId ?? null);
-  renderQueue(room.queue, room.badges ?? {});
+  renderQueueOrderChip(room.queueOrder ?? "fair");
+  renderQueue(room.queue, room.badges ?? {}, room.queueOrder ?? "fair");
   renderNowPlaying(room.nowPlaying, room.badges ?? {});
   renderYourTurn(room);
   renderSkipVote(room);
@@ -175,18 +176,29 @@ function tickProgress() {
   nowTimes.hidden = false;
 }
 
-function renderQueue(queue, badges) {
-  // The songs this person can move, in order: a rearranging co-host's is the whole queue, otherwise their own.
-  const movable = queue.filter((track) => rearranging || track.addedBy.seatId === mySeatId).map((track) => track.id);
+const QUEUE_ORDER_CHIPS = { fair: "Taking turns", vote: "Votes within turns", open: "First come, first served" };
+
+function renderQueueOrderChip(order) {
+  const chip = document.getElementById("queue-order-chip");
+  chip.textContent = QUEUE_ORDER_CHIPS[order] ?? QUEUE_ORDER_CHIPS.fair;
+  chip.hidden = false;
+}
+
+function renderQueue(queue, badges, order) {
+  // The songs this person can move, in order: a rearranging co-host's is the whole queue, otherwise
+  // their own, except while voting, when the room's votes set the order.
+  const movable = queue
+    .filter((track) => rearranging || (order !== "vote" && track.addedBy.seatId === mySeatId))
+    .map((track) => track.id);
   renderKeyed(tracksEl, queue, {
     key: (track) => track.id,
-    signature: (track, index) => [track, index, movable.indexOf(track.id), movable.length, rearranging, mySeatId, badges[track.addedBy.seatId]],
-    render: (track, index) => renderTrack(track, index, movable, badges[track.addedBy.seatId]),
+    signature: (track, index) => [track, index, movable.indexOf(track.id), movable.length, rearranging, mySeatId, badges[track.addedBy.seatId], order],
+    render: (track, index) => renderTrack(track, index, movable, badges[track.addedBy.seatId], order),
   });
   trackCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
 }
 
-function renderTrack(track, index, movable, ownerBadges) {
+function renderTrack(track, index, movable, ownerBadges, order) {
   const item = element("li", "track");
 
   const number = element("span", "track-number", String(index + 1).padStart(2, "0"));
@@ -204,9 +216,11 @@ function renderTrack(track, index, movable, ownerBadges) {
   meta.append(owner);
   const title = element("p", "track-title", displayTitle(track.title));
   title.title = track.title;
+  if (track.pinned && order === "vote") meta.append(element("span", "track-pinned", "pinned by the host"));
   text.append(title, meta);
 
   item.append(number, art, text);
+  if (order === "vote") item.append(voteControl(track, isMine));
 
   if (isMine || rearranging) {
     const remove = element("button", "track-remove", "Remove");
@@ -223,6 +237,45 @@ function renderTrack(track, index, movable, ownerBadges) {
     item.append(actions);
   }
   return item;
+}
+
+// Your own songs show their votes; anyone else's can be voted up, and tapped again to take it back.
+function voteControl(track, isMine) {
+  const votes = track.votes?.length ?? 0;
+  const voted = Boolean(mySeatId && track.votes?.includes(mySeatId));
+  const control = element(isMine ? "span" : "button", isMine ? "track-vote is-mine" : "track-vote");
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 16 16");
+  icon.setAttribute("aria-hidden", "true");
+  const shape = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  shape.setAttribute("d", "M8 3.5 13 10H3z");
+  icon.append(shape);
+  control.append(icon, element("span", "track-vote-count", String(votes)));
+  if (isMine) {
+    control.setAttribute("aria-label", `${votes === 1 ? "1 vote" : `${votes} votes`} for your song`);
+    return control;
+  }
+  control.type = "button";
+  control.dataset.vote = track.id;
+  control.setAttribute("aria-pressed", String(voted));
+  control.setAttribute("aria-label", `${voted ? "Take back your vote for" : "Vote for"} ${track.title}, ${votes === 1 ? "1 vote" : `${votes} votes`}`);
+  return control;
+}
+
+async function voteForTrack(event) {
+  const button = event.target.closest("button[data-vote]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/queue/${encodeURIComponent(button.dataset.vote)}/vote`, { method: "POST" });
+    const body = response.ok ? null : await response.json().catch(() => ({}));
+    if (!response.ok) showAddMessage(body?.error ?? "That vote didn't count. Try again.", "error");
+  } catch (error) {
+    console.error(error);
+    showAddMessage("That vote didn't count. Check your connection.", "error");
+  } finally {
+    button.disabled = false;
+  }
 }
 
 // Your own songs use the guest routes; a co-host managing someone else's uses the host's.
@@ -590,6 +643,7 @@ rearrangeToggle.addEventListener("click", () => {
 });
 tracksEl.addEventListener("click", removeTrack);
 tracksEl.addEventListener("click", moveOwnTrack);
+tracksEl.addEventListener("click", voteForTrack);
 setInterval(tickProgress, 1000);
 checkIn();
 connect();

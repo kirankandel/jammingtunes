@@ -11,6 +11,7 @@ import type { RequestContext } from "./context";
 
 const TRACK_PATH = /^\/api\/queue\/([\w-]+)$/;
 const TRACK_MOVE_PATH = /^\/api\/queue\/([\w-]+)\/move$/;
+const TRACK_VOTE_PATH = /^\/api\/queue\/([\w-]+)\/vote$/;
 const SAVED_PATH = /^\/api\/saved\/([\w-]+)$/;
 const SAVED_MOVE_PATH = /^\/api\/saved\/([\w-]+)\/move$/;
 const JOIN_FIRST = () => Response.json({ error: "Join the session first." }, { status: 401 });
@@ -84,6 +85,14 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
   if (moveId && request.method === "POST") {
     return moveOwnTrack(app, request, moveId, session.seatId);
   }
+  const voteId = TRACK_VOTE_PATH.exec(pathname)?.[1];
+  if (voteId && request.method === "POST") {
+    if (!app.queue.vote(voteId, session.seatId, app.playingSeatId())) {
+      return Response.json({ error: "You can vote on other people's songs while the host has voting on." }, { status: 409 });
+    }
+    app.publishRoom();
+    return new Response(null, { status: 204 });
+  }
   return null;
 }
 
@@ -93,7 +102,8 @@ async function moveOwnTrack(app: App, request: Request, trackId: string, seatId:
     return Response.json({ error: "Say whether to move it up or down." }, { status: 400 });
   }
   if (!app.queue.moveOwn(trackId, seatId, body.direction)) {
-    return Response.json({ error: "You can only swap between your own songs." }, { status: 409 });
+    const reason = app.queue.order === "vote" ? "While voting is on, the room's votes set the order." : "You can only swap between your own songs.";
+    return Response.json({ error: reason }, { status: 409 });
   }
   app.publishRoom();
   return new Response(null, { status: 204 });
