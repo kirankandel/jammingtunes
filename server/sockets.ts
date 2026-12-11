@@ -33,7 +33,6 @@ export interface RoomState {
   // Co-hosts in rank order; inactive ones wait for more guests to join.
   cohosts: { seatId: string; rank: number; active: boolean }[];
   shoutOuts: boolean;
-  approveSaved: boolean;
   queueOrder: QueueOrder;
   // Badges by seat; empty while shout-outs are off.
   badges: Record<string, Badge[]>;

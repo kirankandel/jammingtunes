@@ -184,40 +184,31 @@ for (const v of vids.slice(2, 4)) await K("POST", "/api/queue", { link: v });
 await Bun.sleep(2000);
 
 // --- Everyone's saved songs ----------------------------------------------------------------------
-// Emma fills her queue, so her next song is saved for later; the host finds it on the deck and removes it.
+// Emma fills her queue, so her next songs are saved for later; the host reorders and removes them on the deck.
 for (const v of vids.slice(4, 6)) await E("POST", "/api/queue", { link: v });
 const emmaSaved = await E("POST", "/api/queue", { link: vids[6] });
+await E("POST", "/api/queue", { link: vids[7] });
 await Bun.sleep(1000);
-check("Emma's extra song is saved for later", emmaSaved.status === 202, `→ ${emmaSaved.status}`);
-check("the deck lists everyone's saved songs, folded", (await deck.ev(`(()=>{const f=document.getElementById("everyone-saved"); return [f.hidden, f.open, document.getElementById("everyone-saved-count").textContent].join()})()`)) === "false,false,1 song from 1 person");
+check("Emma's extra songs are saved for later", emmaSaved.status === 202, `→ ${emmaSaved.status}`);
+check("the deck lists everyone's saved songs, folded", (await deck.ev(`(()=>{const f=document.getElementById("everyone-saved"); return [f.hidden, f.open, document.getElementById("everyone-saved-count").textContent].join()})()`)) === "false,false,2 songs from 1 person");
 await deck.ev(`document.querySelector("#everyone-saved > summary").click()`); await Bun.sleep(200);
 const emmaGroup = `[...document.querySelectorAll(".everyone-saved-person")].find(g=>g.querySelector("summary span").textContent==="Emma")`;
-check("each person is folded with their count", (await deck.ev(`(()=>{const g=${emmaGroup}; return g && !g.open && g.querySelector("summary .side").textContent})()`)) === "1");
+check("each person is folded with their count", (await deck.ev(`(()=>{const g=${emmaGroup}; return g && !g.open && g.querySelector("summary .side").textContent})()`)) === "2");
 await deck.ev(`${emmaGroup}.querySelector("summary").click()`); await Bun.sleep(200);
-check("the host gets only Remove on a guest's saved song", (await deck.ev(`[...${emmaGroup}.querySelectorAll("button")].map(b=>b.textContent).join()`)) === "Remove");
-await deck.ev(`${emmaGroup}.querySelector("button[data-guest-saved-remove]").click()`); await Bun.sleep(1200);
+check("the host gets the same controls as Up next", (await deck.ev(`[...${emmaGroup}.querySelectorAll("button")].map(b=>b.textContent).join()`)) === "↑,↓,Remove,↑,↓,Remove");
+const phoneSavedOrder = () => ph.ev(`[...document.querySelectorAll("#saved-tracks .track-title")].map(t=>t.title).join("|")`);
+const savedBefore = (await phoneSavedOrder()).split("|");
+await deck.ev(`${emmaGroup}.querySelectorAll('button[data-guest-saved-move][data-direction="up"]')[1].click()`); await Bun.sleep(1200);
+check("the host's reorder reaches Emma's phone", (await phoneSavedOrder()) === [savedBefore[1], savedBefore[0]].join("|"), await phoneSavedOrder());
+for (let n = 0; n < 2; n++) {
+  await deck.ev(`${emmaGroup}.querySelector("button[data-guest-saved-remove]").click()`); await Bun.sleep(1200);
+}
 check("the section hides once nothing is saved", (await deck.ev(`document.getElementById("everyone-saved").hidden`)) === true);
 check("Emma's phone drops the song and says the host removed it", (await ph.ev(`[document.getElementById("saved").hidden, document.getElementById("add-message").textContent].join("|")`)).startsWith("true|The host removed"));
 const coHostTry = await E("DELETE", "/api/host/everyone-saved/anything");
 check("a guest can't remove anyone's saved songs", coHostTry.status === 403, `→ ${coHostTry.status}`);
-
-// With approval on, a saved song stays put when a slot opens, until the host approves it.
-await deck.ev(`document.getElementById("tab-settings").click()`); await Bun.sleep(200);
-await deck.ev(`document.getElementById("approve-saved-toggle").click()`); await Bun.sleep(800);
-check("the host turns on approval for saved songs", jackRoom.approveSaved === true);
-const waitingSong = await E("POST", "/api/queue", { link: vids[7] });
-const emmaQueued = (jackRoom.queue as any[]).filter((t) => t.addedBy.name === "Emma");
-await E("DELETE", `/api/queue/${emmaQueued.at(-1).id}`); await Bun.sleep(1000);
-const queuedVideoIds = () => (jackRoom.queue as any[]).map((t) => t.videoId);
-check("an unapproved saved song stays saved when a slot opens", waitingSong.status === 202 && !queuedVideoIds().includes(vids[7]));
-check("Emma's phone says it's waiting for the host", /Waiting for the host/.test(await ph.ev(`document.getElementById("saved-tracks").textContent`)));
-check("the deck counts it as waiting", /1 waiting/.test(await deck.ev(`document.getElementById("everyone-saved-count").textContent`)));
-await deck.ev(`(()=>{const f=document.getElementById("everyone-saved"); f.open=true; const g=${emmaGroup}; g.open=true;})()`); await Bun.sleep(200);
-check("the deck offers Approve all and Approve", (await deck.ev(`[...${emmaGroup}.querySelectorAll("button")].map(b=>b.textContent).join()`)) === "Approve all,Approve,Remove");
-await deck.ev(`${emmaGroup}.querySelector("button[data-approve-saved]").click()`); await Bun.sleep(1200);
-check("approving moves it into Up next", queuedVideoIds().includes(vids[7]));
-await deck.ev(`document.getElementById("approve-saved-toggle").click()`); await Bun.sleep(800);
-check("the host turns approval off again", jackRoom.approveSaved === false);
+const guestMoveTry = await E("POST", "/api/host/everyone-saved/anything/move", { direction: "up" });
+check("a guest can't reorder anyone's saved songs", guestMoveTry.status === 403, `→ ${guestMoveTry.status}`);
 
 // --- Queue order ------------------------------------------------------------------------------------
 // The round a song is in: how many songs its owner has ahead of it (the playing one counts).

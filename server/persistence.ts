@@ -22,8 +22,6 @@ export interface HostSettings {
   maxSongMinutes: number;
   // Streaks, crowd favourite and milestones in chat, with badges by names.
   shoutOuts: boolean;
-  // Guests' saved songs wait for the host's approval before going into Up next.
-  approveSaved: boolean;
   queueOrder: QueueOrder;
 }
 

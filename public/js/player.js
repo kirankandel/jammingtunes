@@ -52,7 +52,6 @@ const ui = {
   joinCopy: $("join-copy"),
   qrToggle: $("qr-toggle"),
   shoutOutsToggle: $("shout-outs-toggle"),
-  approveSavedToggle: $("approve-saved-toggle"),
   queueOrderOptions: document.querySelectorAll("#queue-order [data-queue-order]"),
   volume: $("volume"),
   newSession: $("new-session"),
@@ -245,12 +244,7 @@ function applyRoom(next) {
   setCohosts(room.cohosts ?? []);
   setBadges(room.badges ?? {});
   ui.shoutOutsToggle.setAttribute("aria-checked", String(room.shoutOuts));
-  ui.approveSavedToggle.setAttribute("aria-checked", String(room.approveSaved));
   renderQueueOrder(room.queueOrder ?? "fair");
-  if (room.approveSaved !== approvingSaved) {
-    approvingSaved = room.approveSaved;
-    renderEveryoneSaved(latestGuestLists);
-  }
   renderBackground(room.background);
   syncPlayer();
 }
@@ -420,26 +414,15 @@ const everyoneSaved = $("everyone-saved");
 const everyonePeople = $("everyone-saved-people");
 // Which people the host has opened, so a room update doesn't fold them back up.
 const openSavedSeats = new Set();
-let latestGuestLists = [];
-// The host's switch: guests' saved songs wait for approval while it's on.
-let approvingSaved = false;
-
-// While approval is on, the song that goes in next is the first approved one, not the top one.
-function nextSavedIndex(tracks) {
-  return approvingSaved ? tracks.findIndex((track) => track.approved) : 0;
-}
 
 function renderEveryoneSaved(lists) {
-  latestGuestLists = lists;
   const songs = lists.reduce((total, list) => total + list.tracks.length, 0);
-  const waiting = approvingSaved ? lists.reduce((total, list) => total + list.tracks.filter((track) => !track.approved).length, 0) : 0;
   everyoneSaved.hidden = songs === 0;
   $("everyone-saved-count").textContent =
-    `${songs === 1 ? "1 song" : `${songs} songs`} from ${lists.length === 1 ? "1 person" : `${lists.length} people`}` +
-    (waiting > 0 ? ` · ${waiting} waiting` : "");
+    `${songs === 1 ? "1 song" : `${songs} songs`} from ${lists.length === 1 ? "1 person" : `${lists.length} people`}`;
   renderKeyed(everyonePeople, lists, {
     key: (list) => list.seatId,
-    signature: (list) => [list, approvingSaved],
+    signature: (list) => list,
     render: renderSavedPerson,
   });
 }
@@ -460,22 +443,15 @@ function renderSavedPerson(list) {
   );
   const songs = document.createElement("ol");
   songs.className = "upnext deck-saved-list";
-  const next = nextSavedIndex(list.tracks);
-  songs.append(...list.tracks.map((track, index) => renderGuestSavedRow(track, index === next, list.name)));
-  group.append(summary);
-  if (approvingSaved && list.tracks.some((track) => !track.approved)) {
-    const approveAll = Object.assign(document.createElement("button"), { type: "button", className: "text-button approve-all", textContent: "Approve all" });
-    approveAll.dataset.approvePerson = list.seatId;
-    approveAll.setAttribute("aria-label", `Approve all of ${list.name}'s saved songs`);
-    group.append(approveAll);
-  }
-  group.append(songs);
+  songs.append(...list.tracks.map((track, index) => renderGuestSavedRow(track, index, list)));
+  group.append(summary, songs);
   return group;
 }
 
-function renderGuestSavedRow(track, isNext, owner) {
+// The host audits a guest's list like Up next: reorder it or take songs out.
+function renderGuestSavedRow(track, index, { name: owner, tracks }) {
   const item = document.createElement("li");
-  if (isNext) item.dataset.next = "true";
+  if (index === 0) item.dataset.next = "true";
   const art = Object.assign(document.createElement("img"), {
     className: "upnext-art",
     src: `https://i.ytimg.com/vi/${encodeURIComponent(track.videoId)}/mqdefault.jpg`,
@@ -492,35 +468,48 @@ function renderGuestSavedRow(track, isNext, owner) {
   remove.setAttribute("aria-label", `Remove ${track.title} from ${owner}'s saved songs`);
   const actions = document.createElement("div");
   actions.className = "upnext-actions";
-  if (approvingSaved && track.approved) {
-    actions.append(Object.assign(document.createElement("span"), { className: "saved-approved", textContent: "Approved" }));
-  } else if (approvingSaved) {
-    const approve = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: "Approve" });
-    approve.dataset.approveSaved = track.id;
-    approve.setAttribute("aria-label", `Approve ${track.title} from ${owner}'s saved songs`);
-    actions.append(approve);
-  }
-  actions.append(remove);
+  actions.append(guestSavedMoveButton(track, "up", index === 0, owner), guestSavedMoveButton(track, "down", index === tracks.length - 1, owner), remove);
   item.append(art, text, actions);
   return item;
 }
 
-function everyoneSavedRequest(button) {
-  if (button.dataset.approvePerson) {
-    return [`/api/host/everyone-saved/people/${encodeURIComponent(button.dataset.approvePerson)}/approve`, "POST"];
-  }
-  if (button.dataset.approveSaved) return [`/api/host/everyone-saved/${encodeURIComponent(button.dataset.approveSaved)}/approve`, "POST"];
-  return [`/api/host/everyone-saved/${encodeURIComponent(button.dataset.guestSavedRemove)}`, "DELETE"];
+function guestSavedMoveButton(track, direction, atEnd, owner) {
+  const button = Object.assign(document.createElement("button"), {
+    type: "button",
+    className: "text-button move-button",
+    textContent: direction === "up" ? "↑" : "↓",
+    disabled: atEnd,
+  });
+  button.dataset.guestSavedMove = track.id;
+  button.dataset.direction = direction;
+  button.setAttribute("aria-label", `Move ${track.title} ${direction === "up" ? "earlier" : "later"} in ${owner}'s saved songs`);
+  return button;
 }
 
 everyonePeople.addEventListener("click", async (event) => {
-  const button = event.target.closest("button[data-guest-saved-remove], button[data-approve-saved], button[data-approve-person]");
+  const button = event.target.closest("button[data-guest-saved-move]");
   if (!button) return;
   button.disabled = true;
   try {
-    const [url, method] = everyoneSavedRequest(button);
-    const response = await fetch(url, { method });
-    if (!response.ok && response.status !== 404) throw new Error(`${method} ${url} failed with ${response.status}`);
+    const response = await fetch(`/api/host/everyone-saved/${encodeURIComponent(button.dataset.guestSavedMove)}/move`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ direction: button.dataset.direction }),
+    });
+    if (!response.ok && response.status !== 404 && response.status !== 409) throw new Error(`Move failed with ${response.status}`);
+  } catch (error) {
+    console.error(error);
+    button.disabled = false;
+  }
+});
+
+everyonePeople.addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-guest-saved-remove]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/host/everyone-saved/${encodeURIComponent(button.dataset.guestSavedRemove)}`, { method: "DELETE" });
+    if (!response.ok && response.status !== 404) throw new Error(`Remove failed with ${response.status}`);
   } catch (error) {
     console.error(error);
     button.disabled = false;
@@ -772,10 +761,6 @@ ui.newSession.addEventListener("click", async () => {
     ui.newSession.disabled = false;
     window.alert("Couldn't start a new session. Check that JammingTunes is still running.");
   }
-});
-
-ui.approveSavedToggle.addEventListener("click", () => {
-  send({ type: "approve-saved", enabled: ui.approveSavedToggle.getAttribute("aria-checked") !== "true" });
 });
 
 ui.shoutOutsToggle.addEventListener("click", () => {

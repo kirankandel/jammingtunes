@@ -780,18 +780,6 @@
   text-underline-offset: 3px;
 }
 
-/* While the host approves saved songs: where each one stands, quiet like the rest of the list. */
-.saved-state {
-  margin-left: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--ink-faint);
-}
-
-.saved-state.is-approved {
-  color: var(--ink-soft);
-}
-
 /* How Up next is ordered, beside its heading. */
 .queue-order-chip {
   margin-right: var(--space-2);

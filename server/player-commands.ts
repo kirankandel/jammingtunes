@@ -11,7 +11,6 @@ export type PlayerCommand =
   | { type: "volume"; volume: number }
   | { type: "song-limit"; minutes: number }
   | { type: "shout-outs"; enabled: boolean }
-  | { type: "approve-saved"; enabled: boolean }
   | { type: "queue-order"; order: QueueOrder };
 
 const TRACK_COMMANDS = new Set(["ended", "skip", "done", "failed"]);
@@ -36,10 +35,6 @@ export function parsePlayerCommand(raw: string | Buffer): PlayerCommand | null {
 
   if (message.type === "queue-order") {
     return QUEUE_ORDERS.includes(message.order as QueueOrder) ? { type: "queue-order", order: message.order as QueueOrder } : null;
-  }
-
-  if (message.type === "approve-saved") {
-    return typeof message.enabled === "boolean" ? { type: "approve-saved", enabled: message.enabled } : null;
   }
 
   if (message.type === "shout-outs") {
@@ -82,7 +77,7 @@ export function parsePlayerCommand(raw: string | Buffer): PlayerCommand | null {
 
 // Returns true when the room state changed and should be broadcast.
 export function applyPlayerCommand(
-  command: Exclude<PlayerCommand, { type: "ready" } | { type: "shared-qr" } | { type: "volume" } | { type: "song-limit" } | { type: "shout-outs" } | { type: "approve-saved" } | { type: "queue-order" }>,
+  command: Exclude<PlayerCommand, { type: "ready" } | { type: "shared-qr" } | { type: "volume" } | { type: "song-limit" } | { type: "shout-outs" } | { type: "queue-order" }>,
   playback: Playback,
 ): boolean {
   switch (command.type) {

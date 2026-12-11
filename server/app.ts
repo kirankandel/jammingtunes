@@ -46,7 +46,7 @@ export class App {
   readonly saved = new SavedForLater();
   readonly background = new BackgroundList();
   readonly playback = new Playback(this.queue, Date.now, this.background, (videoId) => this.reactions.view(videoId).love.length);
-  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES, shoutOuts: true, approveSaved: false, queueOrder: "fair" };
+  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES, shoutOuts: true, queueOrder: "fair" };
   readonly devices = new DeviceNames(() => this.pushPeople());
   readonly joinRequests = new JoinRequests();
   readonly searchLimiter = new SearchLimiter();
@@ -126,7 +126,6 @@ export class App {
       online: this.sockets.onlinePeople(HOST_IDENTITY),
       cohosts: this.cohosts.view(this.onlineGuestCount()),
       shoutOuts: this.settings.shoutOuts,
-      approveSaved: this.settings.approveSaved,
       queueOrder: this.settings.queueOrder,
       badges: this.settings.shoutOuts ? this.shoutOuts.badges() : {},
     };
@@ -204,11 +203,7 @@ export class App {
   // Anything that frees a slot (a song played, skipped or removed) ends in publishRoom, so this is
   // the one place saved songs move into the queue.
   #refillFromSaved(): void {
-    const { promoted, dropped } = this.saved.refill(
-      this.queue,
-      this.playback.current?.track ?? null,
-      (seatId) => this.settings.approveSaved && seatId !== HOST_IDENTITY.seatId,
-    );
+    const { promoted, dropped } = this.saved.refill(this.queue, this.playback.current?.track ?? null);
     for (const track of dropped) this.#sendTo(track.addedBy.seatId, { type: "saved-dropped", title: track.title });
     if (promoted.length > 0 && this.sockets.hasReadyPlayer) this.playback.startIfIdle();
   }

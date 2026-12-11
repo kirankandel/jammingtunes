@@ -52,42 +52,6 @@ describe("SavedForLater", () => {
     expect(saved.listFor(emma.seatId)).toHaveLength(1);
   });
 
-  test("while approval is required, only approved songs go in, and waiting ones keep their place", () => {
-    const queue = new TrackQueue();
-    const saved = new SavedForLater();
-    const first = saved.save(video(10), emma);
-    const second = saved.save(video(11), emma);
-    if (!first.ok || !second.ok) throw new Error("setup");
-    expect(saved.refill(queue, null, () => true).promoted).toEqual([]);
-    expect(saved.approve(second.track.id)).toBe(true);
-    expect(saved.approve(second.track.id)).toBe(false);
-    expect(saved.refill(queue, null, () => true).promoted.map((t) => t.title)).toEqual(["Song 11"]);
-    expect(queue.tracks[0]).not.toHaveProperty("approved");
-    expect(saved.listFor(emma.seatId).map((t) => t.title)).toEqual(["Song 10"]);
-  });
-
-  test("approve all clears a person's waiting songs; with approval off, nothing waits", () => {
-    const saved = new SavedForLater();
-    saved.save(video(10), emma);
-    saved.save(video(11), emma);
-    expect(saved.approveAll(emma.seatId)).toBe(true);
-    expect(saved.approveAll(emma.seatId)).toBe(false);
-    expect(saved.listFor(emma.seatId).every((t) => t.approved)).toBe(true);
-    const unapproved = new SavedForLater();
-    unapproved.save(video(20), jack);
-    expect(unapproved.refill(new TrackQueue(), null).promoted.map((t) => t.title)).toEqual(["Song 20"]);
-  });
-
-  test("approval survives a save and restore", () => {
-    const saved = new SavedForLater();
-    const song = saved.save(video(10), emma);
-    if (!song.ok) throw new Error("setup");
-    saved.approve(song.track.id);
-    const restored = new SavedForLater();
-    restored.restore(saved.toSnapshot());
-    expect(restored.listFor(emma.seatId)[0]?.approved).toBe(true);
-  });
-
   test("the next saved song goes in when one of theirs leaves the queue", () => {
     const queue = fullQueueFor(emma);
     const saved = new SavedForLater();
