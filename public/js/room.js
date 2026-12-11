@@ -420,6 +420,8 @@ function handleMessage(event) {
     renderRoom(message.room);
   } else if (message.type === "saved") {
     renderSaved(message.saved);
+  } else if (message.type === "saved-removed-by-host") {
+    showAddMessage(`The host removed “${displayTitle(message.title)}” from your saved songs.`);
   } else if (message.type === "saved-dropped") {
     showAddMessage(`“${displayTitle(message.title)}” came off your saved list: someone else queued it first.`);
   } else if (message.type === "renamed") {

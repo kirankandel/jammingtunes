@@ -135,6 +135,8 @@ function connect() {
       applyRoom(message.room);
     } else if (message.type === "saved") {
       renderSaved(message.saved);
+    } else if (message.type === "everyone-saved") {
+      renderEveryoneSaved(message.lists);
     } else if (message.type === "saved-dropped") {
       showMessage("add-message", `“${displayTitle(message.title)}” came off your saved list: someone else queued it first.`);
     } else if (message.type === "invites") {
@@ -356,6 +358,83 @@ async function changeSaved(event) {
 }
 
 savedList.addEventListener("click", changeSaved);
+
+// --- Everyone's saved songs: guests' lists, for the host to check before they reach Up next ---
+
+const everyoneSaved = $("everyone-saved");
+const everyonePeople = $("everyone-saved-people");
+// Which people the host has opened, so a room update doesn't fold them back up.
+const openSavedSeats = new Set();
+
+function renderEveryoneSaved(lists) {
+  const songs = lists.reduce((total, list) => total + list.tracks.length, 0);
+  everyoneSaved.hidden = songs === 0;
+  $("everyone-saved-count").textContent =
+    `${songs === 1 ? "1 song" : `${songs} songs`} from ${lists.length === 1 ? "1 person" : `${lists.length} people`}`;
+  renderKeyed(everyonePeople, lists, {
+    key: (list) => list.seatId,
+    signature: (list) => list,
+    render: renderSavedPerson,
+  });
+}
+
+function renderSavedPerson(list) {
+  const group = document.createElement("details");
+  group.className = "fold everyone-saved-person";
+  group.open = openSavedSeats.has(list.seatId);
+  group.addEventListener("toggle", () => {
+    if (group.open) openSavedSeats.add(list.seatId);
+    else openSavedSeats.delete(list.seatId);
+  });
+  const summary = document.createElement("summary");
+  summary.className = "section-label";
+  summary.append(
+    Object.assign(document.createElement("span"), { className: nameTone(list.seatId), textContent: list.name }),
+    Object.assign(document.createElement("span"), { className: "side", textContent: String(list.tracks.length) }),
+  );
+  const songs = document.createElement("ol");
+  songs.className = "upnext deck-saved-list";
+  songs.append(...list.tracks.map((track, index) => renderGuestSavedRow(track, index, list.name)));
+  group.append(summary, songs);
+  return group;
+}
+
+function renderGuestSavedRow(track, index, owner) {
+  const item = document.createElement("li");
+  if (index === 0) item.dataset.next = "true";
+  const art = Object.assign(document.createElement("img"), {
+    className: "upnext-art",
+    src: `https://i.ytimg.com/vi/${encodeURIComponent(track.videoId)}/mqdefault.jpg`,
+    alt: "",
+    loading: "lazy",
+  });
+  const text = document.createElement("div");
+  text.append(
+    Object.assign(document.createElement("div"), { className: "upnext-title", textContent: displayTitle(track.title), title: track.title }),
+    Object.assign(document.createElement("div"), { className: "upnext-meta", textContent: track.channel }),
+  );
+  const remove = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: "Remove" });
+  remove.dataset.guestSavedRemove = track.id;
+  remove.setAttribute("aria-label", `Remove ${track.title} from ${owner}'s saved songs`);
+  const actions = document.createElement("div");
+  actions.className = "upnext-actions";
+  actions.append(remove);
+  item.append(art, text, actions);
+  return item;
+}
+
+everyonePeople.addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-guest-saved-remove]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/host/everyone-saved/${encodeURIComponent(button.dataset.guestSavedRemove)}`, { method: "DELETE" });
+    if (!response.ok && response.status !== 404) throw new Error(`Remove failed with ${response.status}`);
+  } catch (error) {
+    console.error(error);
+    button.disabled = false;
+  }
+});
 
 // The host can override the fair order, one step at a time.
 function moveButton(track, direction, atEnd) {

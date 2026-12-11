@@ -25,6 +25,8 @@ const HOST_TRACK_MOVE_PATH = /^\/api\/host\/queue\/([\w-]+)\/move$/;
 // The host's own saved list; co-hosts have their own, through the guest routes.
 const HOST_SAVED_PATH = /^\/api\/host\/saved\/([\w-]+)$/;
 const HOST_SAVED_MOVE_PATH = /^\/api\/host\/saved\/([\w-]+)\/move$/;
+// Guests' saved songs, which only the host (not co-hosts) can look over and remove.
+const EVERYONE_SAVED_PATH = /^\/api\/host\/everyone-saved\/([\w-]+)$/;
 
 /** Everything under /api/host/: answered for the host machine, and for active co-hosts within limits. */
 export function hostRoutes({ request, pathname, ip, session, app }: RequestContext): Promise<Response> | Response | null {
@@ -47,6 +49,13 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
   }
   if (savedId && method === "DELETE") return handleRemoveSaved(savedId, HOST_IDENTITY.seatId, app.saved, app.publishRoom);
   if (savedMoveId && method === "POST") return handleMoveSaved(request, savedMoveId, HOST_IDENTITY.seatId, app.saved, app.publishRoom);
+
+  const guestSavedId = EVERYONE_SAVED_PATH.exec(pathname)?.[1];
+  if (guestSavedId && method === "DELETE") {
+    if (!fromHostMachine) return Response.json({ error: "Only the host can remove guests' saved songs." }, { status: 403 });
+    if (!app.removeGuestSaved(guestSavedId)) return Response.json({ error: "That song is no longer saved." }, { status: 404 });
+    return new Response(null, { status: 204 });
+  }
 
   const cohostSeat = HOST_COHOST_PATH.exec(pathname)?.[1];
   if (cohostSeat && method === "POST") return appointCohost(app, cohostSeat);

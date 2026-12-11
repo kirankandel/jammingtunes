@@ -586,6 +586,24 @@ a.button-primary:hover,
   color: var(--ink);
 }
 
+/* Everyone's saved songs: folded twice over (the section, then each person) so the deck stays calm. */
+.everyone-saved > .upnext-note {
+  margin-top: var(--space-2);
+}
+
+.everyone-saved-person > summary {
+  padding-left: var(--space-3);
+  font-weight: 600;
+}
+
+.everyone-saved-person > summary .side {
+  font-family: var(--font-mono);
+}
+
+.everyone-saved-person .deck-saved-list li {
+  padding-left: var(--space-3);
+}
+
 /* Start overlay */
 .start {
   position: fixed;
@@ -907,7 +925,7 @@ a.button-primary:hover,
   grid-template-columns: minmax(0, 1fr);
 }
 
-[data-tv="true"] :is(.sidebar, .mode-switch, .controls, .asks, .deck-reactions, .chat-panel, .upnext-actions, .upnext-note, .history, .deck-saved) {
+[data-tv="true"] :is(.sidebar, .mode-switch, .controls, .asks, .deck-reactions, .chat-panel, .upnext-actions, .upnext-note, .history, .deck-saved, .everyone-saved) {
   display: none;
 }
 

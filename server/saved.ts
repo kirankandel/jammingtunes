@@ -16,6 +16,12 @@ export interface RefillResult {
   dropped: QueuedTrack[];
 }
 
+export interface SavedList {
+  seatId: string;
+  name: string;
+  tracks: readonly QueuedTrack[];
+}
+
 export class SavedForLater {
   readonly #bySeat = new Map<string, QueuedTrack[]>();
   readonly #now: () => number;
@@ -26,6 +32,20 @@ export class SavedForLater {
 
   listFor(seatId: string): readonly QueuedTrack[] {
     return this.#bySeat.get(seatId) ?? [];
+  }
+
+  /** Every non-empty list, for the host to look over, in the order people first saved a song. */
+  allLists(): SavedList[] {
+    return [...this.#bySeat].map(([seatId, tracks]) => ({ seatId, name: tracks[0]!.addedBy.name, tracks }));
+  }
+
+  /** The saved song with this ID, whoever's list it is in. */
+  find(trackId: string): QueuedTrack | null {
+    for (const list of this.#bySeat.values()) {
+      const track = list.find((saved) => saved.id === trackId);
+      if (track) return track;
+    }
+    return null;
   }
 
   save(video: VideoDetails, addedBy: QueuedTrack["addedBy"]): SaveResult {

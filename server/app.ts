@@ -199,9 +199,21 @@ export class App {
   // Each list is private, so it goes only to its owner: the deck for the host, the phone for a guest.
   #pushSaved(): void {
     this.sockets.sendToPlayer({ type: "saved", saved: this.saved.listFor(HOST_IDENTITY.seatId) });
+    const guestLists = this.saved.allLists().filter((list) => list.seatId !== HOST_IDENTITY.seatId);
+    this.sockets.sendToPlayer({ type: "everyone-saved", lists: guestLists });
     for (const seatId of this.sockets.onlineSeatIds()) {
       this.sockets.sendToSeats(new Set([seatId]), { type: "saved", saved: this.saved.listFor(seatId) });
     }
+  }
+
+  /** The host takes a song off a guest's saved list; the guest is told. False if it's gone already. */
+  removeGuestSaved(trackId: string): boolean {
+    const track = this.saved.find(trackId);
+    if (!track || track.addedBy.seatId === HOST_IDENTITY.seatId) return false;
+    this.saved.remove(trackId, track.addedBy.seatId);
+    this.#sendTo(track.addedBy.seatId, { type: "saved-removed-by-host", title: track.title });
+    this.publishRoom();
+    return true;
   }
 
   #sendTo(seatId: string, message: ServerMessage): void {

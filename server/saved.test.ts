@@ -22,6 +22,19 @@ describe("SavedForLater", () => {
     expect(saved.listFor(jack.seatId).map((t) => t.title)).toEqual(["Song 20"]);
   });
 
+  test("lists everyone's songs for the host, and finds a song by its ID in any list", () => {
+    const saved = new SavedForLater();
+    saved.save(video(10), emma);
+    const jacks = saved.save(video(20), jack);
+    saved.save(video(11), emma);
+    expect(saved.allLists().map((list) => [list.name, list.tracks.map((t) => t.title)])).toEqual([
+      ["Emma", ["Song 10", "Song 11"]],
+      ["Jack", ["Song 20"]],
+    ]);
+    expect(jacks.ok && saved.find(jacks.track.id)?.addedBy).toEqual(jack);
+    expect(saved.find("nope")).toBeNull();
+  });
+
   test("refuses a song already in the same person's list, and a list over the limit", () => {
     const saved = new SavedForLater();
     saved.save(video(10), emma);

@@ -183,6 +183,24 @@ for (const v of vids.slice(0, 2)) await E("POST", "/api/queue", { link: v });
 for (const v of vids.slice(2, 4)) await K("POST", "/api/queue", { link: v });
 await Bun.sleep(2000);
 
+// --- Everyone's saved songs ----------------------------------------------------------------------
+// Emma fills her queue, so her next song is saved for later; the host finds it on the deck and removes it.
+for (const v of vids.slice(4, 6)) await E("POST", "/api/queue", { link: v });
+const emmaSaved = await E("POST", "/api/queue", { link: vids[6] });
+await Bun.sleep(1000);
+check("Emma's extra song is saved for later", emmaSaved.status === 202, `→ ${emmaSaved.status}`);
+check("the deck lists everyone's saved songs, folded", (await deck.ev(`(()=>{const f=document.getElementById("everyone-saved"); return [f.hidden, f.open, document.getElementById("everyone-saved-count").textContent].join()})()`)) === "false,false,1 song from 1 person");
+await deck.ev(`document.querySelector("#everyone-saved > summary").click()`); await Bun.sleep(200);
+const emmaGroup = `[...document.querySelectorAll(".everyone-saved-person")].find(g=>g.querySelector("summary span").textContent==="Emma")`;
+check("each person is folded with their count", (await deck.ev(`(()=>{const g=${emmaGroup}; return g && !g.open && g.querySelector("summary .side").textContent})()`)) === "1");
+await deck.ev(`${emmaGroup}.querySelector("summary").click()`); await Bun.sleep(200);
+check("the host gets only Remove on a guest's saved song", (await deck.ev(`[...${emmaGroup}.querySelectorAll("button")].map(b=>b.textContent).join()`)) === "Remove");
+await deck.ev(`${emmaGroup}.querySelector("button[data-guest-saved-remove]").click()`); await Bun.sleep(1200);
+check("the section hides once nothing is saved", (await deck.ev(`document.getElementById("everyone-saved").hidden`)) === true);
+check("Emma's phone drops the song and says the host removed it", (await ph.ev(`[document.getElementById("saved").hidden, document.getElementById("add-message").textContent].join("|")`)).startsWith("true|The host removed"));
+const coHostTry = await E("DELETE", "/api/host/everyone-saved/anything");
+check("a guest can't remove anyone's saved songs", coHostTry.status === 403, `→ ${coHostTry.status}`);
+
 // --- Co-hosts ---------------------------------------------------------------------------------
 const people = await (await host("GET", "/api/host/people")).json();
 const emmaSeat = people.people.find((p: any) => p.name === "Emma").seatId;

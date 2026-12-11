@@ -8,6 +8,7 @@ import type { HostInviteView } from "./host-api";
 import type { PlaybackAsk } from "./playback-asks";
 import type { NowPlaying, PlayedTrack, PlayMode } from "./playback";
 import type { QueuedTrack } from "./queue";
+import type { SavedList } from "./saved";
 import type { Badge } from "./shout-outs";
 
 export type SocketData = { role: "guest"; tokenHash: string; seatId: string; name: string } | { role: "player" };
@@ -63,7 +64,10 @@ export type ServerMessage =
   | { type: "kicked"; reason: KickReason }
   // Private to one person: their songs saved past the queue cap, and any that had to be dropped.
   | { type: "saved"; saved: readonly QueuedTrack[] }
-  | { type: "saved-dropped"; title: string };
+  | { type: "saved-dropped"; title: string }
+  | { type: "saved-removed-by-host"; title: string }
+  // Deck only: every guest's saved list, so the host can check songs before they reach Up next.
+  | { type: "everyone-saved"; lists: SavedList[] };
 
 // "removed" covers both kick and ban: the guest isn't told which, so a ban isn't advertised.
 export type KickReason = "taken-over" | "revoked" | "session-ended" | "removed";
