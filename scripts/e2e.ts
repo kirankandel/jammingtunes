@@ -1,5 +1,5 @@
 // End-to-end check: a throwaway server, the host deck and a guest phone page in headless Chrome,
-// walking joining, the queue, playback, reactions, votes, chat mentions, co-hosts, TV mode and
+// walking joining, the queue, playback, reactions, votes, chat mentions, shout-outs, co-hosts, TV mode and
 // remembered devices. Needs Chrome and an internet connection (songs come from YouTube).
 // Run with: bun run e2e   (set CHROME to the browser's path if it isn't in the usual place)
 
@@ -146,6 +146,42 @@ check("a message mentioning you is highlighted", (await ph.ev(`document.querySel
 check("the deck shows the chat with mentions", (await deck.ev(`document.querySelectorAll("#chat-list .chat-mention").length`)) === 2);
 const tooLong = await E("POST", "/api/chat", { text: "x".repeat(301) });
 check("overlong chat messages are refused", tooLong.status === 400);
+
+// --- Shout-outs ----------------------------------------------------------------------------------
+// Emma and Jack love each of Emma's songs and the deck skips on: a host skip isn't a vote, so the
+// streak holds. Three loved songs make her on fire, and her loves make her the crowd favourite.
+let lovedSongs = 0;
+for (let turn = 0; turn < 12 && lovedSongs < 3; turn++) {
+  const now = jackRoom.nowPlaying;
+  if (!now) break;
+  if (now.track.addedBy.name === "Emma") {
+    await E("POST", "/api/react", { reaction: "love" }); await Bun.sleep(1100);
+    await K("POST", "/api/react", { reaction: "love" }); await Bun.sleep(400);
+    lovedSongs++;
+  }
+  await deck.ev(`document.getElementById("skip").click()`); await Bun.sleep(2000);
+}
+const shoutOutText = (page: typeof ph) => page.ev(`[...document.querySelectorAll("#chat-list .chat-item.is-shout-out")].map(i=>i.textContent).join(" | ")`);
+check("three loved songs put Emma on fire, in the phone's chat", /Emma is on fire: 3 crowd-pleasers in a row/.test(await shoutOutText(ph)), `${lovedSongs} loved`);
+check("the deck's chat shows the shout-out too", /Emma is on fire/.test(await shoutOutText(deck)));
+check("a shout-out is a line about Emma, not a message from her", (await ph.ev(`(()=>{const i=document.querySelector("#chat-list .chat-item.is-shout-out"); return [...i.children].map(c=>c.className).join() + "/" + i.querySelector(".chat-text .chat-name")?.textContent})()`)) === "chat-time,chat-text/Emma");
+const emmaOnlineSeat = (jackRoom.online as any[]).find((p) => p.name === "Emma")?.seatId;
+check("the room carries Emma's badges", JSON.stringify(jackRoom.badges?.[emmaOnlineSeat]) === JSON.stringify(["on-fire", "crowd-favourite"]), JSON.stringify(jackRoom.badges));
+const phoneBadges = () => ph.ev(`[...document.querySelectorAll("#online-list .badge")].map(b=>b.getAttribute("aria-label")).join()`);
+check("the phone shows the flame and heart by Emma's name", (await phoneBadges()) === "On fire,Crowd favourite");
+await deck.ev(`document.getElementById("tab-people").click()`); await Bun.sleep(200);
+check("the deck's People list shows Emma's badges", (await deck.ev(`[...document.querySelectorAll("#people-list .person-row")].find(r=>r.querySelector(".invite-row-name").firstChild.textContent==="Emma")?.querySelectorAll(".badge").length`)) === 2);
+check("badges are drawn at text size", (await ph.ev(`Math.round(document.querySelector("#online-list .badge").getBoundingClientRect().height)`)) <= 20);
+await deck.ev(`document.getElementById("tab-settings").click()`); await Bun.sleep(200);
+await deck.ev(`document.getElementById("shout-outs-toggle").click()`); await Bun.sleep(800);
+check("turning shout-outs off hides the badges", jackRoom.shoutOuts === false && (await phoneBadges()) === "");
+await deck.ev(`document.getElementById("shout-outs-toggle").click()`); await Bun.sleep(800);
+check("turning them back on shows them again", (await phoneBadges()) === "On fire,Crowd favourite");
+await deck.ev(`document.getElementById("tab-join").click()`); await Bun.sleep(200);
+// Skipping through Emma's songs emptied the queue; the co-host checks need songs from both guests.
+for (const v of vids.slice(0, 2)) await E("POST", "/api/queue", { link: v });
+for (const v of vids.slice(2, 4)) await K("POST", "/api/queue", { link: v });
+await Bun.sleep(2000);
 
 // --- Co-hosts ---------------------------------------------------------------------------------
 const people = await (await host("GET", "/api/host/people")).json();

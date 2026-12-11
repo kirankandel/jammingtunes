@@ -132,7 +132,7 @@ function voteToSkip(app: App, seatId: string): Response {
   app.skipVotes.vote(current.track.id, seatId);
   const { count, needed } = app.skipVotes.view(current.track.id, app.sockets.onlineSeatIds());
   if (count >= needed) {
-    app.playback.finish(current.track.id);
+    app.playback.finish(current.track.id, true);
     app.onQueueChanged();
   } else {
     app.publishRoom();

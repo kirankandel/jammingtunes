@@ -1,6 +1,7 @@
 // The deck's People panel: everyone seated, with rename, kick, ban and co-host, plus the banned list.
 // The server pushes a fresh view on every change; this module only renders it and sends actions.
 
+import { badgeMarks } from "./badges.js";
 import { renderKeyed } from "./keyed-list.js";
 
 const $ = (id) => document.getElementById(id);
@@ -8,6 +9,8 @@ const $ = (id) => document.getElementById(id);
 let latestView = { people: [], bans: [], waiting: [] };
 // From the room state: co-hosts in rank order, and whether each holds powers right now.
 let cohosts = [];
+// Shout-out badges by seat, shown after each name.
+let badges = {};
 // The deck's host chooses co-hosts and can act on anyone; a co-host can't act on co-hosts.
 let viewerIsHost = true;
 // On a co-host's phone, their own row is left out: they can't act on themselves.
@@ -75,6 +78,12 @@ export function setSelfSeat(seatId) {
 }
 
 /** Co-hosts come with the room state rather than the people view; re-render when they change. */
+export function setBadges(next) {
+  if (JSON.stringify(next) === JSON.stringify(badges)) return;
+  badges = next;
+  renderPeople(latestView);
+}
+
 export function setCohosts(next) {
   if (JSON.stringify(next) === JSON.stringify(cohosts)) return;
   cohosts = next;
@@ -94,13 +103,19 @@ export function renderPeople(view) {
   if (tabCount) tabCount.textContent = online > 0 ? String(online) : "";
   renderKeyed($("people-list"), people, {
     key: (person) => person.seatId,
-    signature: (person) => [person, cohosts.find((entry) => entry.seatId === person.seatId) ?? null, viewerIsHost],
+    signature: (person) => [person, cohosts.find((entry) => entry.seatId === person.seatId) ?? null, viewerIsHost, badges[person.seatId] ?? null],
     render: renderPersonRow,
   });
   $("people-empty").hidden = people.length > 0;
 
   $("bans").hidden = bans.length === 0;
   $("ban-list").replaceChildren(...bans.map(renderBanRow));
+}
+
+function nameLine(person) {
+  const line = Object.assign(document.createElement("div"), { className: "invite-row-name", textContent: person.name });
+  line.append(...badgeMarks(badges[person.seatId]));
+  return line;
 }
 
 function renderPersonRow(person) {
@@ -114,7 +129,7 @@ function renderPersonRow(person) {
   const text = document.createElement("div");
   text.className = "person-text";
   text.append(
-    Object.assign(document.createElement("div"), { className: "invite-row-name", textContent: person.name }),
+    nameLine(person),
     ...deviceLines(person).slice(0, 1),
     Object.assign(document.createElement("div"), { className: "person-meta", textContent: details }),
     cohostLine(person),

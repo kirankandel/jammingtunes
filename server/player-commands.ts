@@ -8,7 +8,8 @@ export type PlayerCommand =
   | { type: "mode"; mode: PlayMode }
   | { type: "shared-qr"; enabled: boolean }
   | { type: "volume"; volume: number }
-  | { type: "song-limit"; minutes: number };
+  | { type: "song-limit"; minutes: number }
+  | { type: "shout-outs"; enabled: boolean };
 
 const TRACK_COMMANDS = new Set(["ended", "skip", "done", "failed"]);
 const MODES = new Set<PlayMode>(["embedded", "youtube-music"]);
@@ -28,6 +29,10 @@ export function parsePlayerCommand(raw: string | Buffer): PlayerCommand | null {
 
   if (message.type === "shared-qr") {
     return typeof message.enabled === "boolean" ? { type: "shared-qr", enabled: message.enabled } : null;
+  }
+
+  if (message.type === "shout-outs") {
+    return typeof message.enabled === "boolean" ? { type: "shout-outs", enabled: message.enabled } : null;
   }
 
   if (message.type === "volume") {
@@ -66,7 +71,7 @@ export function parsePlayerCommand(raw: string | Buffer): PlayerCommand | null {
 
 // Returns true when the room state changed and should be broadcast.
 export function applyPlayerCommand(
-  command: Exclude<PlayerCommand, { type: "ready" } | { type: "shared-qr" } | { type: "volume" } | { type: "song-limit" }>,
+  command: Exclude<PlayerCommand, { type: "ready" } | { type: "shared-qr" } | { type: "volume" } | { type: "song-limit" } | { type: "shout-outs" }>,
   playback: Playback,
 ): boolean {
   switch (command.type) {

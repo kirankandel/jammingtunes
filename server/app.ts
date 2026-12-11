@@ -10,7 +10,7 @@ import { joinUrls } from "./network";
 import { NetworkWatcher } from "./network-watch";
 import { buildPeopleView, type RemoveAction, withoutDeviceDetails } from "./people-api";
 import { createDebouncedSaver, DEFAULT_MAX_SONG_MINUTES, SnapshotStore, type HostSettings, type Snapshot } from "./persistence";
-import { Playback } from "./playback";
+import { Playback, type EndedSong } from "./playback";
 import { PlaybackAsks } from "./playback-asks";
 import { PlaylistReader } from "./playlist";
 import { HOST_IDENTITY } from "./queue-api";
@@ -18,6 +18,7 @@ import { TrackQueue } from "./queue";
 import { SavedForLater } from "./saved";
 import { ReactionLimiter, ReactionTally } from "./reactions";
 import { SearchLimiter, SongSearch } from "./search";
+import { describeShoutOut, ShoutOuts } from "./shout-outs";
 import { SkipVotes } from "./skip-votes";
 import { createAccessCode, SessionStore, type Session, type SharedCodePolicy } from "./sessions";
 import { SocketRegistry, type RoomState, type ServerMessage } from "./sockets";
@@ -45,7 +46,7 @@ export class App {
   readonly saved = new SavedForLater();
   readonly background = new BackgroundList();
   readonly playback = new Playback(this.queue, Date.now, this.background, (videoId) => this.reactions.view(videoId).love.length);
-  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES };
+  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES, shoutOuts: true };
   readonly devices = new DeviceNames(() => this.pushPeople());
   readonly joinRequests = new JoinRequests();
   readonly searchLimiter = new SearchLimiter();
@@ -53,6 +54,7 @@ export class App {
   readonly reactions = new ReactionTally();
   readonly skipVotes = new SkipVotes();
   readonly chat = new ChatLog();
+  readonly shoutOuts = new ShoutOuts();
   readonly asks = new PlaybackAsks();
   readonly cohosts = new CoHosts();
   // Kept across new sessions on purpose: it's what lets a returning guest skip the code.
@@ -74,6 +76,7 @@ export class App {
     this.playlists = new PlaylistReader({ apiKey: options.youtubeApiKey });
     this.#onNewSession = options.onNewSession;
     this.#onNetworkChange = options.onNetworkChange;
+    this.playback.onEnded(this.#celebrate);
     this.resumed = this.#restore(this.snapshots.load());
     this.#lastListSizes = this.#listSizes();
   }
@@ -89,6 +92,7 @@ export class App {
     this.background.clear();
     this.playback.clear();
     this.chat.clear();
+    this.shoutOuts.clear();
     this.sockets.broadcastChat([]);
     this.asks.clear();
     this.pushAsks();
@@ -121,6 +125,8 @@ export class App {
       maxSongMinutes: this.settings.maxSongMinutes,
       online: this.sockets.onlinePeople(HOST_IDENTITY),
       cohosts: this.cohosts.view(this.onlineGuestCount()),
+      shoutOuts: this.settings.shoutOuts,
+      badges: this.settings.shoutOuts ? this.shoutOuts.badges() : {},
     };
   }
 
@@ -215,6 +221,17 @@ export class App {
     this.saver.schedule();
   };
 
+  // Counted even while shout-outs are off, so turning them back on picks up where the room is.
+  // The room is the guests online plus the host at the deck.
+  #celebrate = (song: EndedSong): void => {
+    const { seatId, name } = song.addedBy;
+    const listeners = this.onlineGuestCount() + 1;
+    const shoutOuts = this.shoutOuts.songEnded({ seatId, name, loves: song.loves, listeners, votedOff: song.votedOff });
+    if (!this.settings.shoutOuts || shoutOuts.length === 0) return;
+    for (const shoutOut of shoutOuts) this.chat.postShoutOut(shoutOut, describeShoutOut(shoutOut));
+    this.publishChat();
+  };
+
   onQueueChanged = (): void => {
     if (this.sockets.hasReadyPlayer) this.playback.startIfIdle();
     this.publishRoom();
@@ -226,6 +243,7 @@ export class App {
     this.saved.renameOwner(person.seatId, person.name);
     this.rememberedDevices.rename(person.seatId, person.name);
     this.playback.renameOwner(person.seatId, person.name);
+    this.shoutOuts.rename(person.seatId, person.name);
     this.onSessionsChanged();
     this.publishRoom();
   };
@@ -241,6 +259,7 @@ export class App {
     if (action === "ban") {
       this.queue.removeAllBy(person.seatId);
       this.saved.removeAllBy(person.seatId);
+      this.shoutOuts.forget(person.seatId);
       if (this.chat.removeAllBy(person.seatId)) this.publishChat();
     }
     this.onSessionsChanged();
@@ -295,6 +314,7 @@ export class App {
       settings: { ...this.settings },
       background: this.background.toSnapshot(),
       chat: this.chat.toSnapshot(),
+      shoutOuts: this.shoutOuts.toSnapshot(),
       cohosts: this.cohosts.toSnapshot(),
       rememberedDevices: this.rememberedDevices.toSnapshot(),
     };
@@ -309,6 +329,7 @@ export class App {
     Object.assign(this.settings, snapshot.settings);
     this.background.restore(snapshot.background);
     this.chat.restore(snapshot.chat);
+    this.shoutOuts.restore(snapshot.shoutOuts);
     this.cohosts.restore(snapshot.cohosts);
     this.rememberedDevices.restore(snapshot.rememberedDevices);
     return true;

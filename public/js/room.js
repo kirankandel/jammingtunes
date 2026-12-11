@@ -1,5 +1,6 @@
 import { attachSearch } from "./search.js";
 import { attachChat, nameTone } from "./chat.js";
+import { badgeMarks } from "./badges.js";
 import { attachCohostPanel } from "./cohost.js";
 import { displayTitle } from "./titles.js";
 import { formatTime } from "./format-time.js";
@@ -109,17 +110,17 @@ function renderRoom(serverRoom) {
   const room = { ...serverRoom, queue: serverRoom.queue.filter((track) => !removal.isPending(track.id)) };
   queuedVideoIds = new Set([...room.queue.map((track) => track.videoId), ...(room.nowPlaying ? [room.nowPlaying.track.videoId] : [])]);
   renderHistory(room.history ?? [], queuedVideoIds, room.nowPlaying?.track.videoId ?? null);
-  renderQueue(room.queue);
-  renderNowPlaying(room.nowPlaying);
+  renderQueue(room.queue, room.badges ?? {});
+  renderNowPlaying(room.nowPlaying, room.badges ?? {});
   renderYourTurn(room);
   renderSkipVote(room);
   renderAskHost(room);
-  renderOnline(room.online ?? []);
+  renderOnline(room.online ?? [], room.badges ?? {});
   renderReactions(room.reactions ?? {});
   renderSharing(room.sharedQr);
 }
 
-function renderNowPlaying(now) {
+function renderNowPlaying(now, badges = {}) {
   document.getElementById("reactions").hidden = !now;
   nowPlaying = now;
   nowReceivedAt = performance.now();
@@ -144,6 +145,7 @@ function renderNowPlaying(now) {
     now.status === "needs-host"
       ? `Playing on YouTube from the host · added by ${addedBy}`
       : `${now.track.channel} · added by ${addedBy}`;
+  nowMeta.append(...badgeMarks(badges[now.track.addedBy.seatId]));
   tickProgress();
 }
 
@@ -169,18 +171,18 @@ function tickProgress() {
   nowTimes.hidden = false;
 }
 
-function renderQueue(queue) {
+function renderQueue(queue, badges) {
   // The songs this person can move, in order: a rearranging co-host's is the whole queue, otherwise their own.
   const movable = queue.filter((track) => rearranging || track.addedBy.seatId === mySeatId).map((track) => track.id);
   renderKeyed(tracksEl, queue, {
     key: (track) => track.id,
-    signature: (track, index) => [track, index, movable.indexOf(track.id), movable.length, rearranging, mySeatId],
-    render: (track, index) => renderTrack(track, index, movable),
+    signature: (track, index) => [track, index, movable.indexOf(track.id), movable.length, rearranging, mySeatId, badges[track.addedBy.seatId]],
+    render: (track, index) => renderTrack(track, index, movable, badges[track.addedBy.seatId]),
   });
   trackCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
 }
 
-function renderTrack(track, index, movable) {
+function renderTrack(track, index, movable, ownerBadges) {
   const item = element("li", "track");
 
   const number = element("span", "track-number", String(index + 1).padStart(2, "0"));
@@ -193,7 +195,9 @@ function renderTrack(track, index, movable) {
   const text = element("div");
   const isMine = track.addedBy.seatId === mySeatId;
   const meta = element("p", "track-meta", track.channel);
-  meta.append(element("span", isMine ? "track-owner by-you" : "track-owner", isMine ? "added by you" : `added by ${track.addedBy.name}`));
+  const owner = element("span", isMine ? "track-owner by-you" : "track-owner", isMine ? "added by you" : `added by ${track.addedBy.name}`);
+  owner.append(...badgeMarks(ownerBadges));
+  meta.append(owner);
   const title = element("p", "track-title", displayTitle(track.title));
   title.title = track.title;
   text.append(title, meta);
@@ -733,7 +737,7 @@ function showAskMessage(text, tone) {
 document.getElementById("ask-host").addEventListener("click", askHost);
 
 // Who's here right now, names only, in the same colours as chat; you're listed first.
-function renderOnline(people) {
+function renderOnline(people, badges) {
   const others = people.filter((person) => person.seatId !== mySeatId);
   const me = people.find((person) => person.seatId === mySeatId);
   const ordered = me ? [me, ...others] : others;
@@ -742,6 +746,7 @@ function renderOnline(people) {
   document.getElementById("online-list").replaceChildren(
     ...ordered.map((person) => {
       const item = element("li", `online-person ${nameTone(person.seatId)}`, person === me ? "You" : person.name);
+      item.append(...badgeMarks(badges[person.seatId]));
       return item;
     }),
   );

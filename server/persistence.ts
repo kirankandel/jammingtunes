@@ -1,3 +1,4 @@
+import type { ShoutOutsSnapshot } from "./shout-outs";
 import type { RememberedDevice } from "./remembered-devices";
 import type { BackgroundSnapshot } from "./background";
 import type { ChatMessage } from "./chat";
@@ -18,6 +19,8 @@ export interface HostSettings {
   // Songs move on after playing this long; 0 means no limit. Sessions saved before this setting
   // existed get the default, because saved settings are merged over the defaults.
   maxSongMinutes: number;
+  // Streaks, crowd favourite and milestones in chat, with badges by names.
+  shoutOuts: boolean;
 }
 
 export const DEFAULT_MAX_SONG_MINUTES = 15;
@@ -38,6 +41,8 @@ export interface Snapshot {
   rememberedDevices?: RememberedDevice[];
   // Songs saved past each person's queue cap; missing in sessions saved before they existed.
   saved?: QueuedTrack[];
+  // Missing in sessions saved before shout-outs existed.
+  shoutOuts?: ShoutOutsSnapshot;
 }
 
 // Per-user app data, not next to the program: a single-file executable may live somewhere

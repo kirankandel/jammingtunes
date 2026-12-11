@@ -806,6 +806,16 @@ a.button-primary:hover,
   animation: chat-float 7000ms var(--ease-out) forwards;
 }
 
+.chat-float.is-shout-out {
+  border-left: 3px solid var(--signal);
+  font-style: italic;
+}
+
+.chat-float.is-shout-out .chat-name {
+  font-style: normal;
+  font-weight: 700;
+}
+
 .chat-float-name {
   margin-right: var(--space-2);
   font-weight: 700;

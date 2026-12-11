@@ -36,6 +36,19 @@ describe("Playback", () => {
     expect(playback.current?.track.title).toBe("Song 0");
   });
 
+  test("tells its listener when a song ends, and whether guests voted it off", () => {
+    const { playback } = setup(true, true, true);
+    const ended: { title: string; votedOff: boolean }[] = [];
+    playback.onEnded(({ title, votedOff }) => ended.push({ title, votedOff }));
+    playback.startIfIdle();
+    playback.finish(playback.current!.track.id);
+    playback.finish(playback.current!.track.id, true);
+    expect(ended).toEqual([
+      { title: "Song 0", votedOff: false },
+      { title: "Song 1", votedOff: true },
+    ]);
+  });
+
   test("finishing advances exactly once, even if 'ended' arrives twice", () => {
     const { playback } = setup(true, true, true);
     playback.startIfIdle();

@@ -8,6 +8,7 @@ import type { HostInviteView } from "./host-api";
 import type { PlaybackAsk } from "./playback-asks";
 import type { NowPlaying, PlayedTrack, PlayMode } from "./playback";
 import type { QueuedTrack } from "./queue";
+import type { Badge } from "./shout-outs";
 
 export type SocketData = { role: "guest"; tokenHash: string; seatId: string; name: string } | { role: "player" };
 
@@ -30,6 +31,9 @@ export interface RoomState {
   online: OnlinePerson[];
   // Co-hosts in rank order; inactive ones wait for more guests to join.
   cohosts: { seatId: string; rank: number; active: boolean }[];
+  shoutOuts: boolean;
+  // Badges by seat; empty while shout-outs are off.
+  badges: Record<string, Badge[]>;
 }
 
 export interface OnlinePerson {

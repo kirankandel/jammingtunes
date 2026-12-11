@@ -41,6 +41,11 @@ export interface PlayedTrack {
 
 export const MAX_HISTORY = 10;
 
+/** A song that has just stopped playing, and whether guests voted it off. */
+export interface EndedSong extends PlayedTrack {
+  votedOff: boolean;
+}
+
 export interface PlaybackSnapshot {
   mode: PlayMode;
   current: NowPlaying | null;
@@ -63,6 +68,7 @@ export class Playback {
   readonly #now: () => number;
   readonly #fallback: FallbackSource | null;
   readonly #lovesFor: (videoId: string) => number;
+  #onEnded: (song: EndedSong) => void = () => {};
 
   constructor(
     queue: TrackQueue,
@@ -74,6 +80,10 @@ export class Playback {
     this.#now = now;
     this.#fallback = fallback;
     this.#lovesFor = lovesFor;
+  }
+
+  onEnded(listener: (song: EndedSong) => void): void {
+    this.#onEnded = listener;
   }
 
   get mode(): PlayMode {
@@ -119,9 +129,9 @@ export class Playback {
     return this.#current !== null;
   }
 
-  finish(trackId: string): boolean {
+  finish(trackId: string, votedOff = false): boolean {
     if (!this.#isCurrent(trackId)) return false;
-    this.#advance();
+    this.#advance(votedOff);
     return true;
   }
 
@@ -161,8 +171,8 @@ export class Playback {
     return true;
   }
 
-  #advance(): void {
-    if (this.#current) this.#record(this.#current.track);
+  #advance(votedOff = false): void {
+    if (this.#current) this.#onEnded({ ...this.#record(this.#current.track), votedOff });
     // Guests' songs always come first; background music only fills an empty queue.
     const next = this.#queue.takeNext() ?? this.#fallback?.takeNext() ?? null;
     this.#current = next ? this.#resolveStart(next) : null;
@@ -184,10 +194,11 @@ export class Playback {
     };
   }
 
-  #record(track: QueuedTrack): void {
+  #record(track: QueuedTrack): PlayedTrack {
     const { videoId, title, channel, addedBy } = track;
     const played = { videoId, title, channel, addedBy, playedAt: this.#now(), loves: this.#lovesFor(videoId) };
     this.#history = [played, ...this.#history].slice(0, MAX_HISTORY);
+    return played;
   }
 
   #isCurrent(trackId: string): boolean {

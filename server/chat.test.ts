@@ -14,6 +14,20 @@ describe("ChatLog", () => {
     expect(chat.messages.map((m) => [m.name, m.text])).toEqual([["Emma", "hello"], ["Jack", "hey"]]);
   });
 
+  test("posts shout-outs about a person without slowing their own messages", () => {
+    const chat = new ChatLog(() => 0);
+    chat.post(emma, "hi");
+    chat.postShoutOut(emma, "Emma is on fire");
+    chat.postShoutOut(emma, "Emma's 5th song just played");
+    expect(chat.messages.map((m) => [m.kind ?? "message", m.text])).toEqual([
+      ["message", "hi"],
+      ["shout-out", "Emma is on fire"],
+      ["shout-out", "Emma's 5th song just played"],
+    ]);
+    expect(chat.removeAllBy("emma")).toBe(true);
+    expect(chat.messages).toEqual([]);
+  });
+
   test("refuses empty, too long and too fast messages", () => {
     const chat = new ChatLog(() => 0);
     expect(chat.post(emma, "   ")).toEqual({ ok: false, reason: "empty" });

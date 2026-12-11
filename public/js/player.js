@@ -3,10 +3,11 @@ import { attachAsks } from "./asks.js";
 import { renderKeyed } from "./keyed-list.js";
 import { attachTabs } from "./tabs.js";
 import { attachTvMode } from "./tv-mode.js";
-import { attachChat, isEmojiOnly, knownPeople, nameTone } from "./chat.js";
+import { attachChat, isEmojiOnly, knownPeople, nameTone, shoutOutParts } from "./chat.js";
+import { badgeMarks } from "./badges.js";
 import { mentionParts, renderMentionParts } from "./mentions.js";
 import { attachCopyLinkButton, downloadInviteCard, fetchInvite } from "./invite.js";
-import { initPeople, renderPeople, setCohosts } from "./people.js";
+import { initPeople, renderPeople, setBadges, setCohosts } from "./people.js";
 import { displayTitle } from "./titles.js";
 import { formatTime } from "./format-time.js";
 import { createUndoableRemoval } from "./undo.js";
@@ -50,6 +51,7 @@ const ui = {
   joinDownload: $("join-download"),
   joinCopy: $("join-copy"),
   qrToggle: $("qr-toggle"),
+  shoutOutsToggle: $("shout-outs-toggle"),
   volume: $("volume"),
   newSession: $("new-session"),
   upnext: $("upnext"),
@@ -237,6 +239,8 @@ function applyRoom(next) {
   renderSkipVotes(room.skipVotes);
   renderDeckReactions(room.reactions, Boolean(room.nowPlaying));
   setCohosts(room.cohosts ?? []);
+  setBadges(room.badges ?? {});
+  ui.shoutOutsToggle.setAttribute("aria-checked", String(room.shoutOuts));
   renderBackground(room.background);
   syncPlayer();
 }
@@ -249,7 +253,7 @@ function renderUpNext(queue) {
   ui.queueCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
   renderKeyed(ui.upnext, queue, {
     key: (track) => track.id,
-    signature: (track, index) => [track, index, queue.length],
+    signature: (track, index) => [track, index, queue.length, room.badges?.[track.addedBy.seatId]],
     render: (track, index) => {
       const item = document.createElement("li");
       const art = Object.assign(document.createElement("img"), {
@@ -263,6 +267,7 @@ function renderUpNext(queue) {
         Object.assign(document.createElement("div"), { className: "upnext-title", textContent: displayTitle(track.title), title: track.title }),
         Object.assign(document.createElement("div"), { className: "upnext-meta", textContent: `added by ${track.addedBy.name}` }),
       );
+      text.lastChild.append(...badgeMarks(room.badges?.[track.addedBy.seatId]));
       const remove = Object.assign(document.createElement("button"), {
         type: "button",
         className: "text-button",
@@ -416,6 +421,7 @@ function renderNowPlaying(now) {
   ui.nowTitle.title = now.track.title;
   ui.nowMeta.textContent = now.track.channel;
   ui.nowAddedBy.textContent = `added by ${now.track.addedBy.name}`;
+  ui.nowAddedBy.append(...badgeMarks(room.badges?.[now.track.addedBy.seatId]));
 
   if (now.status === "needs-host") {
     const copy = HANDOFF_COPY[now.reason];
@@ -597,6 +603,10 @@ ui.newSession.addEventListener("click", async () => {
   }
 });
 
+ui.shoutOutsToggle.addEventListener("click", () => {
+  send({ type: "shout-outs", enabled: ui.shoutOutsToggle.getAttribute("aria-checked") !== "true" });
+});
+
 ui.qrToggle.addEventListener("click", () => {
   send({ type: "shared-qr", enabled: ui.qrToggle.getAttribute("aria-checked") !== "true" });
 });
@@ -743,6 +753,14 @@ function applyChat(messages, { announce }) {
 
 function showChatFloat(message) {
   const float = document.createElement("div");
+  if (message.kind === "shout-out") {
+    float.className = "chat-float is-shout-out";
+    float.append(Object.assign(document.createElement("span"), { className: "chat-float-text" }));
+    float.lastChild.append(...shoutOutParts(message));
+    $("chat-layer").append(float);
+    setTimeout(() => float.remove(), CHAT_FLOAT_MS);
+    return;
+  }
   float.className = isEmojiOnly(message.text) ? "chat-float is-emoji" : "chat-float";
   float.append(
     Object.assign(document.createElement("span"), { className: `chat-float-name ${nameTone(message.seatId)}`, textContent: message.name }),

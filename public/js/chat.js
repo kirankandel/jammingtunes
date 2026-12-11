@@ -149,7 +149,32 @@ export function knownPeople(online, messages) {
   return [...bySeat.values()];
 }
 
+/** A shout-out's text, with the person's name in their chat colour. */
+export function shoutOutParts(message) {
+  if (!message.text.startsWith(message.name)) return [document.createTextNode(message.text)];
+  return [
+    Object.assign(document.createElement("span"), { className: `chat-name ${nameTone(message.seatId)}`, textContent: message.name }),
+    document.createTextNode(message.text.slice(message.name.length)),
+  ];
+}
+
+function renderShoutOut(message) {
+  const item = document.createElement("li");
+  item.className = "chat-item is-shout-out";
+  item.dataset.messageId = message.id;
+  const time = Object.assign(document.createElement("time"), {
+    className: "chat-time",
+    dateTime: new Date(message.at).toISOString(),
+    textContent: timeFormat.format(message.at),
+  });
+  const text = Object.assign(document.createElement("span"), { className: "chat-text" });
+  text.append(...shoutOutParts(message));
+  item.append(time, text);
+  return item;
+}
+
 function renderMessage(message, mine, deletable, known, mySeatId) {
+  if (message.kind === "shout-out") return renderShoutOut(message);
   const item = document.createElement("li");
   const parts = mentionParts(message.text, known);
   const text = Object.assign(document.createElement("span"), { className: "chat-text" });

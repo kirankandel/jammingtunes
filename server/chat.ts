@@ -13,6 +13,8 @@ export interface ChatMessage {
   name: string;
   text: string;
   at: number;
+  // A room announcement about this person (seatId and name), not something they wrote.
+  kind?: "shout-out";
 }
 
 export type PostResult = { ok: true; message: ChatMessage } | { ok: false; reason: "empty" | "too-long" | "too-fast" };
@@ -42,6 +44,14 @@ export class ChatLog {
     const message = { id: randomUUID(), seatId: author.seatId, name: author.name, text, at: now };
     this.#messages = [...this.#messages, message].slice(-MAX_MESSAGES);
     return { ok: true, message };
+  }
+
+  // Announcements come from the room, not a person typing, so they skip the rate limit.
+  postShoutOut(subject: { seatId: string; name: string }, text: string): ChatMessage {
+    this.prune();
+    const message: ChatMessage = { id: randomUUID(), seatId: subject.seatId, name: subject.name, text, at: this.#now(), kind: "shout-out" };
+    this.#messages = [...this.#messages, message].slice(-MAX_MESSAGES);
+    return message;
   }
 
   remove(id: string): boolean {
