@@ -822,6 +822,50 @@ a.button-primary:hover,
 
 /* Guest chat messages drift up the left of the video for a few seconds. */
 /* Sits above YouTube's own buttons along the bottom of the player. */
+/* Timed lyrics: centred low on the video like subtitles, the next line quieter beneath. */
+.lyrics-layer {
+  position: absolute;
+  right: var(--space-5);
+  bottom: var(--space-6);
+  left: var(--space-5);
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  text-align: center;
+  pointer-events: none;
+}
+
+.lyrics-layer[hidden] {
+  display: none;
+}
+
+.lyrics-line {
+  margin: 0;
+  max-width: 90%;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 62%);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: clamp(18px, 2.4vw, 34px);
+  line-height: 1.25;
+}
+
+.lyrics-line:empty {
+  display: none;
+}
+
+.lyrics-line.is-next {
+  font-size: clamp(14px, 1.6vw, 22px);
+  color: rgb(255 255 255 / 70%);
+}
+
+/* Chat floats rise above the lyrics instead of covering them. */
+.screen:has(.lyrics-layer:not([hidden])) .chat-layer {
+  bottom: 168px;
+}
+
 .chat-layer {
   position: absolute;
   bottom: 72px;

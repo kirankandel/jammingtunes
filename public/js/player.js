@@ -17,6 +17,9 @@ import { attachHistory } from "./history.js";
 // and reports back what happened (ended, failed, progress). It never advances the queue itself.
 
 const PROGRESS_REPORT_MS = 5000;
+// While timed lyrics show, phones need the position often enough to change lines on time.
+const LYRICS_PROGRESS_REPORT_MS = 1000;
+const LYRICS_TICK_MS = 200;
 const YT_STATE = { ENDED: 0, PLAYING: 1, PAUSED: 2 };
 // 2 bad id · 5 HTML5 error · 100 removed/private · 101/150 embedding blocked · 153 missing referrer
 const YT_UNPLAYABLE = new Set([2, 5, 100, 101, 150, 153]);
@@ -52,6 +55,7 @@ const ui = {
   joinCopy: $("join-copy"),
   qrToggle: $("qr-toggle"),
   shoutOutsToggle: $("shout-outs-toggle"),
+  lyricsToggle: $("lyrics-toggle"),
   queueOrderOptions: document.querySelectorAll("#queue-order [data-queue-order]"),
   volume: $("volume"),
   newSession: $("new-session"),
@@ -245,6 +249,7 @@ function applyRoom(next) {
   setBadges(room.badges ?? {});
   ui.shoutOutsToggle.setAttribute("aria-checked", String(room.shoutOuts));
   renderQueueOrder(room.queueOrder ?? "fair");
+  ui.lyricsToggle.setAttribute("aria-checked", String(room.lyricsOn));
   renderBackground(room.background);
   syncPlayer();
 }
@@ -287,6 +292,31 @@ function renderUpNext(queue) {
       return item;
     },
   });
+}
+
+// --- Lyrics: the current timed line and the next, over the video. Read straight from the player. ---
+
+/** The index of the line being sung at this position, or -1 before the first. */
+function lyricIndexAt(lines, position) {
+  let index = -1;
+  for (let i = 0; i < lines.length && lines[i].at <= position; i++) index = i;
+  return index;
+}
+
+function renderDeckLyrics() {
+  const layer = $("lyrics-layer");
+  const lyrics = room?.lyrics;
+  const playing = lyrics?.kind === "synced" && lyrics.trackId === currentTrackId() && loadedTrackId === lyrics.trackId && ytPlayer?.getCurrentTime;
+  if (!playing) {
+    layer.hidden = true;
+    return;
+  }
+  const index = lyricIndexAt(lyrics.lines, ytPlayer.getCurrentTime() || 0);
+  const current = lyrics.lines[index]?.text ?? "";
+  const next = lyrics.lines[index + 1]?.text ?? "";
+  layer.hidden = !current && !next;
+  if ($("lyrics-current").textContent !== current) $("lyrics-current").textContent = current;
+  if ($("lyrics-next").textContent !== next) $("lyrics-next").textContent = next;
 }
 
 // --- Queue order: taking turns, votes within turns, or first come first served ---
@@ -763,6 +793,10 @@ ui.newSession.addEventListener("click", async () => {
   }
 });
 
+ui.lyricsToggle.addEventListener("click", () => {
+  send({ type: "lyrics", enabled: ui.lyricsToggle.getAttribute("aria-checked") !== "true" });
+});
+
 ui.shoutOutsToggle.addEventListener("click", () => {
   send({ type: "shout-outs", enabled: ui.shoutOutsToggle.getAttribute("aria-checked") !== "true" });
 });
@@ -795,7 +829,15 @@ initPeople();
 attachTabs($("rail-tabs"), "jammingtunes.deck-tab");
 attachTvMode($("tv-toggle"));
 setInterval(tickProgress, 1000);
-setInterval(reportProgress, PROGRESS_REPORT_MS);
+// Reports every 5 seconds, or every second while timed lyrics show.
+let lastProgressReport = 0;
+setInterval(() => {
+  const interval = room?.lyrics?.kind === "synced" ? LYRICS_PROGRESS_REPORT_MS : PROGRESS_REPORT_MS;
+  if (performance.now() - lastProgressReport < interval - 50) return;
+  lastProgressReport = performance.now();
+  reportProgress();
+}, LYRICS_PROGRESS_REPORT_MS);
+setInterval(renderDeckLyrics, LYRICS_TICK_MS);
 
 // Each foldable sidebar section remembers whether the host left it open, per browser.
 function rememberFolds() {

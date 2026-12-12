@@ -105,6 +105,21 @@ await Bun.sleep(2200);
 const laterTimes = await times();
 check("phone shows the song's time, counting up", /^\d+:\d\d\/\d+:\d\d$/.test(firstTimes) && firstTimes !== laterTimes && firstTimes.split("/")[1] !== "0:00", `${firstTimes} → ${laterTimes}`);
 
+// --- Lyrics: Bohemian Rhapsody has timed lyrics on lrclib.net that match the video's length ---
+for (let i = 0; i < 20 && !jackRoom.lyrics; i++) await Bun.sleep(500);
+check("the room gets timed lyrics for the playing song", jackRoom.lyrics?.kind === "synced" && jackRoom.lyrics.trackId === jackRoom.nowPlaying?.track.id, `${jackRoom.lyrics?.kind ?? "none"}, ${jackRoom.lyrics?.lines.length ?? 0} lines`);
+await Bun.sleep(1500);
+check("the deck shows the current line over the video", (await deck.ev(`!document.getElementById("lyrics-layer").hidden && document.getElementById("lyrics-current").textContent.length > 0`)) === true);
+check("the phone offers lyrics, folded", (await ph.ev(`(()=>{const l=document.getElementById("lyrics"); return [l.hidden, l.open, document.getElementById("lyrics-kind").textContent].join()})()`)) === "false,false,in time");
+await ph.ev(`document.querySelector("#lyrics > summary").click()`); await Bun.sleep(1200);
+check("opened, the phone highlights the line being sung", (await ph.ev(`document.querySelectorAll('#lyrics-lines [aria-current="true"]').length`)) === 1);
+await deck.ev(`document.getElementById("tab-settings").click()`); await Bun.sleep(200);
+await deck.ev(`document.getElementById("lyrics-toggle").click()`); await Bun.sleep(1000);
+check("turning lyrics off hides them everywhere", jackRoom.lyricsOn === false && jackRoom.lyrics === null && (await ph.ev(`document.getElementById("lyrics").hidden`)) === true && (await deck.ev(`document.getElementById("lyrics-layer").hidden`)) === true);
+await deck.ev(`document.getElementById("lyrics-toggle").click()`); await Bun.sleep(1000);
+check("turning them back on brings them back", jackRoom.lyrics?.kind === "synced");
+await deck.ev(`document.getElementById("tab-join").click()`); await Bun.sleep(200);
+
 // --- Flicker: list rows survive progress updates --------------------------------------------
 await ph.ev(`window.__added=0;new MutationObserver(r=>r.forEach(x=>window.__added+=x.addedNodes.length)).observe(document.getElementById("tracks"),{childList:true})`);
 await deck.ev(`window.__added=0;new MutationObserver(r=>r.forEach(x=>window.__added+=x.addedNodes.length)).observe(document.getElementById("upnext"),{childList:true})`);
@@ -144,6 +159,9 @@ await K("POST", "/api/chat", { text: "thanks @Emma" }); await Bun.sleep(700);
 check("mentions render bold in the person's colour", (await ph.ev(`[...document.querySelectorAll(".chat-mention")].every(m=>/name-tone-/.test(m.className) && getComputedStyle(m).fontWeight==="700")`)) === true);
 check("a message mentioning you is highlighted", (await ph.ev(`document.querySelectorAll(".chat-item.is-mentioned").length`)) === 1);
 check("the deck shows the chat with mentions", (await deck.ev(`document.querySelectorAll("#chat-list .chat-mention").length`)) === 2);
+await deck.ev(`(()=>{const i=document.getElementById("chat-input"); i.value="hello from the deck"; document.getElementById("chat-form").requestSubmit();})()`); await Bun.sleep(1000);
+check("the host can send a message from the deck", (await deck.ev(`[...document.querySelectorAll("#chat-list .chat-item")].some(i=>/hello from the deck/.test(i.textContent))`)) === true, await deck.ev(`document.getElementById("chat-status").hidden ? "" : document.getElementById("chat-status").textContent`));
+check("guests see the host's message", /Host.*hello from the deck/.test(await ph.ev(`document.getElementById("chat-list").textContent`)));
 const tooLong = await E("POST", "/api/chat", { text: "x".repeat(301) });
 check("overlong chat messages are refused", tooLong.status === 400);
 

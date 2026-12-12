@@ -843,3 +843,71 @@ button.track-vote:focus-visible {
   font-size: 11px;
   color: var(--signal);
 }
+
+/* Lyrics, folded under the progress bar. Timed lines dim until sung; the current one is bold ink. */
+.lyrics {
+  margin-top: var(--space-3);
+  border-top: 1px dashed var(--rule);
+}
+
+.lyrics[hidden] {
+  display: none;
+}
+
+.lyrics-summary {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-2) 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  cursor: pointer;
+  list-style: none;
+}
+
+.lyrics-summary::-webkit-details-marker {
+  display: none;
+}
+
+.lyrics-kind {
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink-faint);
+}
+
+.lyrics-lines {
+  position: relative;
+  max-height: 220px;
+  margin: 0;
+  padding: 0 0 var(--space-3);
+  overflow-y: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+}
+
+.lyrics-lines .lyrics-line {
+  padding: 3px 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.lyrics-lines[data-kind="synced"] .lyrics-line {
+  color: var(--ink-faint);
+  transition: color 160ms ease;
+}
+
+.lyrics-lines[data-kind="synced"] .lyrics-line[aria-current="true"] {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-lines {
+    scroll-behavior: auto;
+  }
+}

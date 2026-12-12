@@ -11,7 +11,8 @@ export type PlayerCommand =
   | { type: "volume"; volume: number }
   | { type: "song-limit"; minutes: number }
   | { type: "shout-outs"; enabled: boolean }
-  | { type: "queue-order"; order: QueueOrder };
+  | { type: "queue-order"; order: QueueOrder }
+  | { type: "lyrics"; enabled: boolean };
 
 const TRACK_COMMANDS = new Set(["ended", "skip", "done", "failed"]);
 const MODES = new Set<PlayMode>(["embedded", "youtube-music"]);
@@ -31,6 +32,10 @@ export function parsePlayerCommand(raw: string | Buffer): PlayerCommand | null {
 
   if (message.type === "shared-qr") {
     return typeof message.enabled === "boolean" ? { type: "shared-qr", enabled: message.enabled } : null;
+  }
+
+  if (message.type === "lyrics") {
+    return typeof message.enabled === "boolean" ? { type: "lyrics", enabled: message.enabled } : null;
   }
 
   if (message.type === "queue-order") {
@@ -77,7 +82,7 @@ export function parsePlayerCommand(raw: string | Buffer): PlayerCommand | null {
 
 // Returns true when the room state changed and should be broadcast.
 export function applyPlayerCommand(
-  command: Exclude<PlayerCommand, { type: "ready" } | { type: "shared-qr" } | { type: "volume" } | { type: "song-limit" } | { type: "shout-outs" } | { type: "queue-order" }>,
+  command: Exclude<PlayerCommand, { type: "ready" } | { type: "shared-qr" } | { type: "volume" } | { type: "song-limit" } | { type: "shout-outs" } | { type: "queue-order" } | { type: "lyrics" }>,
   playback: Playback,
 ): boolean {
   switch (command.type) {

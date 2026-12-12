@@ -9,6 +9,7 @@ import type { PlaybackAsk } from "./playback-asks";
 import type { NowPlaying, PlayedTrack, PlayMode } from "./playback";
 import type { QueuedTrack, QueueOrder } from "./queue";
 import type { SavedList } from "./saved";
+import type { Lyrics } from "./lyrics";
 import type { Badge } from "./shout-outs";
 
 export type SocketData = { role: "guest"; tokenHash: string; seatId: string; name: string } | { role: "player" };
@@ -34,6 +35,9 @@ export interface RoomState {
   cohosts: { seatId: string; rank: number; active: boolean }[];
   shoutOuts: boolean;
   queueOrder: QueueOrder;
+  lyricsOn: boolean;
+  // The playing song's lyrics, once found; null while off, still looking, or when there are none.
+  lyrics: (Lyrics & { trackId: string }) | null;
   // Badges by seat; empty while shout-outs are off.
   badges: Record<string, Badge[]>;
 }

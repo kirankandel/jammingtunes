@@ -19,6 +19,7 @@ import { SavedForLater } from "./saved";
 import { ReactionLimiter, ReactionTally } from "./reactions";
 import { SearchLimiter, SongSearch } from "./search";
 import { describeShoutOut, ShoutOuts } from "./shout-outs";
+import { LyricsFinder, type Lyrics } from "./lyrics";
 import { SkipVotes } from "./skip-votes";
 import { createAccessCode, SessionStore, type Session, type SharedCodePolicy } from "./sessions";
 import { SocketRegistry, type RoomState, type ServerMessage } from "./sockets";
@@ -46,7 +47,7 @@ export class App {
   readonly saved = new SavedForLater();
   readonly background = new BackgroundList();
   readonly playback = new Playback(this.queue, Date.now, this.background, (videoId) => this.reactions.view(videoId).love.length);
-  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES, shoutOuts: true, queueOrder: "fair" };
+  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES, shoutOuts: true, queueOrder: "fair", lyrics: true };
   readonly devices = new DeviceNames(() => this.pushPeople());
   readonly joinRequests = new JoinRequests();
   readonly searchLimiter = new SearchLimiter();
@@ -55,6 +56,7 @@ export class App {
   readonly skipVotes = new SkipVotes();
   readonly chat = new ChatLog();
   readonly shoutOuts = new ShoutOuts();
+  readonly lyricsFinder = new LyricsFinder();
   readonly asks = new PlaybackAsks();
   readonly cohosts = new CoHosts();
   // Kept across new sessions on purpose: it's what lets a returning guest skip the code.
@@ -127,6 +129,8 @@ export class App {
       cohosts: this.cohosts.view(this.onlineGuestCount()),
       shoutOuts: this.settings.shoutOuts,
       queueOrder: this.settings.queueOrder,
+      lyricsOn: this.settings.lyrics,
+      lyrics: this.#currentLyrics(),
       badges: this.settings.shoutOuts ? this.shoutOuts.badges() : {},
     };
   }
@@ -152,6 +156,31 @@ export class App {
   /** Whoever's song is playing counts as having had their turn this round. */
   playingSeatId(): string | null {
     return this.playback.current?.track.addedBy.seatId ?? null;
+  }
+
+  /**
+   * Looks up the playing song's lyrics once the deck knows its length, which the match needs.
+   * Called on every progress report; it asks once per song.
+   */
+  lookUpLyrics(): void {
+    const now = this.playback.current;
+    if (!this.settings.lyrics || !now || now.durationSeconds <= 0 || this.#lyricsLookedUpFor === now.track.id) return;
+    const { track, durationSeconds } = now;
+    this.#lyricsLookedUpFor = track.id;
+    void this.lyricsFinder.find({ videoId: track.videoId, title: track.title, channel: track.channel, durationSeconds }).then((lyrics) => {
+      if (this.playback.current?.track.id !== track.id) return;
+      this.#lyrics = { trackId: track.id, lyrics };
+      if (lyrics) this.publishRoom();
+    });
+  }
+
+  #lyrics: { trackId: string; lyrics: Lyrics | null } | null = null;
+  #lyricsLookedUpFor: string | null = null;
+
+  #currentLyrics(): RoomState["lyrics"] {
+    const found = this.#lyrics;
+    if (!this.settings.lyrics || !found?.lyrics || found.trackId !== this.playback.current?.track.id) return null;
+    return { ...found.lyrics, trackId: found.trackId };
   }
 
   setQueueOrder(order: QueueOrder): boolean {

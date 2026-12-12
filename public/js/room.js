@@ -113,6 +113,7 @@ function renderRoom(serverRoom) {
   renderQueueOrderChip(room.queueOrder ?? "fair");
   renderQueue(room.queue, room.badges ?? {}, room.queueOrder ?? "fair");
   renderNowPlaying(room.nowPlaying, room.badges ?? {});
+  renderLyrics(room.lyrics ?? null);
   renderYourTurn(room);
   renderSkipVote(room);
   renderAskHost(room);
@@ -158,14 +159,20 @@ function applyProgress({ trackId, status, positionSeconds, durationSeconds }) {
   tickProgress();
 }
 
+// Where the deck is in the song now: its last report plus the time since, while playing.
+function playingPosition() {
+  if (!nowPlaying || nowPlaying.durationSeconds <= 0 || nowPlaying.status === "needs-host") return null;
+  const elapsed = nowPlaying.status === "playing" ? (performance.now() - nowReceivedAt) / 1000 : 0;
+  return Math.min(nowPlaying.positionSeconds + elapsed, nowPlaying.durationSeconds);
+}
+
 function tickProgress() {
-  if (!nowPlaying || nowPlaying.durationSeconds <= 0 || nowPlaying.status === "needs-host") {
+  const position = playingPosition();
+  if (position === null) {
     nowProgress.style.width = "0%";
     nowTimes.hidden = true;
     return;
   }
-  const elapsed = nowPlaying.status === "playing" ? (performance.now() - nowReceivedAt) / 1000 : 0;
-  const position = Math.min(nowPlaying.positionSeconds + elapsed, nowPlaying.durationSeconds);
   nowProgress.style.width = `${(position / nowPlaying.durationSeconds) * 100}%`;
   nowPosition.textContent = formatTime(position);
   nowDuration.textContent = formatTime(nowPlaying.durationSeconds);
@@ -233,6 +240,45 @@ function renderTrack(track, index, movable, ownerBadges, order) {
     item.append(actions);
   }
   return item;
+}
+
+// --- Lyrics: folded in the now-playing card. Timed lines follow the song; plain ones just scroll. ---
+
+const LYRICS_TICK_MS = 250;
+const lyricsSection = document.getElementById("lyrics");
+const lyricsList = document.getElementById("lyrics-lines");
+let shownLyrics = null;
+let currentLyric = -1;
+
+function renderLyrics(lyrics) {
+  lyricsSection.hidden = !lyrics;
+  const key = lyrics ? `${lyrics.trackId}:${lyrics.kind}` : null;
+  if (key === (shownLyrics ? `${shownLyrics.trackId}:${shownLyrics.kind}` : null)) return;
+  shownLyrics = lyrics;
+  currentLyric = -1;
+  if (!lyrics) return lyricsList.replaceChildren();
+  document.getElementById("lyrics-kind").textContent = lyrics.kind === "synced" ? "in time" : "not timed";
+  lyricsList.dataset.kind = lyrics.kind;
+  lyricsList.replaceChildren(
+    ...lyrics.lines.map((line) => element("li", "lyrics-line", (typeof line === "string" ? line : line.text) || "\u00a0")),
+  );
+  lyricsList.scrollTop = 0;
+}
+
+// Highlights the line being sung and keeps it in the middle of the list, without moving the page.
+function followLyrics() {
+  if (shownLyrics?.kind !== "synced" || !lyricsSection.open) return;
+  const position = playingPosition();
+  if (position === null) return;
+  let index = -1;
+  for (let i = 0; i < shownLyrics.lines.length && shownLyrics.lines[i].at <= position; i++) index = i;
+  if (index === currentLyric) return;
+  lyricsList.children[currentLyric]?.removeAttribute("aria-current");
+  currentLyric = index;
+  const line = lyricsList.children[index];
+  if (!line) return;
+  line.setAttribute("aria-current", "true");
+  lyricsList.scrollTop = line.offsetTop - (lyricsList.clientHeight - line.offsetHeight) / 2;
 }
 
 // Your own songs show their votes; anyone else's can be voted up, and tapped again to take it back.
@@ -628,6 +674,7 @@ rearrangeToggle.addEventListener("click", () => {
 tracksEl.addEventListener("click", removeTrack);
 tracksEl.addEventListener("click", moveOwnTrack);
 tracksEl.addEventListener("click", voteForTrack);
+setInterval(followLyrics, LYRICS_TICK_MS);
 setInterval(tickProgress, 1000);
 checkIn();
 connect();

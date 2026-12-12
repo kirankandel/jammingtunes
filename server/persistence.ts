@@ -23,6 +23,8 @@ export interface HostSettings {
   // Streaks, crowd favourite and milestones in chat, with badges by names.
   shoutOuts: boolean;
   queueOrder: QueueOrder;
+  // Look up the playing song's lyrics on lrclib.net, which sends it the song's title.
+  lyrics: boolean;
 }
 
 export const DEFAULT_MAX_SONG_MINUTES = 15;

@@ -31,6 +31,10 @@
         <div class="screen">
           <div class="reaction-layer" id="reaction-layer" aria-hidden="true"></div>
           <div class="chat-layer" id="chat-layer" aria-hidden="true"></div>
+          <div class="lyrics-layer" id="lyrics-layer" aria-live="off" hidden>
+            <p class="lyrics-line" id="lyrics-current"></p>
+            <p class="lyrics-line is-next" id="lyrics-next"></p>
+          </div>
           <div id="yt-player" class="yt-frame"></div>
 
           <div class="screen-card" id="idle-card">
@@ -196,6 +200,14 @@
               <button type="button" role="radio" class="mode-option" data-queue-order="open" aria-checked="false">First come</button>
             </div>
             <p class="upnext-note" id="queue-order-note"></p>
+          </details>
+          <details class="fold" data-fold="lyrics" open>
+            <summary class="section-label"><span>Lyrics</span><span class="side">from lrclib.net</span></summary>
+            <button class="switch" id="lyrics-toggle" type="button" role="switch" aria-checked="true" aria-describedby="lyrics-note">
+              <span class="switch-label">Show lyrics</span>
+              <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+            </button>
+            <p class="upnext-note" id="lyrics-note">Timed lines on the video and guests' phones. Each song's title is sent to lrclib.net to find them.</p>
           </details>
           <details class="fold" data-fold="shout-outs" open>
             <summary class="section-label"><span>Shout-outs</span><span class="side">in chat, badges by names</span></summary>

@@ -83,6 +83,11 @@ export function serveOn(app: App, port: number) {
           return;
         }
 
+        if (command.type === "lyrics") {
+          if (app.setSetting("lyrics", command.enabled)) app.publishRoom();
+          return;
+        }
+
         if (command.type === "queue-order") {
           if (app.setQueueOrder(command.order)) app.publishRoom();
           return;
@@ -108,6 +113,7 @@ export function serveOn(app: App, port: number) {
         const before = app.playback.current;
         if (applyPlayerCommand(command, app.playback)) {
           if (command.type === "progress") {
+            app.lookUpLyrics();
             // The host's song limit: reports arrive every few seconds, so a long song moves on
             // within moments of reaching it.
             if (app.playback.passedLimit(app.settings.maxSongMinutes * 60)) app.playback.finish(command.trackId);
