@@ -110,14 +110,18 @@ for (let i = 0; i < 20 && !jackRoom.lyrics; i++) await Bun.sleep(500);
 check("the room gets timed lyrics for the playing song", jackRoom.lyrics?.kind === "synced" && jackRoom.lyrics.trackId === jackRoom.nowPlaying?.track.id, `${jackRoom.lyrics?.kind ?? "none"}, ${jackRoom.lyrics?.lines.length ?? 0} lines`);
 await Bun.sleep(1500);
 check("the deck shows the current line over the video", (await deck.ev(`!document.getElementById("lyrics-layer").hidden && document.getElementById("lyrics-current").textContent.length > 0`)) === true);
-check("the phone offers lyrics, folded", (await ph.ev(`(()=>{const l=document.getElementById("lyrics"); return [l.hidden, l.open, document.getElementById("lyrics-kind").textContent].join()})()`)) === "false,false,in time");
-await ph.ev(`document.querySelector("#lyrics > summary").click()`); await Bun.sleep(1200);
-check("opened, the phone highlights the line being sung", (await ph.ev(`document.querySelectorAll('#lyrics-lines [aria-current="true"]').length`)) === 1);
+check("the phone shows lyrics, open", (await ph.ev(`(()=>{const l=document.getElementById("lyrics"); return [l.hidden, l.open, document.getElementById("lyrics-kind").textContent].join()})()`)) === "false,true,in time");
+await Bun.sleep(1200);
+check("the phone highlights the line being sung", (await ph.ev(`document.querySelectorAll('#lyrics-lines [aria-current="true"]').length`)) === 1);
+await ph.ev(`document.querySelector("#lyrics > summary").click()`); await ph.ev(`location.reload()`); await Bun.sleep(2500);
+check("a guest who folds the lyrics keeps them folded", (await ph.ev(`document.getElementById("lyrics").open`)) === false);
+await ph.ev(`document.querySelector("#lyrics > summary").click()`);
 await deck.ev(`document.getElementById("tab-settings").click()`); await Bun.sleep(200);
 await deck.ev(`document.getElementById("lyrics-toggle").click()`); await Bun.sleep(1000);
 check("turning lyrics off hides them everywhere", jackRoom.lyricsOn === false && jackRoom.lyrics === null && (await ph.ev(`document.getElementById("lyrics").hidden`)) === true && (await deck.ev(`document.getElementById("lyrics-layer").hidden`)) === true);
 await deck.ev(`document.getElementById("lyrics-toggle").click()`); await Bun.sleep(1000);
 check("turning them back on brings them back", jackRoom.lyrics?.kind === "synced");
+
 await deck.ev(`document.getElementById("tab-join").click()`); await Bun.sleep(200);
 
 // --- Flicker: list rows survive progress updates --------------------------------------------

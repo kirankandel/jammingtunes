@@ -95,6 +95,8 @@ const HANDOFF_COPY = {
 
 let socket = null;
 let room = null;
+// YouTube's error number for the song it last refused: only this browser hears it.
+let lastYouTubeError = null;
 let ytPlayer = null;
 let ytReady = false;
 let loadedTrackId = null;
@@ -616,7 +618,8 @@ function renderNowPlaying(now) {
     const copy = HANDOFF_COPY[now.reason];
     ui.handoffEyebrow.textContent = copy.eyebrow;
     ui.handoffTitle.textContent = copy.title;
-    ui.handoffBody.textContent = copy.body;
+    const errorCode = now.reason === "blocked-on-play" && lastYouTubeError?.trackId === now.track.id ? lastYouTubeError.code : null;
+    ui.handoffBody.textContent = errorCode === null ? copy.body : `${copy.body} (YouTube error ${errorCode})`;
     ui.handoffOpen.textContent = copy.open;
     ui.handoffOpen.href = copy.url(encodeURIComponent(now.track.videoId));
     renderProgress(0, 0);
@@ -681,6 +684,7 @@ function onPlayerError(event) {
   const trackId = currentTrackId();
   if (!trackId || !YT_UNPLAYABLE.has(event.data)) return;
   console.warn(`YouTube error ${event.data} for track ${trackId}`);
+  lastYouTubeError = { trackId, code: event.data };
   send({ type: "failed", trackId });
 }
 

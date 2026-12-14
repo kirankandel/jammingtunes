@@ -242,11 +242,14 @@ function renderTrack(track, index, movable, ownerBadges, order) {
   return item;
 }
 
-// --- Lyrics: folded in the now-playing card. Timed lines follow the song; plain ones just scroll. ---
+// --- Lyrics: open in the now-playing card unless this guest folded them. Timed lines follow the song; plain ones just scroll. ---
 
 const LYRICS_TICK_MS = 250;
 const lyricsSection = document.getElementById("lyrics");
 const lyricsList = document.getElementById("lyrics-lines");
+const LYRICS_FOLDED_KEY = "jammingtunes.lyricsFolded";
+if (localStorage.getItem(LYRICS_FOLDED_KEY) === "true") lyricsSection.open = false;
+lyricsSection.addEventListener("toggle", () => localStorage.setItem(LYRICS_FOLDED_KEY, String(!lyricsSection.open)));
 let shownLyrics = null;
 let currentLyric = -1;
 
