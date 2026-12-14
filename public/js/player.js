@@ -1,4 +1,5 @@
 import { initHostTools, renderInvites, renderBackground, showMessage } from "./host-tools.js";
+import { confirmAction, showNotice } from "./dialogs.js";
 import { attachAsks } from "./asks.js";
 import { renderKeyed } from "./keyed-list.js";
 import { attachTabs } from "./tabs.js";
@@ -97,6 +98,9 @@ let socket = null;
 let room = null;
 // YouTube's error number for the song it last refused: only this browser hears it.
 let lastYouTubeError = null;
+// Songs refused one after another with none playing between: past one, the browser is the likelier cause.
+let refusalsInARow = 0;
+const REFUSALS_BEFORE_BLAMING_BROWSER = 2;
 let ytPlayer = null;
 let ytReady = false;
 let loadedTrackId = null;
@@ -625,7 +629,11 @@ function renderNowPlaying(now) {
     ui.handoffEyebrow.textContent = copy.eyebrow;
     ui.handoffTitle.textContent = copy.title;
     const errorCode = now.reason === "blocked-on-play" && lastYouTubeError?.trackId === now.track.id ? lastYouTubeError.code : null;
-    ui.handoffBody.textContent = errorCode === null ? copy.body : `${copy.body} (YouTube error ${errorCode})`;
+    const body =
+      errorCode !== null && refusalsInARow >= REFUSALS_BEFORE_BLAMING_BROWSER
+        ? "YouTube is refusing song after song in this browser. An ad blocker or this Chrome profile is the likely cause: try the deck in an incognito window."
+        : copy.body;
+    ui.handoffBody.textContent = errorCode === null ? body : `${body} (YouTube error ${errorCode})`;
     ui.handoffOpen.textContent = copy.open;
     ui.handoffOpen.href = copy.url(encodeURIComponent(now.track.videoId));
     renderProgress(0, 0);
@@ -681,6 +689,7 @@ function onPlayerStateChange(event) {
   if (event.data === YT_STATE.ENDED) {
     send({ type: "ended", trackId });
   } else if (event.data === YT_STATE.PLAYING || event.data === YT_STATE.PAUSED) {
+    if (event.data === YT_STATE.PLAYING) refusalsInARow = 0;
     ui.playPause.textContent = event.data === YT_STATE.PLAYING ? "Pause" : "Play";
     reportProgress();
   }
@@ -690,6 +699,7 @@ function onPlayerError(event) {
   const trackId = currentTrackId();
   if (!trackId || !YT_UNPLAYABLE.has(event.data)) return;
   console.warn(`YouTube error ${event.data} for track ${trackId}`);
+  if (lastYouTubeError?.trackId !== trackId) refusalsInARow += 1;
   lastYouTubeError = { trackId, code: event.data };
   send({ type: "failed", trackId });
 }
@@ -789,8 +799,12 @@ $("song-limit").addEventListener("change", () => {
 });
 
 ui.newSession.addEventListener("click", async () => {
-  const message = "Start a new session? The queue, everyone's seats and all personal invites are cleared, and the code changes.";
-  if (!window.confirm(message)) return;
+  const confirmed = await confirmAction({
+    title: "Start a new session?",
+    body: "The queue, everyone's seats and all personal invites are cleared, and the code changes.",
+    confirmLabel: "Start new session",
+  });
+  if (!confirmed) return;
   ui.newSession.disabled = true;
   try {
     const response = await fetch("/api/host/new-session", { method: "POST" });
@@ -799,7 +813,7 @@ ui.newSession.addEventListener("click", async () => {
   } catch (error) {
     console.error(error);
     ui.newSession.disabled = false;
-    window.alert("Couldn't start a new session. Check that JammingTunes is still running.");
+    await showNotice({ title: "Couldn't start a new session", body: "Check that JammingTunes is still running." });
   }
 });
 

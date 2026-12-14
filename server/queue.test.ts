@@ -298,6 +298,19 @@ describe("queue orders", () => {
     expect(titles(queue)).toEqual(["Song 5", "Song 1", "Song 3", "Song 2", "Song 4"]);
   });
 
+  test("says when turns, not votes, keep a voted song back", () => {
+    const queue = twoRounds();
+    queue.setOrder("vote", null);
+    const song5 = idOf(queue, "Song 5");
+    queue.vote(song5, "liam", null);
+    expect(queue.heldByTurns(song5, null)).toBe(true);
+    const song3 = idOf(queue, "Song 3");
+    queue.vote(song3, "emma", null);
+    expect(queue.heldByTurns(song3, null)).toBe(false);
+    queue.setOrder("top", null);
+    expect(queue.heldByTurns(song5, null)).toBe(false);
+  });
+
   test("guests can't swap their own songs in most-votes order either", () => {
     const queue = twoRounds();
     queue.setOrder("top", null);

@@ -1,6 +1,7 @@
 // Host-only tools on the deck: adding songs as Host, and personal invites.
 // Playback lives in player.js; this module only talks to /api/host/*.
 
+import { confirmAction } from "./dialogs.js";
 import { attachCopyLinkButton, downloadInviteCard, formatCode } from "./invite.js";
 import { attachSearch } from "./search.js";
 import { displayTitle } from "./titles.js";
@@ -166,8 +167,12 @@ function onInviteListClick(event) {
 }
 
 async function revokeInvite(invite) {
-  const message = `Revoke ${invite.name}'s invite? If they're in the room, they'll be removed.`;
-  if (!window.confirm(message)) return;
+  const confirmed = await confirmAction({
+    title: `Revoke ${invite.name}'s invite?`,
+    body: "If they're in the room, they'll be removed.",
+    confirmLabel: "Revoke",
+  });
+  if (!confirmed) return;
   try {
     const response = await fetch(`/api/host/invites/${invite.accessCode}`, { method: "DELETE" });
     if (!response.ok) showMessage("invite-message", (await response.json()).error, "error");

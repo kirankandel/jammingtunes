@@ -2,6 +2,8 @@
 // shareable PNG card. Web Share and the async clipboard need HTTPS, which a LAN app doesn't
 // have, so a downloaded image is the one sharing path that works on every phone.
 
+import { showCopyLink } from "./dialogs.js";
+
 const CARD = { width: 1080, height: 1350, qrSize: 720 };
 const COLORS = { paper: "#f3eee4", ink: "#1b1a17", soft: "#5c574d", signal: "#e2462b" };
 const FONTS = {
@@ -148,7 +150,7 @@ export async function copyInviteLink(link) {
   field.select();
   const copied = document.execCommand("copy");
   field.remove();
-  if (!copied) window.prompt("Copy this link:", link);
+  if (!copied) await showCopyLink(link);
   return copied;
 }
 

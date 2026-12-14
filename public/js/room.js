@@ -314,8 +314,9 @@ async function voteForTrack(event) {
   button.disabled = true;
   try {
     const response = await fetch(`/api/queue/${encodeURIComponent(button.dataset.vote)}/vote`, { method: "POST" });
-    const body = response.ok ? null : await response.json().catch(() => ({}));
+    const body = await response.json().catch(() => ({}));
     if (!response.ok) showAddMessage(body?.error ?? "That vote didn't count. Try again.", "error");
+    else if (body?.heldByTurns) showAddMessage("Counted. It can't pass songs from an earlier turn.");
   } catch (error) {
     console.error(error);
     showAddMessage("That vote didn't count. Check your connection.", "error");

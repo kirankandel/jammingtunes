@@ -92,7 +92,9 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
       return Response.json({ error: "You can vote on other people's songs while the host has voting on." }, { status: 409 });
     }
     app.publishRoom();
-    return new Response(null, { status: 204 });
+    const voted = app.queue.tracks.find((track) => track.id === voteId)?.votes?.includes(session.seatId) ?? false;
+    // A vote the turns hold back looks like it did nothing; the phone says why.
+    return Response.json({ heldByTurns: voted && app.queue.heldByTurns(voteId, app.playingSeatId()) });
   }
   return null;
 }

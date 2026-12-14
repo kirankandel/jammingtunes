@@ -2,6 +2,7 @@
 // The server pushes a fresh view on every change; this module only renders it and sends actions.
 
 import { badgeMarks } from "./badges.js";
+import { confirmAction } from "./dialogs.js";
 import { renderKeyed } from "./keyed-list.js";
 
 const $ = (id) => document.getElementById(id);
@@ -257,7 +258,14 @@ function chooseBlock(row, person) {
   for (const choice of BLOCK_CHOICES) {
     const button = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: choice.label });
     button.addEventListener("click", async () => {
-      if (choice.minutes === null && !window.confirm(`Ban ${person.name} for the rest of the session? Their waiting songs are cleared.`)) return;
+      if (choice.minutes === null) {
+        const confirmed = await confirmAction({
+          title: `Ban ${person.name} for the rest of the session?`,
+          body: "Their waiting songs are cleared.",
+          confirmLabel: "Ban",
+        });
+        if (!confirmed) return;
+      }
       const error = await send(`/api/host/people/${person.seatId}/ban`, "POST", choice.minutes === null ? {} : { minutes: choice.minutes });
       if (error) showPeopleMessage(error);
       finish();
@@ -317,7 +325,12 @@ function startRename(row, person) {
 }
 
 async function removePerson(person, action) {
-  if (!window.confirm(`Remove ${person.name}? Their songs stay queued and they can join again with the code.`)) return;
+  const confirmed = await confirmAction({
+    title: `Remove ${person.name}?`,
+    body: "Their songs stay queued, and they can join again with the code.",
+    confirmLabel: "Remove",
+  });
+  if (!confirmed) return;
   const error = await send(`/api/host/people/${person.seatId}/${action}`, "POST");
   if (error) showPeopleMessage(error);
 }

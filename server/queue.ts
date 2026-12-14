@@ -112,6 +112,14 @@ export class TrackQueue {
     return true;
   }
 
+  /** In votes-within-turns order: whether turns, not votes, keep this song from playing sooner. */
+  heldByTurns(trackId: string, playingSeatId: string | null): boolean {
+    if (this.#order !== "vote") return false;
+    const at = this.#tracks.findIndex((track) => track.id === trackId);
+    const withoutTurns = voteOrder(this.#tracks, playingSeatId, false).findIndex((track) => track.id === trackId);
+    return at !== -1 && withoutTurns < at;
+  }
+
   unpin(trackId: string, playingSeatId: string | null): boolean {
     const index = this.#tracks.findIndex((track) => track.id === trackId && track.pinned);
     if (index === -1) return false;
