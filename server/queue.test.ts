@@ -279,6 +279,31 @@ describe("queue orders", () => {
     expect(titles(queue)).toEqual(["Song 3", "Song 1", "Song 2", "Song 5", "Song 4"]);
   });
 
+  test("most-votes order lets a song pass earlier rounds, and taking the vote back restores the order", () => {
+    const queue = twoRounds();
+    queue.setOrder("top", null);
+    const song5 = idOf(queue, "Song 5");
+    expect(queue.vote(song5, "liam", null)).toBe(true);
+    expect(titles(queue)).toEqual(["Song 5", "Song 1", "Song 2", "Song 3", "Song 4"]);
+    queue.vote(song5, "liam", null);
+    expect(titles(queue)).toEqual(["Song 1", "Song 2", "Song 3", "Song 4", "Song 5"]);
+  });
+
+  test("switching from most votes back to within turns gives one song per person per round again", () => {
+    const queue = twoRounds();
+    queue.setOrder("top", null);
+    queue.vote(idOf(queue, "Song 5"), "liam", null);
+    queue.setOrder("vote", null);
+    // Song 5 now stands first among Jack's songs, so it takes his first turn and Song 2 his second.
+    expect(titles(queue)).toEqual(["Song 5", "Song 1", "Song 3", "Song 2", "Song 4"]);
+  });
+
+  test("guests can't swap their own songs in most-votes order either", () => {
+    const queue = twoRounds();
+    queue.setOrder("top", null);
+    expect(queue.moveOwn(idOf(queue, "Song 4"), "emma", "up")).toBe(false);
+  });
+
   test("a vote is one per person, can be taken back, and never on your own song", () => {
     const queue = twoRounds();
     queue.setOrder("vote", null);

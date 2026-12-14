@@ -288,7 +288,7 @@ function renderUpNext(queue) {
       remove.setAttribute("aria-label", `Remove ${track.title}`);
       const actions = document.createElement("div");
       actions.className = "upnext-actions";
-      if (room.queueOrder === "vote") actions.append(...voteStanding(track));
+      if (VOTE_ORDERS.has(room.queueOrder)) actions.append(...voteStanding(track));
       actions.append(moveButton(track, "up", index === 0), moveButton(track, "down", index === queue.length - 1), remove);
       item.append(art, text, actions);
       return item;
@@ -321,13 +321,19 @@ function renderDeckLyrics() {
   if ($("lyrics-next").textContent !== next) $("lyrics-next").textContent = next;
 }
 
-// --- Queue order: taking turns, votes within turns, or first come first served ---
+// --- Queue order: taking turns, votes within turns, most votes, or first come first served ---
+
+const VOTE_ORDERS = new Set(["vote", "top"]);
 
 const QUEUE_ORDER_NOTES = {
   fair: ["One song per person each round.", "One song per person each round. You can move or remove any song."],
   vote: [
     "Guests vote on songs. Everyone still gets one song per round; within a round, the most votes play first.",
     "Votes sort each round. A song you move stays pinned where you put it until you unpin it.",
+  ],
+  top: [
+    "Guests vote on songs, and the most votes play first, whoever added them. Each person can still queue only four.",
+    "Votes set the order. A song you move stays pinned where you put it until you unpin it.",
   ],
   open: ["Songs play in the order they were added. Each person can still queue only four.", "Songs play in the order they were added. You can move or remove any song."],
 };

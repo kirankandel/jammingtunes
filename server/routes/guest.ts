@@ -5,6 +5,7 @@ import { isAskKind, type AskKind } from "../playback-asks";
 import { buildInvite, inviteBaseUrl } from "../invite";
 import { isHostRequest, joinUrls } from "../network";
 import { handleAddTrack, handleMoveSaved, handleRemoveSaved, handleRemoveTrack } from "../queue-api";
+import { isVoteOrder } from "../queue";
 import { isReaction } from "../reactions";
 import { MAX_QUERY_LENGTH } from "../search";
 import type { RequestContext } from "./context";
@@ -102,7 +103,7 @@ async function moveOwnTrack(app: App, request: Request, trackId: string, seatId:
     return Response.json({ error: "Say whether to move it up or down." }, { status: 400 });
   }
   if (!app.queue.moveOwn(trackId, seatId, body.direction)) {
-    const reason = app.queue.order === "vote" ? "While voting is on, the room's votes set the order." : "You can only swap between your own songs.";
+    const reason = isVoteOrder(app.queue.order) ? "While voting is on, the room's votes set the order." : "You can only swap between your own songs.";
     return Response.json({ error: reason }, { status: 409 });
   }
   app.publishRoom();

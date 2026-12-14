@@ -255,6 +255,10 @@ check("a song the host moves is pinned", (jackRoom.queue as any[]).find((t) => t
 check("the phone shows it's pinned by the host", /pinned by the host/.test(await ph.ev(`document.getElementById("tracks").textContent`)));
 await deck.ev(`document.querySelector('#upnext [data-unpin="${toPin}"]').click()`); await Bun.sleep(1000);
 check("Unpin lets votes sort it again", !(jackRoom.queue as any[]).some((t) => t.pinned));
+check("the four queue orders fit the switch", (await deck.ev(`[...document.querySelectorAll("#queue-order .mode-option")].every(b=>b.scrollWidth<=b.clientWidth)`)) === true);
+await deck.ev(`document.querySelector('[data-queue-order="top"]').click()`); await Bun.sleep(800);
+check("the phone says most votes go first", jackRoom.queueOrder === "top" && (await ph.ev(`document.getElementById("queue-order-chip").textContent`)) === "Most votes first");
+check("with most votes first, Emma's vote puts Jack's last song first of all", (jackRoom.queue as any[])[0]?.id === votedId, `at ${(jackRoom.queue as any[]).findIndex((t) => t.id === votedId)}`);
 await deck.ev(`document.querySelector('[data-queue-order="open"]').click()`); await Bun.sleep(800);
 const openSong = vids.find((v) => !(jackRoom.queue as any[]).some((t) => t.videoId === v) && jackRoom.nowPlaying?.track.videoId !== v)!;
 await host("POST", "/api/host/queue", { link: openSong }); await Bun.sleep(1000);

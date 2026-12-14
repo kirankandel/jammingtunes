@@ -179,7 +179,8 @@ function tickProgress() {
   nowTimes.hidden = false;
 }
 
-const QUEUE_ORDER_CHIPS = { fair: "Taking turns", vote: "Votes within turns", open: "First come, first served" };
+const QUEUE_ORDER_CHIPS = { fair: "Taking turns", vote: "Votes within turns", top: "Most votes first", open: "First come, first served" };
+const VOTE_ORDERS = new Set(["vote", "top"]);
 
 function renderQueueOrderChip(order) {
   const chip = document.getElementById("queue-order-chip");
@@ -191,7 +192,7 @@ function renderQueue(queue, badges, order) {
   // The songs this person can move, in order: a rearranging co-host's is the whole queue, otherwise
   // their own, except while voting, when the room's votes set the order.
   const movable = queue
-    .filter((track) => rearranging || (order !== "vote" && track.addedBy.seatId === mySeatId))
+    .filter((track) => rearranging || (!VOTE_ORDERS.has(order) && track.addedBy.seatId === mySeatId))
     .map((track) => track.id);
   renderKeyed(tracksEl, queue, {
     key: (track) => track.id,
@@ -219,11 +220,11 @@ function renderTrack(track, index, movable, ownerBadges, order) {
   meta.append(owner);
   const title = element("p", "track-title", displayTitle(track.title));
   title.title = track.title;
-  if (track.pinned && order === "vote") meta.append(element("span", "track-pinned", "pinned by the host"));
+  if (track.pinned && VOTE_ORDERS.has(order)) meta.append(element("span", "track-pinned", "pinned by the host"));
   text.append(title, meta);
 
   item.append(number, art, text);
-  if (order === "vote") item.append(voteControl(track, isMine));
+  if (VOTE_ORDERS.has(order)) item.append(voteControl(track, isMine));
 
   if (isMine || rearranging) {
     const remove = element("button", "track-remove", "Remove");

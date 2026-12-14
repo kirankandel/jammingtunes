@@ -10,9 +10,14 @@ export interface QueuedTrack extends VideoDetails {
   pinned?: boolean;
 }
 
-/** How Up next is ordered: one song per person per round, rounds sorted by votes, or as added. */
-export type QueueOrder = "fair" | "vote" | "open";
-export const QUEUE_ORDERS: readonly QueueOrder[] = ["fair", "vote", "open"];
+/** How Up next is ordered: one song per person per round, rounds sorted by votes, most votes overall, or as added. */
+export type QueueOrder = "fair" | "vote" | "top" | "open";
+export const QUEUE_ORDERS: readonly QueueOrder[] = ["fair", "vote", "top", "open"];
+
+/** The orders guests vote in, where votes, not the guests themselves, move songs. */
+export function isVoteOrder(order: QueueOrder): boolean {
+  return order === "vote" || order === "top";
+}
 
 export type AddFailure = "duplicate" | "queue-full" | "too-many-queued";
 export type AddResult = { ok: true; track: QueuedTrack } | { ok: false; reason: AddFailure };
@@ -48,13 +53,14 @@ function roundsOf(tracks: readonly QueuedTrack[], playingSeatId: string | null) 
   return { rounds, songsSoFar };
 }
 
-// Vote order: rounds stay as they are, and within each round more votes play first. Equal votes
-// go by when each song was added (the fair order), so taking a vote back undoes its effect.
-// A pinned song keeps its slot, and the rest fill the slots around it.
-export function voteOrder(tracks: readonly QueuedTrack[], playingSeatId: string | null): QueuedTrack[] {
+// Vote order: rounds stay as they are, and within each round more votes play first. Without
+// turns, more votes play first whoever added the song. Equal votes go by when each song was
+// added, so taking a vote back undoes its effect. A pinned song keeps its slot, and the rest
+// fill the slots around it.
+export function voteOrder(tracks: readonly QueuedTrack[], playingSeatId: string | null, withinTurns = true): QueuedTrack[] {
   const { rounds } = roundsOf(tracks, playingSeatId);
   const sorted = tracks
-    .map((track, index) => ({ track, index, round: rounds[index]! }))
+    .map((track, index) => ({ track, index, round: withinTurns ? rounds[index]! : 0 }))
     .filter(({ track }) => !track.pinned)
     .sort((a, b) => a.round - b.round || voteCount(b.track) - voteCount(a.track) || a.track.addedAt - b.track.addedAt || a.index - b.index)
     .map(({ track }) => track);
@@ -89,14 +95,14 @@ export class TrackQueue {
   setOrder(order: QueueOrder, playingSeatId: string | null): boolean {
     if (order === this.#order) return false;
     this.#order = order;
-    if (order === "vote") this.#sortByVotes(playingSeatId);
+    if (isVoteOrder(order)) this.#sortByVotes(playingSeatId);
     else this.#replaceAll(this.#tracks.map(({ pinned: _pinned, ...track }) => track));
     return true;
   }
 
-  /** A thumbs-up, or taking it back. Only in vote order, and never on your own song. */
+  /** A thumbs-up, or taking it back. Only in a vote order, and never on your own song. */
   vote(trackId: string, seatId: string, playingSeatId: string | null): boolean {
-    if (this.#order !== "vote") return false;
+    if (!isVoteOrder(this.#order)) return false;
     const index = this.#tracks.findIndex((track) => track.id === trackId);
     const track = this.#tracks[index];
     if (!track || track.addedBy.seatId === seatId) return false;
@@ -123,7 +129,7 @@ export class TrackQueue {
     const track: QueuedTrack = { ...video, id: randomUUID(), addedBy, addedAt: this.#now() };
     const index = this.#order === "open" ? this.#tracks.length : fairInsertIndex(this.#tracks, addedBy.seatId, playingSeatId);
     this.#tracks.splice(index, 0, track);
-    if (this.#order === "vote") this.#sortByVotes(playingSeatId);
+    if (isVoteOrder(this.#order)) this.#sortByVotes(playingSeatId);
     return { ok: true, track };
   }
 
@@ -163,9 +169,9 @@ export class TrackQueue {
     const from = this.#tracks.findIndex((track) => track.id === trackId);
     const to = direction === "up" ? from - 1 : from + 1;
     if (from === -1 || to < 0 || to >= this.#tracks.length) return false;
-    const moved = this.#order === "vote" ? { ...this.#tracks[from]!, pinned: true } : this.#tracks[from]!;
+    const moved = isVoteOrder(this.#order) ? { ...this.#tracks[from]!, pinned: true } : this.#tracks[from]!;
     [this.#tracks[from], this.#tracks[to]] = [this.#tracks[to]!, moved];
-    if (this.#order === "vote") this.#sortByVotes(playingSeatId);
+    if (isVoteOrder(this.#order)) this.#sortByVotes(playingSeatId);
     return true;
   }
 
@@ -175,7 +181,7 @@ export class TrackQueue {
    */
   moveOwn(trackId: string, seatId: string, direction: "up" | "down"): boolean {
     // In vote order the room's votes decide; a guest swapping their own songs would fight them.
-    if (this.#order === "vote") return false;
+    if (isVoteOrder(this.#order)) return false;
     const own = this.#tracks.flatMap((track, index) => (track.addedBy.seatId === seatId ? [index] : []));
     const at = own.findIndex((index) => this.#tracks[index]!.id === trackId);
     const other = direction === "up" ? at - 1 : at + 1;
@@ -197,7 +203,7 @@ export class TrackQueue {
   }
 
   #sortByVotes(playingSeatId: string | null): void {
-    this.#replaceAll(voteOrder(this.#tracks, playingSeatId));
+    this.#replaceAll(voteOrder(this.#tracks, playingSeatId, this.#order === "vote"));
   }
 
   #replaceAll(tracks: QueuedTrack[]): void {
