@@ -1,5 +1,5 @@
 import { MAX_QUEUED_PER_PERSON, type AddFailure, type QueuedTrack, type TrackQueue } from "./queue";
-import { type SavedForLater, type SaveFailure } from "./saved";
+import { MAX_SAVED_PER_PERSON, type SavedForLater, type SaveFailure } from "./saved";
 import type { SwapFailure, SwapResult } from "./swap";
 import { lookupVideo, parseVideoId, type LookupResult } from "./youtube";
 
@@ -18,6 +18,10 @@ const FAILURES: Record<AddFailure | SaveFailure | LookupFailure | "bad-link" | "
     message: `You have ${MAX_QUEUED_PER_PERSON} songs waiting. Add another once one has played.`,
   },
   "already-saved": { status: 409, message: "That song is already in your saved list." },
+  "saved-full": {
+    status: 409,
+    message: `You have ${MAX_SAVED_PER_PERSON} songs saved for later. Add more once some have gone in.`,
+  },
 };
 
 function failure(reason: keyof typeof FAILURES): Response {

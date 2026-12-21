@@ -5,7 +5,11 @@ import { randomUUID } from "node:crypto";
 import { clampIndex, type QueuedTrack, type TrackQueue } from "./queue";
 import type { VideoDetails } from "./youtube";
 
-export type SaveFailure = "already-saved";
+// Far more than anyone saves at a party, but bounded: every list is kept, saved to disk and sent
+// with each room update, so one person adding songs in a loop mustn't grow it without end.
+export const MAX_SAVED_PER_PERSON = 50;
+
+export type SaveFailure = "already-saved" | "saved-full";
 export type SaveResult = { ok: true; track: QueuedTrack } | { ok: false; reason: SaveFailure };
 
 export interface RefillResult {
@@ -49,6 +53,7 @@ export class SavedForLater {
   save(video: VideoDetails, addedBy: QueuedTrack["addedBy"]): SaveResult {
     const list = this.#bySeat.get(addedBy.seatId) ?? [];
     if (list.some((track) => track.videoId === video.videoId)) return { ok: false, reason: "already-saved" };
+    if (list.length >= MAX_SAVED_PER_PERSON) return { ok: false, reason: "saved-full" };
     const track: QueuedTrack = { ...video, id: randomUUID(), addedBy, addedAt: this.#now() };
     this.#bySeat.set(addedBy.seatId, [...list, track]);
     return { ok: true, track };
@@ -136,7 +141,7 @@ export class SavedForLater {
     this.#bySeat.clear();
     for (const track of tracks) {
       const list = this.#bySeat.get(track.addedBy.seatId) ?? [];
-      this.#bySeat.set(track.addedBy.seatId, [...list, track]);
+      if (list.length < MAX_SAVED_PER_PERSON) this.#bySeat.set(track.addedBy.seatId, [...list, track]);
     }
   }
 

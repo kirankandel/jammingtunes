@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { MAX_QUEUED_PER_PERSON, TrackQueue } from "./queue";
-import { SavedForLater } from "./saved";
+import { MAX_SAVED_PER_PERSON, SavedForLater } from "./saved";
 
 const emma = { seatId: "seat-emma", name: "Emma" };
 const jack = { seatId: "seat-jack", name: "Jack" };
@@ -35,14 +35,14 @@ describe("SavedForLater", () => {
     expect(saved.find("nope")).toBeNull();
   });
 
-  test("refuses a song already in the same person's list, but keeps any number of songs", () => {
+  test("refuses a song already in the same person's list, and a list over the limit", () => {
     const saved = new SavedForLater();
     saved.save(video(10), emma);
     expect(saved.save(video(10), emma)).toEqual({ ok: false, reason: "already-saved" });
     expect(saved.save(video(10), jack).ok).toBe(true);
-    for (let i = 1; i <= 50; i++) saved.save(video(100 + i), emma);
-    expect(saved.save(video(999), emma).ok).toBe(true);
-    expect(saved.listFor(emma.seatId)).toHaveLength(52);
+    for (let i = 1; i < MAX_SAVED_PER_PERSON; i++) saved.save(video(100 + i), emma);
+    expect(saved.listFor(emma.seatId)).toHaveLength(MAX_SAVED_PER_PERSON);
+    expect(saved.save(video(999), emma)).toEqual({ ok: false, reason: "saved-full" });
   });
 
   test("nothing moves while the person's queue is full", () => {
