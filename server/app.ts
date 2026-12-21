@@ -1,4 +1,5 @@
 import { BackgroundList } from "./background";
+import { describeResult, Polls, type CreateResult, type PollInput } from "./polls";
 import { queueToSaved, savedToQueue, type SwapResult } from "./swap";
 import { ChatLog } from "./chat";
 import { CoHosts } from "./cohosts";
@@ -48,7 +49,7 @@ export class App {
   readonly saved = new SavedForLater();
   readonly background = new BackgroundList();
   readonly playback = new Playback(this.queue, Date.now, this.background, (videoId) => this.reactions.view(videoId).love.length);
-  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES, shoutOuts: true, queueOrder: "fair", lyrics: true };
+  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES, shoutOuts: true, queueOrder: "fair", lyrics: true, guestPolls: false };
   readonly devices = new DeviceNames(() => this.pushPeople());
   readonly joinRequests = new JoinRequests();
   readonly searchLimiter = new SearchLimiter();
@@ -57,6 +58,7 @@ export class App {
   readonly skipVotes = new SkipVotes();
   readonly chat = new ChatLog();
   readonly shoutOuts = new ShoutOuts();
+  readonly polls = new Polls();
   readonly lyricsFinder = new LyricsFinder();
   readonly asks = new PlaybackAsks();
   readonly cohosts = new CoHosts();
@@ -96,6 +98,7 @@ export class App {
     this.playback.clear();
     this.chat.clear();
     this.shoutOuts.clear();
+    this.polls.clear();
     this.sockets.broadcastChat([]);
     this.asks.clear();
     this.pushAsks();
@@ -131,6 +134,7 @@ export class App {
       shoutOuts: this.settings.shoutOuts,
       queueOrder: this.settings.queueOrder,
       lyricsOn: this.settings.lyrics,
+      guestPolls: this.settings.guestPolls,
       lyrics: this.#currentLyrics(),
       badges: this.settings.shoutOuts ? this.shoutOuts.badges() : {},
     };
@@ -223,6 +227,7 @@ export class App {
       this.#refillFromSaved();
       this.sockets.broadcastRoom(this.roomState());
       this.#pushSaved();
+      this.#pushPolls();
       this.pushPeople();
       if (this.#settleAsks()) this.pushAsks();
       this.saver.schedule();
@@ -236,6 +241,46 @@ export class App {
     const { promoted, dropped } = this.saved.refill(this.queue, this.playback.current?.track ?? null);
     for (const track of dropped) this.#sendTo(track.addedBy.seatId, { type: "saved-dropped", title: track.title });
     if (promoted.length > 0 && this.sockets.hasReadyPlayer) this.playback.startIfIdle();
+  }
+
+  // A vote changes only the polls, so it skips the full room update.
+  publishPolls = (): void => {
+    this.#pushPolls();
+    this.saver.schedule();
+  };
+
+  #pushPolls(): void {
+    this.sockets.sendToPlayer({ type: "polls", polls: this.polls.viewFor(HOST_IDENTITY.seatId) });
+    for (const seatId of this.sockets.onlineSeatIds()) {
+      this.sockets.sendToSeats(new Set([seatId]), { type: "polls", polls: this.polls.viewFor(seatId) });
+    }
+  }
+
+  startPoll(author: { seatId: string; name: string }, input: PollInput): CreateResult {
+    const result = this.polls.create(author, input);
+    if (!result.ok) return result;
+    this.chat.postPoll(author, result.poll.id, result.poll.question);
+    this.publishChat();
+    this.publishPolls();
+    return result;
+  }
+
+  /** Closes a poll now and announces its result. False if it wasn't open. */
+  closePoll(pollId: string): boolean {
+    const closed = this.polls.close(pollId);
+    if (!closed) return false;
+    this.chat.postPollResult(closed.id, describeResult(closed));
+    this.publishChat();
+    this.publishPolls();
+    return true;
+  }
+
+  #closeExpiredPolls(): void {
+    const closed = this.polls.closeExpired();
+    if (closed.length === 0) return;
+    for (const poll of closed) this.chat.postPollResult(poll.id, describeResult(poll));
+    this.publishChat();
+    this.publishPolls();
   }
 
   // Each list is private, so it goes only to its owner: the deck for the host, the phone for a guest.
@@ -329,6 +374,7 @@ export class App {
       this.saved.removeAllBy(person.seatId);
       this.shoutOuts.forget(person.seatId);
       if (this.chat.removeAllBy(person.seatId)) this.publishChat();
+      if (this.polls.removeVotesBy(person.seatId)) this.publishPolls();
     }
     this.onSessionsChanged();
     this.publishRoom();
@@ -352,6 +398,7 @@ export class App {
       if (this.#listSizes() !== this.#lastListSizes) this.onSessionsChanged();
       if (this.chat.prune()) this.publishChat();
       if (this.asks.prune()) this.pushAsks();
+      this.#closeExpiredPolls();
     }, EXPIRY_CHECK_MS).unref();
   }
 
@@ -383,6 +430,7 @@ export class App {
       background: this.background.toSnapshot(),
       chat: this.chat.toSnapshot(),
       shoutOuts: this.shoutOuts.toSnapshot(),
+      polls: this.polls.toSnapshot(),
       cohosts: this.cohosts.toSnapshot(),
       rememberedDevices: this.rememberedDevices.toSnapshot(),
     };
@@ -399,6 +447,7 @@ export class App {
     this.background.restore(snapshot.background);
     this.chat.restore(snapshot.chat);
     this.shoutOuts.restore(snapshot.shoutOuts);
+    this.polls.restore(snapshot.polls);
     this.cohosts.restore(snapshot.cohosts);
     this.rememberedDevices.restore(snapshot.rememberedDevices);
     return true;

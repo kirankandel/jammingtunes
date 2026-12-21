@@ -1,5 +1,6 @@
 import { attachSearch } from "./search.js";
 import { attachChat, nameTone } from "./chat.js";
+import { attachPolls } from "./polls.js";
 import { badgeMarks } from "./badges.js";
 import { attachCohostPanel } from "./cohost.js";
 import { displayTitle } from "./titles.js";
@@ -75,6 +76,27 @@ const renderHistory = attachHistory({
 let lastRoom = null;
 // How many songs this person has saved: a song of theirs in Up next can swap with the first one.
 let mySavedSongs = 0;
+const chatStatus = document.getElementById("chat-status");
+const pollStart = document.getElementById("poll-start");
+const polls = attachPolls({
+  startUrl: "/api/poll",
+  voteUrl: (id) => `/api/poll/${encodeURIComponent(id)}/vote`,
+  closeUrl: (id) => `/api/host/poll/${encodeURIComponent(id)}/close`,
+  canClose: () => amCohost,
+  mySeatId: () => mySeatId,
+  onError: (message) => {
+    chatStatus.textContent = message;
+    chatStatus.dataset.tone = "error";
+    chatStatus.hidden = false;
+  },
+});
+pollStart.addEventListener("click", () => polls.openForm());
+
+// Guests may start a poll when the host allows it; co-hosts always can. One is open at a time.
+function renderPollStart() {
+  pollStart.hidden = !(lastRoom?.guestPolls || amCohost) || polls.hasOpenPoll();
+}
+
 const renderChat = attachChat({
   list: document.getElementById("chat-list"),
   empty: document.getElementById("chat-empty"),
@@ -87,6 +109,7 @@ const renderChat = attachChat({
   canDelete: () => amCohost,
   people: () => lastRoom?.online ?? [],
   showNewMention: true,
+  renderPoll: (message) => polls.renderPollMessage(message),
 });
 let lastChat = [];
 function showChat(messages) {
@@ -105,6 +128,7 @@ function renderRoom(serverRoom) {
   const wasCohost = amCohost;
   amCohost = cohostPanel.render(serverRoom, mySeatId);
   if (amCohost !== wasCohost) renderChat(lastChat);
+  renderPollStart();
   if (!amCohost) rearranging = false;
   rearrangeToggle.hidden = !amCohost || serverRoom.queue.length < 2;
   if (rearrangeToggle.hidden) rearranging = false;
@@ -547,6 +571,9 @@ function handleMessage(event) {
     cohostPanel.renderAsks(message.asks);
   } else if (message.type === "room") {
     renderRoom(message.room);
+  } else if (message.type === "polls") {
+    polls.update(message.polls);
+    renderPollStart();
   } else if (message.type === "saved") {
     renderSaved(message.saved);
   } else if (message.type === "saved-removed-by-host") {

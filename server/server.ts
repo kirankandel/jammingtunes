@@ -88,6 +88,11 @@ export function serveOn(app: App, port: number) {
           return;
         }
 
+        if (command.type === "guest-polls") {
+          if (app.setSetting("guestPolls", command.enabled)) app.publishRoom();
+          return;
+        }
+
         if (command.type === "queue-order") {
           if (app.setQueueOrder(command.order)) app.publishRoom();
           return;

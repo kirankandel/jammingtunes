@@ -1,5 +1,6 @@
 import type { BackgroundView } from "./background";
 import type { ChatMessage } from "./chat";
+import type { PollView } from "./polls";
 import type { Reaction, ReactionTallyView } from "./reactions";
 import type { SkipVoteView } from "./skip-votes";
 import type { ServerWebSocket } from "bun";
@@ -36,6 +37,7 @@ export interface RoomState {
   shoutOuts: boolean;
   queueOrder: QueueOrder;
   lyricsOn: boolean;
+  guestPolls: boolean;
   // The playing song's lyrics, once found; null while off, still looking, or when there are none.
   lyrics: (Lyrics & { trackId: string }) | null;
   // Badges by seat; empty while shout-outs are off.
@@ -72,7 +74,9 @@ export type ServerMessage =
   | { type: "saved-dropped"; title: string }
   | { type: "saved-removed-by-host"; title: string }
   // Deck only: every guest's saved list, so the host can check songs before they reach Up next.
-  | { type: "everyone-saved"; lists: SavedList[] };
+  | { type: "everyone-saved"; lists: SavedList[] }
+  // Per person, because each view carries only that person's own vote.
+  | { type: "polls"; polls: PollView[] };
 
 // "removed" covers both kick and ban: the guest isn't told which, so a ban isn't advertised.
 export type KickReason = "taken-over" | "revoked" | "session-ended" | "removed";

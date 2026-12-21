@@ -1,5 +1,6 @@
 import type { App } from "../app";
 import { handlePostMessage } from "../chat-api";
+import { handleStartPoll, handleVote } from "../poll-api";
 import { handleMe } from "../http";
 import { isAskKind, type AskKind } from "../playback-asks";
 import { buildInvite, inviteBaseUrl } from "../invite";
@@ -17,6 +18,7 @@ const SAVED_PATH = /^\/api\/saved\/([\w-]+)$/;
 const SAVED_MOVE_PATH = /^\/api\/saved\/([\w-]+)\/move$/;
 const SAVED_TO_QUEUE_PATH = /^\/api\/saved\/([\w-]+)\/to-queue$/;
 const TRACK_TO_SAVED_PATH = /^\/api\/queue\/([\w-]+)\/to-saved$/;
+const POLL_VOTE_PATH = /^\/api\/poll\/([\w-]+)\/vote$/;
 const JOIN_FIRST = () => Response.json({ error: "Join the session first." }, { status: 401 });
 
 /** What a seated guest can do: who am I, the shared QR, search, and their own songs. */
@@ -57,6 +59,19 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
   if (pathname === "/api/ask" && request.method === "POST") {
     if (!session) return JOIN_FIRST();
     return askHost(app, request, { seatId: session.seatId, name: session.name });
+  }
+
+  if (pathname === "/api/poll" && request.method === "POST") {
+    if (!session) return JOIN_FIRST();
+    if (!app.settings.guestPolls && !app.cohosts.isActive(session.seatId, app.onlineGuestCount())) {
+      return Response.json({ error: "Only the host and co-hosts can start polls right now." }, { status: 403 });
+    }
+    return handleStartPoll(request, { seatId: session.seatId, name: session.name }, app);
+  }
+  const pollVoteId = POLL_VOTE_PATH.exec(pathname)?.[1];
+  if (pollVoteId && request.method === "POST") {
+    if (!session) return JOIN_FIRST();
+    return handleVote(request, pollVoteId, session.seatId, app);
   }
 
   if (pathname === "/api/skip-vote" && request.method === "POST") {

@@ -903,3 +903,128 @@
 .move-position:disabled {
   visibility: hidden;
 }
+
+/* Polls in chat: a ruled card inside the chat item. Each option is one button whose background
+   fills to its share of the votes, so the bars and the tap targets are the same thing. */
+.chat-item.is-poll {
+  margin: var(--space-2) 0;
+}
+
+.poll-label {
+  color: var(--ink-faint);
+  font-size: 13px;
+}
+
+.poll {
+  flex-basis: 100%;
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.poll-question {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.poll-options {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.poll-option {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: linear-gradient(to right, var(--paper-deep) var(--share, 0%), transparent var(--share, 0%));
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms;
+}
+
+.poll-option:hover:not(:disabled),
+.poll-option:focus-visible {
+  border-color: var(--ink);
+  outline: none;
+}
+
+.poll-option.is-chosen {
+  border-color: var(--signal);
+}
+
+.poll-option.is-chosen .poll-count {
+  color: var(--signal);
+}
+
+.poll-option:disabled {
+  cursor: default;
+}
+
+.poll-option.is-winner .poll-option-text {
+  font-weight: 600;
+}
+
+.poll-count {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.poll-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ink-faint);
+}
+
+.poll.is-closed .poll-option:not(.is-winner) {
+  color: var(--ink-soft);
+}
+
+.poll-gone {
+  flex-basis: 100%;
+  margin: var(--space-1) 0 0;
+  color: var(--ink-faint);
+  font-style: italic;
+}
+
+.poll-start {
+  margin-top: var(--space-1);
+}
+
+.poll-field {
+  display: block;
+  margin-top: var(--space-3);
+}
+
+.poll-field-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.poll-field .app-dialog-field {
+  margin-top: var(--space-1);
+}

@@ -1,4 +1,5 @@
 import { handlePostMessage, handleRemoveMessage } from "../chat-api";
+import { handleClosePoll, handleStartPoll, handleVote } from "../poll-api";
 import { handleCreateInvite, handleRevokeInvite, listInviteViews } from "../host-api";
 import { cohostRefusal } from "../host-access";
 import { withoutDeviceDetails } from "../people-api";
@@ -24,6 +25,8 @@ const CONTROL_ACTIONS = new Set(["pause", "resume", "skip", "volume"]);
 const HOST_TRACK_MOVE_PATH = /^\/api\/host\/queue\/([\w-]+)\/move$/;
 const HOST_TRACK_UNPIN_PATH = /^\/api\/host\/queue\/([\w-]+)\/unpin$/;
 // The host's own saved list; co-hosts have their own, through the guest routes.
+const HOST_POLL_VOTE_PATH = /^\/api\/host\/poll\/([\w-]+)\/vote$/;
+const HOST_POLL_CLOSE_PATH = /^\/api\/host\/poll\/([\w-]+)\/close$/;
 const HOST_SAVED_PATH = /^\/api\/host\/saved\/([\w-]+)$/;
 const HOST_SAVED_MOVE_PATH = /^\/api\/host\/saved\/([\w-]+)\/move$/;
 // Guests' saved songs, which only the host (not co-hosts) can look over and remove.
@@ -93,6 +96,12 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
     if (app.asks.resolve(askKind)) app.pushAsks();
     return new Response(null, { status: 204 });
   }
+  if (pathname === "/api/host/poll" && method === "POST") return handleStartPoll(request, HOST_IDENTITY, app);
+  const pollVoteId = HOST_POLL_VOTE_PATH.exec(pathname)?.[1];
+  if (pollVoteId && method === "POST") return handleVote(request, pollVoteId, HOST_IDENTITY.seatId, app);
+  const pollCloseId = HOST_POLL_CLOSE_PATH.exec(pathname)?.[1];
+  if (pollCloseId && method === "POST") return handleClosePoll(pollCloseId, app);
+
   if (pathname === "/api/host/chat" && method === "POST") {
     return handlePostMessage(request, HOST_IDENTITY, app.chat, app.publishChat);
   }

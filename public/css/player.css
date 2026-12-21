@@ -1034,3 +1034,10 @@ a.button-primary:hover,
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
+
+/* The open poll stays above the chat on the deck, so a busy chat can't scroll it away. */
+.poll-pinned {
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--rule);
+}

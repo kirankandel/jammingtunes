@@ -29,7 +29,7 @@ const FOLLOW_THRESHOLD_PX = 48;
 // canDelete is checked on every render, for viewers whose power to delete comes and goes (co-hosts).
 // people: who is in the room now, for @mention suggestions and colours.
 // showNewMention: on opening the page, bring the latest message that mentions you into view, once.
-export function attachChat({ list, empty, form, input, status, postUrl, mySeatId, deleteUrl, canDelete = () => true, people = () => [], showNewMention = false }) {
+export function attachChat({ list, empty, form, input, status, postUrl, mySeatId, deleteUrl, canDelete = () => true, people = () => [], showNewMention = false, renderPoll = null }) {
   let mentionChecked = !showNewMention;
   attachMentionComplete({ input, people: () => people().filter((person) => person.seatId !== mySeatId()) });
 
@@ -94,7 +94,11 @@ export function attachChat({ list, empty, form, input, status, postUrl, mySeatId
     list.hidden = messages.length === 0;
     const deletable = Boolean(deleteUrl) && canDelete();
     const known = knownPeople(people(), messages);
-    list.replaceChildren(...messages.map((message) => renderMessage(message, message.seatId === mySeatId(), deletable, known, mySeatId())));
+    list.replaceChildren(
+      ...messages.map((message) =>
+        message.kind === "poll" && renderPoll ? renderPoll(message) : renderMessage(message, message.seatId === mySeatId(), deletable, known, mySeatId()),
+      ),
+    );
     if (following) list.scrollTop = list.scrollHeight;
     // Wait until this seat is known, or nothing can be marked as mentioning it.
     if (!mentionChecked && mySeatId()) {
@@ -174,7 +178,8 @@ function renderShoutOut(message) {
 }
 
 function renderMessage(message, mine, deletable, known, mySeatId) {
-  if (message.kind === "shout-out") return renderShoutOut(message);
+  // A poll's result reads like any other room announcement.
+  if (message.kind === "shout-out" || message.kind === "poll-result") return renderShoutOut(message);
   const item = document.createElement("li");
   const parts = mentionParts(message.text, known);
   const text = Object.assign(document.createElement("span"), { className: "chat-text" });

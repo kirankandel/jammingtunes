@@ -10,6 +10,7 @@ const COHOST_ALLOWED: RegExp[] = [
   /^DELETE \/api\/host\/queue\/[\w-]+$/,
   /^POST \/api\/host\/queue\/[\w-]+\/(move|unpin)$/,
   /^DELETE \/api\/host\/chat\/[\w-]+$/,
+  /^POST \/api\/host\/poll\/[\w-]+\/close$/,
   /^DELETE \/api\/host\/asks\/[a-z]+$/,
   /^GET \/api\/host\/people$/,
   /^POST \/api\/host\/people\/[\w-]+\/(rename|kick|ban)$/,
@@ -24,7 +25,8 @@ const HOST_ONLY_REASONS: { pattern: RegExp; reason: string }[] = [
   { pattern: /^POST \/api\/host\/new-session$/, reason: "Only the host can start a new session." },
   { pattern: /^[A-Z]+ \/api\/host\/cohosts(\/|$)/, reason: "Only the host can choose co-hosts." },
   // These act as "Host"; a co-host chats, reacts and adds songs as themselves from the guest page.
-  { pattern: /^POST \/api\/host\/(chat|react|queue)$/, reason: "Use your own chat, reactions and add box for that." },
+  { pattern: /^POST \/api\/host\/(chat|react|queue|poll)$/, reason: "Use your own chat, reactions and add box for that." },
+  { pattern: /^POST \/api\/host\/poll\/[\w-]+\/vote$/, reason: "Vote in polls from your own chat." },
 ];
 
 /** Null when a co-host may make this request, otherwise why not. */

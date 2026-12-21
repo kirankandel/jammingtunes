@@ -9,6 +9,7 @@ const dataDir = mkdtempSync(join(tmpdir(), "jt-host-routes-"));
 process.env.JT_DATA_DIR = dataDir;
 const { App } = await import("../app");
 const { hostRoutes } = await import("./host");
+const { guestRoutes } = await import("./guest");
 
 afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
 
@@ -112,5 +113,78 @@ describe("host routes for co-hosts", () => {
 
   test("appointing someone who has left is refused", async () => {
     expect((await call("POST", "/api/host/cohosts/nobody", null)).status).toBe(404);
+  });
+});
+
+describe("polls", () => {
+  const poll = { question: "Next hour?", options: ["90s", "Bollywood"], minutes: 5 };
+
+  async function asGuest(method: string, path: string, session: Session, body?: unknown): Promise<Response> {
+    const url = `http://192.168.1.50:3000${path}`;
+    const request = new Request(url, {
+      method,
+      headers: { Host: new URL(url).host, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const response = await guestRoutes({ request, pathname: path, ip: session.ip, seatToken: undefined, session, app });
+    if (!response) throw new Error(`No guest route answered ${method} ${path}`);
+    return response;
+  }
+
+  async function hostStarts(): Promise<string> {
+    const response = await call("POST", "/api/host/poll", null, poll);
+    expect(response.status).toBe(201);
+    return ((await response.json()) as { poll: { id: string } }).poll.id;
+  }
+
+  test("the host starts a poll, which also goes into chat", async () => {
+    const id = await hostStarts();
+    expect(app.polls.open?.id).toBe(id);
+    expect(app.chat.messages.at(-1)).toMatchObject({ kind: "poll", pollId: id, text: "Next hour?" });
+  });
+
+  test("guests can't start a poll unless the host allows it, but co-hosts can", async () => {
+    expect((await asGuest("POST", "/api/poll", emma, poll)).status).toBe(403);
+    await call("POST", `/api/host/cohosts/${emma.seatId}`, null);
+    expect((await asGuest("POST", "/api/poll", emma, poll)).status).toBe(201);
+  });
+
+  test("with guest polls on, any guest can start one", async () => {
+    app.setSetting("guestPolls", true);
+    expect((await asGuest("POST", "/api/poll", jack, poll)).status).toBe(201);
+    expect((await asGuest("POST", "/api/poll", emma, poll)).status).toBe(409);
+  });
+
+  test("refuses a badly formed poll", async () => {
+    expect((await call("POST", "/api/host/poll", null, { ...poll, options: ["Only one"] })).status).toBe(400);
+    expect((await call("POST", "/api/host/poll", null, { ...poll, minutes: 3 })).status).toBe(400);
+    expect((await call("POST", "/api/host/poll", null, { question: "Next?" })).status).toBe(400);
+  });
+
+  test("guests and the host vote and change their votes", async () => {
+    const id = await hostStarts();
+    expect((await asGuest("POST", `/api/poll/${id}/vote`, emma, { option: 0 })).status).toBe(204);
+    expect((await asGuest("POST", `/api/poll/${id}/vote`, emma, { option: 1 })).status).toBe(204);
+    expect((await call("POST", `/api/host/poll/${id}/vote`, null, { option: 1 })).status).toBe(204);
+    expect(app.polls.open?.options.map((option) => option.votes)).toEqual([0, 2]);
+    expect((await asGuest("POST", `/api/poll/${id}/vote`, emma, { option: 5 })).status).toBe(409);
+  });
+
+  test("the host or a co-host closes a poll and the result goes into chat; a guest can't", async () => {
+    const id = await hostStarts();
+    await asGuest("POST", `/api/poll/${id}/vote`, jack, { option: 1 });
+    expect((await call("POST", `/api/host/poll/${id}/close`, jack)).status).toBe(403);
+    await call("POST", `/api/host/cohosts/${emma.seatId}`, null);
+    expect((await call("POST", `/api/host/poll/${id}/close`, emma)).status).toBe(204);
+    expect(app.chat.messages.at(-1)).toMatchObject({ kind: "poll-result", pollId: id, text: "Poll closed: Bollywood won (1 vote)." });
+    expect((await call("POST", `/api/host/poll/${id}/close`, null)).status).toBe(409);
+    expect((await asGuest("POST", `/api/poll/${id}/vote`, jack, { option: 0 })).status).toBe(409);
+  });
+
+  test("a co-host starts and votes from their own chat, not as the host", async () => {
+    await call("POST", `/api/host/cohosts/${emma.seatId}`, null);
+    expect((await call("POST", "/api/host/poll", emma, poll)).status).toBe(403);
+    const id = await hostStarts();
+    expect((await call("POST", `/api/host/poll/${id}/vote`, emma, { option: 0 })).status).toBe(403);
   });
 });

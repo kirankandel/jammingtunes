@@ -3,6 +3,7 @@ import type { QueueOrder } from "./queue";
 import type { RememberedDevice } from "./remembered-devices";
 import type { BackgroundSnapshot } from "./background";
 import type { ChatMessage } from "./chat";
+import type { PollSnapshot } from "./polls";
 import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -25,6 +26,8 @@ export interface HostSettings {
   queueOrder: QueueOrder;
   // Look up the playing song's lyrics on lrclib.net, which sends it the song's title.
   lyrics: boolean;
+  // Guests may start polls; the host and co-hosts always can.
+  guestPolls: boolean;
 }
 
 export const DEFAULT_MAX_SONG_MINUTES = 15;
@@ -47,6 +50,8 @@ export interface Snapshot {
   saved?: QueuedTrack[];
   // Missing in sessions saved before shout-outs existed.
   shoutOuts?: ShoutOutsSnapshot;
+  // Missing in sessions saved before polls existed.
+  polls?: PollSnapshot[];
 }
 
 // Per-user app data, not next to the program: a single-file executable may live somewhere

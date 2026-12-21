@@ -1,0 +1,232 @@
+// Polls in chat: the poll's chat message becomes a card with tap-to-vote options and live bars,
+// and a form starts a new one. Chat redraws its list on every message, and votes arrive on their
+// own, so the latest poll state is kept here and each card is filled from it either way.
+import { nameTone } from "./chat.js";
+
+// Mirrors server/polls.ts; the server checks them again.
+const MAX_QUESTION_LENGTH = 120;
+const MAX_OPTION_LENGTH = 60;
+const MAX_OPTIONS = 4;
+const DURATIONS = [
+  { label: "2 minutes", value: "2" },
+  { label: "5 minutes", value: "5" },
+  { label: "10 minutes", value: "10" },
+  { label: "Until closed", value: "" },
+];
+
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+
+/**
+ * @param {{
+ *   startUrl: string,
+ *   voteUrl: (pollId: string) => string,
+ *   closeUrl: (pollId: string) => string,
+ *   canClose: () => boolean,
+ *   mySeatId: () => string | null,
+ *   onError: (message: string) => void,
+ *   pinned?: HTMLElement | null,
+ * }} options  pinned: where the open poll stays in view (the deck), so it doesn't scroll away.
+ */
+export function attachPolls({ startUrl, voteUrl, closeUrl, canClose, mySeatId, onError, pinned = null }) {
+  /** @type {Map<string, any>} */
+  let polls = new Map();
+  let form = null;
+
+  document.addEventListener("click", (event) => {
+    const vote = event.target.closest("button[data-poll-vote]");
+    if (vote) return send(voteUrl(vote.dataset.pollVote), { option: Number(vote.dataset.option) }, vote);
+    const close = event.target.closest("button[data-poll-close]");
+    if (close) return send(closeUrl(close.dataset.pollClose), null, close);
+  });
+
+  async function send(url, body, button) {
+    button.disabled = true;
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: body ? { "Content-Type": "application/json" } : {},
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "That didn't go through.");
+    } catch (error) {
+      console.error(error);
+      onError(error instanceof Error ? error.message : "That didn't go through.");
+      button.disabled = false;
+    }
+  }
+
+  /** The chat item for a poll message; filled again whenever the poll changes. */
+  function renderPollMessage(message) {
+    const item = document.createElement("li");
+    item.className = "chat-item is-poll";
+    item.dataset.messageId = message.id;
+    item.dataset.pollId = message.pollId;
+    item.dataset.seatId = message.seatId;
+    item.dataset.name = message.name;
+    item.dataset.at = String(message.at);
+    fill(item);
+    return item;
+  }
+
+  function fill(item) {
+    const poll = polls.get(item.dataset.pollId);
+    const mine = item.dataset.seatId === mySeatId();
+    const time = Object.assign(document.createElement("time"), {
+      className: "chat-time",
+      dateTime: new Date(Number(item.dataset.at)).toISOString(),
+      textContent: timeFormat.format(Number(item.dataset.at)),
+    });
+    const name = Object.assign(document.createElement("span"), { className: `chat-name ${nameTone(item.dataset.seatId)}`, textContent: mine ? "You" : item.dataset.name });
+    const label = Object.assign(document.createElement("span"), { className: "poll-label", textContent: "asked the room" });
+    item.replaceChildren(time, name, label, pollBody(poll));
+  }
+
+  function pollBody(poll) {
+    if (!poll) return Object.assign(document.createElement("p"), { className: "poll-gone", textContent: "This poll has been cleared." });
+    // Where the open poll is pinned, one card is enough; the full one comes back here once it closes.
+    if (pinned && !poll.closed) return Object.assign(document.createElement("p"), { className: "poll-gone", textContent: `“${poll.question}” is pinned above while it's open.` });
+    return pollCard(poll);
+  }
+
+  function pollCard(poll) {
+    const card = document.createElement("div");
+    card.className = poll.closed ? "poll is-closed" : "poll";
+    const question = Object.assign(document.createElement("p"), { className: "poll-question", textContent: poll.question });
+    const options = document.createElement("ol");
+    options.className = "poll-options";
+    const top = Math.max(...poll.options.map((option) => option.votes));
+    options.append(...poll.options.map((option, index) => optionRow(poll, option, index, top)));
+    card.append(question, options, footer(poll));
+    return card;
+  }
+
+  function optionRow(poll, option, index, top) {
+    const row = document.createElement("li");
+    const chosen = poll.myVote === index;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = ["poll-option", chosen && "is-chosen", poll.closed && top > 0 && option.votes === top && "is-winner"].filter(Boolean).join(" ");
+    button.disabled = poll.closed;
+    button.dataset.pollVote = poll.id;
+    button.dataset.option = String(index);
+    button.setAttribute("aria-pressed", String(chosen));
+    const share = poll.totalVotes === 0 ? 0 : Math.round((option.votes / poll.totalVotes) * 100);
+    button.style.setProperty("--share", `${share}%`);
+    const votes = option.votes === 1 ? "1 vote" : `${option.votes} votes`;
+    button.setAttribute("aria-label", `${option.text}, ${votes}${chosen ? ", your vote" : ""}`);
+    button.append(
+      Object.assign(document.createElement("span"), { className: "poll-option-text", textContent: option.text }),
+      Object.assign(document.createElement("span"), { className: "poll-count", textContent: String(option.votes) }),
+    );
+    row.append(button);
+    return row;
+  }
+
+  function footer(poll) {
+    const line = document.createElement("p");
+    line.className = "poll-footer";
+    const votes = poll.totalVotes === 1 ? "1 vote" : `${poll.totalVotes} votes`;
+    const state = poll.closed ? "closed" : poll.closesAt ? `open until ${timeFormat.format(poll.closesAt)}` : "open until the host closes it";
+    line.append(document.createTextNode(`${votes} · ${state}`));
+    if (!poll.closed && canClose()) {
+      const close = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: "Close poll" });
+      close.dataset.pollClose = poll.id;
+      line.append(close);
+    }
+    return line;
+  }
+
+  /** New poll state from the server: refills every poll card on the page. */
+  function update(list) {
+    polls = new Map(list.map((poll) => [poll.id, poll]));
+    for (const item of document.querySelectorAll(".chat-item.is-poll")) fill(item);
+    renderPinned();
+  }
+
+  function renderPinned() {
+    if (!pinned) return;
+    const open = [...polls.values()].find((poll) => !poll.closed);
+    pinned.hidden = !open;
+    if (!open) return pinned.replaceChildren();
+    pinned.replaceChildren(pollCard(open));
+  }
+
+  function hasOpenPoll() {
+    return [...polls.values()].some((poll) => !poll.closed);
+  }
+
+  function openForm() {
+    form ??= buildForm();
+    form.dialog.showModal();
+    form.question.focus();
+  }
+
+  function buildForm() {
+    const dialog = document.createElement("dialog");
+    dialog.className = "invite app-dialog poll-dialog";
+    dialog.setAttribute("aria-labelledby", "poll-dialog-title");
+    const element = document.createElement("form");
+    element.noValidate = true;
+    const title = Object.assign(document.createElement("p"), { className: "invite-title app-dialog-title", id: "poll-dialog-title", textContent: "Ask the room" });
+    const question = field("Question", { maxLength: MAX_QUESTION_LENGTH, placeholder: "What should we play next?" });
+    const options = Array.from({ length: MAX_OPTIONS }, (_, i) => field(`Option ${i + 1}`, { maxLength: MAX_OPTION_LENGTH, placeholder: i < 2 ? "Required" : "Optional" }));
+    const duration = document.createElement("select");
+    duration.className = "app-dialog-field";
+    duration.append(...DURATIONS.map(({ label, value }) => Object.assign(document.createElement("option"), { textContent: label, value, selected: value === "5" })));
+    const durationLabel = labelled("Open for", duration);
+    const status = Object.assign(document.createElement("p"), { className: "add-message", hidden: true });
+    status.setAttribute("role", "status");
+    status.dataset.tone = "error";
+    const actions = document.createElement("div");
+    actions.className = "app-dialog-actions";
+    const cancel = Object.assign(document.createElement("button"), { type: "button", className: "invite-button", textContent: "Cancel" });
+    const submit = Object.assign(document.createElement("button"), { type: "submit", className: "invite-button invite-button-primary", textContent: "Start poll" });
+    actions.append(cancel, submit);
+    element.append(title, question.label, ...options.map((option) => option.label), durationLabel, status, actions);
+    dialog.append(element);
+    document.body.append(dialog);
+
+    cancel.addEventListener("click", () => dialog.close());
+    element.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      submit.disabled = true;
+      status.hidden = true;
+      try {
+        const response = await fetch(startUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            question: question.input.value,
+            options: options.map((option) => option.input.value).filter((text) => text.trim()),
+            minutes: duration.value ? Number(duration.value) : null,
+          }),
+        });
+        if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "The poll didn't start.");
+        element.reset();
+        duration.value = "5";
+        dialog.close();
+      } catch (error) {
+        console.error(error);
+        status.textContent = error instanceof Error ? error.message : "The poll didn't start.";
+        status.hidden = false;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    return { dialog, question: question.input };
+  }
+
+  return { renderPollMessage, update, openForm, hasOpenPoll };
+}
+
+function field(text, { maxLength, placeholder }) {
+  const input = Object.assign(document.createElement("input"), { className: "app-dialog-field", type: "text", maxLength, placeholder, autocomplete: "off" });
+  return { input, label: labelled(text, input) };
+}
+
+function labelled(text, control) {
+  const label = document.createElement("label");
+  label.className = "poll-field";
+  label.append(Object.assign(document.createElement("span"), { className: "poll-field-label", textContent: text }), control);
+  return label;
+}

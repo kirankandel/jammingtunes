@@ -7,6 +7,7 @@ import { attachSwapButtons, swapButton } from "./swap-button.js";
 import { attachTabs } from "./tabs.js";
 import { attachTvMode } from "./tv-mode.js";
 import { attachChat, isEmojiOnly, knownPeople, nameTone, shoutOutParts } from "./chat.js";
+import { attachPolls } from "./polls.js";
 import { badgeMarks } from "./badges.js";
 import { mentionParts, renderMentionParts } from "./mentions.js";
 import { attachCopyLinkButton, downloadInviteCard, fetchInvite } from "./invite.js";
@@ -59,6 +60,7 @@ const ui = {
   qrToggle: $("qr-toggle"),
   shoutOutsToggle: $("shout-outs-toggle"),
   lyricsToggle: $("lyrics-toggle"),
+  guestPollsToggle: $("guest-polls-toggle"),
   queueOrderOptions: document.querySelectorAll("#queue-order [data-queue-order]"),
   volume: $("volume"),
   newSession: $("new-session"),
@@ -148,6 +150,8 @@ function connect() {
       applyRoom(message.room);
     } else if (message.type === "saved") {
       renderSaved(message.saved);
+    } else if (message.type === "polls") {
+      applyPolls(message.polls);
     } else if (message.type === "everyone-saved") {
       renderEveryoneSaved(message.lists);
     } else if (message.type === "saved-dropped") {
@@ -258,6 +262,7 @@ function applyRoom(next) {
   ui.shoutOutsToggle.setAttribute("aria-checked", String(room.shoutOuts));
   renderQueueOrder(room.queueOrder ?? "fair");
   ui.lyricsToggle.setAttribute("aria-checked", String(room.lyricsOn));
+  ui.guestPollsToggle.setAttribute("aria-checked", String(room.guestPolls));
   renderBackground(room.background);
   syncPlayer();
 }
@@ -868,6 +873,9 @@ ui.lyricsToggle.addEventListener("click", () => {
   send({ type: "lyrics", enabled: ui.lyricsToggle.getAttribute("aria-checked") !== "true" });
 });
 
+ui.guestPollsToggle.addEventListener("click", () => {
+  send({ type: "guest-polls", enabled: ui.guestPollsToggle.getAttribute("aria-checked") !== "true" });
+});
 ui.shoutOutsToggle.addEventListener("click", () => {
   send({ type: "shout-outs", enabled: ui.shoutOutsToggle.getAttribute("aria-checked") !== "true" });
 });
@@ -998,6 +1006,23 @@ async function reactAsHost(event) {
 
 $("deck-reactions").addEventListener("click", reactAsHost);
 
+const polls = attachPolls({
+  startUrl: "/api/host/poll",
+  voteUrl: (id) => `/api/host/poll/${encodeURIComponent(id)}/vote`,
+  closeUrl: (id) => `/api/host/poll/${encodeURIComponent(id)}/close`,
+  canClose: () => true,
+  mySeatId: () => HOST_SEAT_ID,
+  onError: (message) => showMessage("chat-status", message, "error"),
+  pinned: $("poll-pinned"),
+});
+$("poll-start").addEventListener("click", () => polls.openForm());
+
+function applyPolls(list) {
+  polls.update(list);
+  // One poll at a time: the button comes back once it closes.
+  $("poll-start").hidden = polls.hasOpenPoll();
+}
+
 const renderChat = attachChat({
   list: $("chat-list"),
   empty: $("chat-empty"),
@@ -1008,6 +1033,7 @@ const renderChat = attachChat({
   mySeatId: () => HOST_SEAT_ID,
   deleteUrl: (id) => `/api/host/chat/${encodeURIComponent(id)}`,
   people: () => room?.online ?? [],
+  renderPoll: (message) => polls.renderPollMessage(message),
 });
 let seenMessageIds = new Set();
 // Matches the chat-float animation in player.css.

@@ -13,8 +13,10 @@ export interface ChatMessage {
   name: string;
   text: string;
   at: number;
-  // A room announcement about this person (seatId and name), not something they wrote.
-  kind?: "shout-out";
+  // A room announcement about this person (seatId and name), not something they wrote; a poll
+  // someone started (text is its question); or a poll's result.
+  kind?: "shout-out" | "poll" | "poll-result";
+  pollId?: string;
 }
 
 export type PostResult = { ok: true; message: ChatMessage } | { ok: false; reason: "empty" | "too-long" | "too-fast" };
@@ -50,6 +52,22 @@ export class ChatLog {
   postShoutOut(subject: { seatId: string; name: string }, text: string): ChatMessage {
     this.prune();
     const message: ChatMessage = { id: randomUUID(), seatId: subject.seatId, name: subject.name, text, at: this.#now(), kind: "shout-out" };
+    this.#messages = [...this.#messages, message].slice(-MAX_MESSAGES);
+    return message;
+  }
+
+  // A poll's place in the conversation; its options and votes travel separately, per person.
+  postPoll(author: { seatId: string; name: string }, pollId: string, question: string): ChatMessage {
+    return this.#announce({ seatId: author.seatId, name: author.name, text: question, kind: "poll", pollId });
+  }
+
+  postPollResult(pollId: string, text: string): ChatMessage {
+    return this.#announce({ seatId: "host", name: "Host", text, kind: "poll-result", pollId });
+  }
+
+  #announce(fields: Omit<ChatMessage, "id" | "at">): ChatMessage {
+    this.prune();
+    const message: ChatMessage = { id: randomUUID(), at: this.#now(), ...fields };
     this.#messages = [...this.#messages, message].slice(-MAX_MESSAGES);
     return message;
   }
