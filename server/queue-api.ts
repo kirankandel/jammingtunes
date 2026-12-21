@@ -1,5 +1,6 @@
 import { MAX_QUEUED_PER_PERSON, type AddFailure, type QueuedTrack, type TrackQueue } from "./queue";
-import { MAX_SAVED_PER_PERSON, type SavedForLater, type SaveFailure } from "./saved";
+import { type SavedForLater, type SaveFailure } from "./saved";
+import type { SwapFailure, SwapResult } from "./swap";
 import { lookupVideo, parseVideoId, type LookupResult } from "./youtube";
 
 type LookupFailure = Extract<LookupResult, { ok: false }>["reason"];
@@ -17,10 +18,6 @@ const FAILURES: Record<AddFailure | SaveFailure | LookupFailure | "bad-link" | "
     message: `You have ${MAX_QUEUED_PER_PERSON} songs waiting. Add another once one has played.`,
   },
   "already-saved": { status: 409, message: "That song is already in your saved list." },
-  "saved-full": {
-    status: 409,
-    message: `You have ${MAX_SAVED_PER_PERSON} songs saved for later. Add more once some have gone in.`,
-  },
 };
 
 function failure(reason: keyof typeof FAILURES): Response {
@@ -82,6 +79,32 @@ export function handleRemoveSaved(trackId: string, seatId: string, saved: SavedF
   return new Response(null, { status: 204 });
 }
 
+const SWAP_FAILURES: Record<SwapFailure, { status: number; message: string }> = {
+  "not-found": { status: 404, message: "That song has already moved or gone." },
+  "in-queue": { status: 409, message: "That song is already in Up next or playing." },
+  "nothing-saved": { status: 409, message: "There's nothing saved to swap in. Remove the song instead." },
+};
+
+export function swapResponse(result: SwapResult): Response {
+  if (result.ok) return new Response(null, { status: 204 });
+  const { status, message } = SWAP_FAILURES[result.reason];
+  return Response.json({ error: message, reason: result.reason }, { status });
+}
+
+export type MoveTarget = { direction: "up" | "down" } | { index: number };
+
+/** A move asks for a neighbouring swap, or a position counted from 1 as people see it. */
+export async function readMoveTarget(request: Request): Promise<MoveTarget | null> {
+  const body = (await request.json().catch(() => null)) as { direction?: unknown; position?: unknown } | null;
+  if (body?.direction === "up" || body?.direction === "down") return { direction: body.direction };
+  if (typeof body?.position === "number" && Number.isInteger(body.position) && body.position >= 1) {
+    return { index: body.position - 1 };
+  }
+  return null;
+}
+
+export const BAD_MOVE_MESSAGE = "Say whether to move it up or down, or which position to move it to.";
+
 export async function handleMoveSaved(
   request: Request,
   trackId: string,
@@ -89,11 +112,10 @@ export async function handleMoveSaved(
   saved: SavedForLater,
   onChange: () => void,
 ): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as { direction?: unknown } | null;
-  if (body?.direction !== "up" && body?.direction !== "down") {
-    return Response.json({ error: "Say whether to move it up or down." }, { status: 400 });
-  }
-  if (!saved.move(trackId, seatId, body.direction)) {
+  const target = await readMoveTarget(request);
+  if (!target) return Response.json({ error: BAD_MOVE_MESSAGE }, { status: 400 });
+  const moved = "index" in target ? saved.moveTo(trackId, seatId, target.index) : saved.move(trackId, seatId, target.direction);
+  if (!moved) {
     return Response.json({ error: "That song can't move further." }, { status: 409 });
   }
   onChange();

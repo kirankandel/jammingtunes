@@ -206,6 +206,33 @@ describe("TrackQueue.move", () => {
   });
 });
 
+describe("TrackQueue.moveTo", () => {
+  const song = (n: number) => ({ videoId: `to${String(n).padStart(9, "0")}`, title: `Song ${n}`, channel: "A", embeddable: true });
+  const titles = (queue: TrackQueue) => queue.tracks.map((t) => t.title);
+
+  function fourSongs() {
+    const queue = new TrackQueue();
+    ["emma", "jack", "liam", "noah"].forEach((seatId, n) => queue.add(song(n), { seatId, name: seatId }));
+    return queue;
+  }
+
+  test("moves a song straight to a slot, shifting the songs between", () => {
+    const queue = fourSongs();
+    expect(queue.moveTo(queue.tracks[3]!.id, 0)).toBe(true);
+    expect(titles(queue)).toEqual(["Song 3", "Song 0", "Song 1", "Song 2"]);
+    expect(queue.moveTo(queue.tracks[0]!.id, 2)).toBe(true);
+    expect(titles(queue)).toEqual(["Song 0", "Song 1", "Song 3", "Song 2"]);
+  });
+
+  test("clamps past the end, and refuses the same slot or an unknown song", () => {
+    const queue = fourSongs();
+    expect(queue.moveTo(queue.tracks[0]!.id, 99)).toBe(true);
+    expect(titles(queue)).toEqual(["Song 1", "Song 2", "Song 3", "Song 0"]);
+    expect(queue.moveTo(queue.tracks[3]!.id, 3)).toBe(false);
+    expect(queue.moveTo("nope", 0)).toBe(false);
+  });
+});
+
 describe("TrackQueue.moveOwn", () => {
   const song = (n: number) => ({ videoId: `own${String(n).padStart(8, "0")}`, title: `Song ${n}`, channel: "A", embeddable: true });
 
@@ -231,6 +258,15 @@ describe("TrackQueue.moveOwn", () => {
     expect(order(queue)).toEqual(["Emma 0", "Jack 1", "Emma 4", "Jack 3", "Emma 2"]);
     expect(queue.moveOwn(last, "emma", "up")).toBe(true);
     expect(order(queue)).toEqual(["Emma 4", "Jack 1", "Emma 0", "Jack 3", "Emma 2"]);
+  });
+
+  test("moves straight to a place among the person's own songs, leaving others in place", () => {
+    const queue = roundRobin();
+    expect(queue.moveOwnTo(queue.tracks[4]!.id, "emma", 0)).toBe(true);
+    expect(order(queue)).toEqual(["Emma 4", "Jack 1", "Emma 0", "Jack 3", "Emma 2"]);
+    expect(queue.moveOwnTo(queue.tracks[0]!.id, "emma", 99)).toBe(true);
+    expect(order(queue)).toEqual(["Emma 0", "Jack 1", "Emma 2", "Jack 3", "Emma 4"]);
+    expect(queue.moveOwnTo(queue.tracks[1]!.id, "emma", 0)).toBe(false);
   });
 
   test("refuses past their own first or last song, and other people's songs", () => {

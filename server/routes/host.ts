@@ -6,7 +6,7 @@ import { MAX_SONG_MINUTES_LIMIT } from "../persistence";
 import { isHostRequest } from "../network";
 import { isAskKind } from "../playback-asks";
 import { handleBan, handleKick, handleRename, handleUnban } from "../people-api";
-import { handleAddTrack, handleHostRemoveTrack, handleMoveSaved, handleRemoveSaved, HOST_IDENTITY } from "../queue-api";
+import { BAD_MOVE_MESSAGE, handleAddTrack, handleHostRemoveTrack, handleMoveSaved, handleRemoveSaved, HOST_IDENTITY, readMoveTarget, swapResponse } from "../queue-api";
 import type { App } from "../app";
 import type { RequestContext } from "./context";
 import { handleReaction } from "./guest";
@@ -29,6 +29,10 @@ const HOST_SAVED_MOVE_PATH = /^\/api\/host\/saved\/([\w-]+)\/move$/;
 // Guests' saved songs, which only the host (not co-hosts) can look over and remove.
 const EVERYONE_SAVED_PATH = /^\/api\/host\/everyone-saved\/([\w-]+)$/;
 const EVERYONE_SAVED_MOVE_PATH = /^\/api\/host\/everyone-saved\/([\w-]+)\/move$/;
+// Switching songs between Up next and a saved list: the host's own, or any guest's.
+const HOST_SAVED_TO_QUEUE_PATH = /^\/api\/host\/saved\/([\w-]+)\/to-queue$/;
+const EVERYONE_SAVED_TO_QUEUE_PATH = /^\/api\/host\/everyone-saved\/([\w-]+)\/to-queue$/;
+const HOST_TRACK_TO_SAVED_PATH = /^\/api\/host\/queue\/([\w-]+)\/to-saved$/;
 
 /** Everything under /api/host/: answered for the host machine, and for active co-hosts within limits. */
 export function hostRoutes({ request, pathname, ip, session, app }: RequestContext): Promise<Response> | Response | null {
@@ -59,6 +63,9 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
     if (!owner || owner === HOST_IDENTITY.seatId) return Response.json({ error: "That song is no longer saved." }, { status: 404 });
     return handleMoveSaved(request, guestSavedMoveId, owner, app.saved, app.publishRoom);
   }
+
+  const swap = swapAsHost(app, method, pathname, fromHostMachine);
+  if (swap) return swap;
 
   const guestSavedId = EVERYONE_SAVED_PATH.exec(pathname)?.[1];
   if (guestSavedId && method === "DELETE") {
@@ -184,15 +191,29 @@ async function loadBackground(app: App, request: Request): Promise<Response> {
 }
 
 async function moveTrack(app: App, request: Request, trackId: string): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as { direction?: unknown } | null;
-  if (body?.direction !== "up" && body?.direction !== "down") {
-    return Response.json({ error: "Say whether to move it up or down." }, { status: 400 });
-  }
-  if (!app.queue.move(trackId, body.direction, app.playingSeatId())) {
+  const target = await readMoveTarget(request);
+  if (!target) return Response.json({ error: BAD_MOVE_MESSAGE }, { status: 400 });
+  const playingSeatId = app.playingSeatId();
+  const moved = "index" in target ? app.queue.moveTo(trackId, target.index, playingSeatId) : app.queue.move(trackId, target.direction, playingSeatId);
+  if (!moved) {
     return Response.json({ error: "That song can't move that way." }, { status: 409 });
   }
   app.publishRoom();
   return new Response(null, { status: 204 });
+}
+
+function swapAsHost(app: App, method: string, pathname: string, fromHostMachine: boolean): Response | null {
+  if (method !== "POST") return null;
+  const savedId = HOST_SAVED_TO_QUEUE_PATH.exec(pathname)?.[1] ?? EVERYONE_SAVED_TO_QUEUE_PATH.exec(pathname)?.[1];
+  const queuedId = HOST_TRACK_TO_SAVED_PATH.exec(pathname)?.[1];
+  if (!savedId && !queuedId) return null;
+  if (!fromHostMachine) return Response.json({ error: "Only the host can switch songs between Up next and saved lists." }, { status: 403 });
+  if (savedId) {
+    const owner = app.saved.find(savedId)?.addedBy.seatId;
+    return owner ? swapResponse(app.swapSavedIntoQueue(savedId, owner)) : swapResponse({ ok: false, reason: "not-found" });
+  }
+  const owner = app.queue.tracks.find((track) => track.id === queuedId)?.addedBy.seatId;
+  return owner ? swapResponse(app.swapQueuedIntoSaved(queuedId!, owner)) : swapResponse({ ok: false, reason: "not-found" });
 }
 
 function appointCohost(app: App, seatId: string): Response {

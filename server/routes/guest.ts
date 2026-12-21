@@ -4,7 +4,7 @@ import { handleMe } from "../http";
 import { isAskKind, type AskKind } from "../playback-asks";
 import { buildInvite, inviteBaseUrl } from "../invite";
 import { isHostRequest, joinUrls } from "../network";
-import { handleAddTrack, handleMoveSaved, handleRemoveSaved, handleRemoveTrack } from "../queue-api";
+import { BAD_MOVE_MESSAGE, handleAddTrack, handleMoveSaved, handleRemoveSaved, handleRemoveTrack, readMoveTarget, swapResponse } from "../queue-api";
 import { isVoteOrder } from "../queue";
 import { isReaction } from "../reactions";
 import { MAX_QUERY_LENGTH } from "../search";
@@ -15,6 +15,8 @@ const TRACK_MOVE_PATH = /^\/api\/queue\/([\w-]+)\/move$/;
 const TRACK_VOTE_PATH = /^\/api\/queue\/([\w-]+)\/vote$/;
 const SAVED_PATH = /^\/api\/saved\/([\w-]+)$/;
 const SAVED_MOVE_PATH = /^\/api\/saved\/([\w-]+)\/move$/;
+const SAVED_TO_QUEUE_PATH = /^\/api\/saved\/([\w-]+)\/to-queue$/;
+const TRACK_TO_SAVED_PATH = /^\/api\/queue\/([\w-]+)\/to-saved$/;
 const JOIN_FIRST = () => Response.json({ error: "Join the session first." }, { status: 401 });
 
 /** What a seated guest can do: who am I, the shared QR, search, and their own songs. */
@@ -68,6 +70,8 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
     if (savedId && request.method === "DELETE") return handleRemoveSaved(savedId, session.seatId, app.saved, app.publishRoom);
     const savedMoveId = SAVED_MOVE_PATH.exec(pathname)?.[1];
     if (savedMoveId && request.method === "POST") return handleMoveSaved(request, savedMoveId, session.seatId, app.saved, app.publishRoom);
+    const toQueueId = SAVED_TO_QUEUE_PATH.exec(pathname)?.[1];
+    if (toQueueId && request.method === "POST") return swapResponse(app.swapSavedIntoQueue(toQueueId, session.seatId));
     return null;
   }
 
@@ -82,6 +86,8 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
   if (trackId && request.method === "DELETE") {
     return handleRemoveTrack(trackId, session.seatId, app.queue, app.onQueueChanged);
   }
+  const toSavedId = TRACK_TO_SAVED_PATH.exec(pathname)?.[1];
+  if (toSavedId && request.method === "POST") return swapResponse(app.swapQueuedIntoSaved(toSavedId, session.seatId));
   const moveId = TRACK_MOVE_PATH.exec(pathname)?.[1];
   if (moveId && request.method === "POST") {
     return moveOwnTrack(app, request, moveId, session.seatId);
@@ -100,11 +106,10 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
 }
 
 async function moveOwnTrack(app: App, request: Request, trackId: string, seatId: string): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as { direction?: unknown } | null;
-  if (body?.direction !== "up" && body?.direction !== "down") {
-    return Response.json({ error: "Say whether to move it up or down." }, { status: 400 });
-  }
-  if (!app.queue.moveOwn(trackId, seatId, body.direction)) {
+  const target = await readMoveTarget(request);
+  if (!target) return Response.json({ error: BAD_MOVE_MESSAGE }, { status: 400 });
+  const moved = "index" in target ? app.queue.moveOwnTo(trackId, seatId, target.index) : app.queue.moveOwn(trackId, seatId, target.direction);
+  if (!moved) {
     const reason = isVoteOrder(app.queue.order) ? "While voting is on, the room's votes set the order." : "You can only swap between your own songs.";
     return Response.json({ error: reason }, { status: 409 });
   }

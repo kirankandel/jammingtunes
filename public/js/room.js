@@ -6,6 +6,8 @@ import { displayTitle } from "./titles.js";
 import { formatTime } from "./format-time.js";
 import { createUndoableRemoval } from "./undo.js";
 import { renderKeyed } from "./keyed-list.js";
+import { attachPositionMoves, positionInput } from "./move-position.js";
+import { attachSwapButtons, swapButton } from "./swap-button.js";
 import { attachHistory } from "./history.js";
 import { attachCopyLinkButton, downloadInviteCard, fetchInvite, formatCode } from "./invite.js";
 
@@ -71,6 +73,8 @@ const renderHistory = attachHistory({
   input: document.getElementById("link"),
 });
 let lastRoom = null;
+// How many songs this person has saved: a song of theirs in Up next can swap with the first one.
+let mySavedSongs = 0;
 const renderChat = attachChat({
   list: document.getElementById("chat-list"),
   empty: document.getElementById("chat-empty"),
@@ -196,7 +200,7 @@ function renderQueue(queue, badges, order) {
     .map((track) => track.id);
   renderKeyed(tracksEl, queue, {
     key: (track) => track.id,
-    signature: (track, index) => [track, index, movable.indexOf(track.id), movable.length, rearranging, mySeatId, badges[track.addedBy.seatId], order],
+    signature: (track, index) => [track, index, movable.indexOf(track.id), movable.length, rearranging, mySeatId, badges[track.addedBy.seatId], order, mySavedSongs > 0],
     render: (track, index) => renderTrack(track, index, movable, badges[track.addedBy.seatId], order),
   });
   trackCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
@@ -233,11 +237,18 @@ function renderTrack(track, index, movable, ownerBadges, order) {
     remove.setAttribute("aria-label", `Remove ${track.title}`);
     const position = movable.indexOf(track.id);
     const actions = element("div", "track-actions");
-    actions.append(
-      moveButton(track, "up", position === 0),
-      moveButton(track, "down", position === movable.length - 1),
-      remove,
-    );
+    // While voting is on, a guest's own songs aren't movable: the votes set the order.
+    if (position !== -1) {
+      actions.append(
+        moveButton(track, "up", position === 0),
+        positionInput({ id: track.id, position: position + 1, total: movable.length, label: `Position of ${track.title}` }),
+        moveButton(track, "down", position === movable.length - 1),
+      );
+    }
+    if (isMine && mySavedSongs > 0) {
+      actions.append(swapButton({ id: track.id, text: "Later", label: `Swap ${track.title} with your next saved song`, className: "track-remove" }));
+    }
+    actions.append(remove);
     item.append(actions);
   }
   return item;
@@ -370,6 +381,12 @@ const savedTracksEl = document.getElementById("saved-tracks");
 const savedCount = document.getElementById("saved-count");
 
 function renderSaved(saved) {
+  const hadSaved = mySavedSongs > 0;
+  mySavedSongs = saved.length;
+  if (lastRoom && hadSaved !== mySavedSongs > 0) {
+    const queue = lastRoom.queue.filter((track) => !removal.isPending(track.id));
+    renderQueue(queue, lastRoom.badges ?? {}, lastRoom.queueOrder ?? "fair");
+  }
   savedSection.hidden = saved.length === 0;
   savedCount.textContent = saved.length === 1 ? "1 song" : `${saved.length} songs`;
   renderKeyed(savedTracksEl, saved, {
@@ -399,7 +416,13 @@ function renderSavedTrack(track, index, total) {
   remove.dataset.savedRemove = track.id;
   remove.setAttribute("aria-label", `Remove ${track.title} from saved for later`);
   const actions = element("div", "track-actions");
-  actions.append(savedMoveButton(track, "up", index === 0), savedMoveButton(track, "down", index === total - 1), remove);
+  actions.append(
+    savedMoveButton(track, "up", index === 0),
+    positionInput({ id: track.id, position: index + 1, total, label: `Position of ${track.title} in saved for later` }),
+    savedMoveButton(track, "down", index === total - 1),
+    swapButton({ id: track.id, text: "Now", label: `Swap ${track.title} into Up next for your last song there`, className: "track-remove" }),
+    remove,
+  );
 
   item.append(marker, art, text, actions);
   return item;
@@ -439,6 +462,8 @@ async function changeSaved(event) {
 }
 
 savedTracksEl.addEventListener("click", changeSaved);
+attachSwapButtons(savedTracksEl, (id) => `/api/saved/${encodeURIComponent(id)}/to-queue`, (message) => showAddMessage(message, "error"));
+attachPositionMoves(savedTracksEl, (id) => `/api/saved/${encodeURIComponent(id)}/move`, (message) => showAddMessage(message, "error"));
 
 function element(tag, className = "", text = "") {
   const node = document.createElement(tag);
@@ -678,6 +703,8 @@ rearrangeToggle.addEventListener("click", () => {
 });
 tracksEl.addEventListener("click", removeTrack);
 tracksEl.addEventListener("click", moveOwnTrack);
+attachSwapButtons(tracksEl, (id) => `/api/queue/${encodeURIComponent(id)}/to-saved`, (message) => showAddMessage(message, "error"));
+attachPositionMoves(tracksEl, (id) => `${queueBase(id)}/${encodeURIComponent(id)}/move`, (message) => showAddMessage(message, "error"));
 tracksEl.addEventListener("click", voteForTrack);
 setInterval(followLyrics, LYRICS_TICK_MS);
 setInterval(tickProgress, 1000);

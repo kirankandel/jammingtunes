@@ -1,4 +1,5 @@
 import { BackgroundList } from "./background";
+import { queueToSaved, savedToQueue, type SwapResult } from "./swap";
 import { ChatLog } from "./chat";
 import { CoHosts } from "./cohosts";
 import { RememberedDevices } from "./remembered-devices";
@@ -245,6 +246,20 @@ export class App {
     for (const seatId of this.sockets.onlineSeatIds()) {
       this.sockets.sendToSeats(new Set([seatId]), { type: "saved", saved: this.saved.listFor(seatId) });
     }
+  }
+
+  /** A saved song swaps into Up next for its owner's last queued song. */
+  swapSavedIntoQueue(trackId: string, seatId: string): SwapResult {
+    const result = savedToQueue(this.queue, this.saved, trackId, seatId, this.playback.current?.track ?? null);
+    if (result.ok) this.onQueueChanged();
+    return result;
+  }
+
+  /** A queued song swaps out for its owner's first saved song. */
+  swapQueuedIntoSaved(trackId: string, seatId: string): SwapResult {
+    const result = queueToSaved(this.queue, this.saved, trackId, seatId, () => this.#refillFromSaved());
+    if (result.ok) this.publishRoom();
+    return result;
   }
 
   /** The host takes a song off a guest's saved list; the guest is told. False if it's gone already. */

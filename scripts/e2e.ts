@@ -217,7 +217,7 @@ await deck.ev(`document.querySelector("#everyone-saved > summary").click()`); aw
 const emmaGroup = `[...document.querySelectorAll(".everyone-saved-person")].find(g=>g.querySelector("summary span").textContent==="Emma")`;
 check("each person is folded with their count", (await deck.ev(`(()=>{const g=${emmaGroup}; return g && !g.open && g.querySelector("summary .side").textContent})()`)) === "2");
 await deck.ev(`${emmaGroup}.querySelector("summary").click()`); await Bun.sleep(200);
-check("the host gets the same controls as Up next", (await deck.ev(`[...${emmaGroup}.querySelectorAll("button")].map(b=>b.textContent).join()`)) === "↑,↓,Remove,↑,↓,Remove");
+check("the host gets the same controls as Up next", (await deck.ev(`[...${emmaGroup}.querySelectorAll("button")].map(b=>b.textContent).join()`)) === "↑,↓,Now,Remove,↑,↓,Now,Remove");
 const phoneSavedOrder = () => ph.ev(`[...document.querySelectorAll("#saved-tracks .track-title")].map(t=>t.title).join("|")`);
 const savedBefore = (await phoneSavedOrder()).split("|");
 await deck.ev(`${emmaGroup}.querySelectorAll('button[data-guest-saved-move][data-direction="up"]')[1].click()`); await Bun.sleep(1200);

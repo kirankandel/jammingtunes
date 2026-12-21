@@ -2,12 +2,10 @@
 // they have room in the queue again, their next saved song goes in through the queue's normal add,
 // so the fair order, the cap and the duplicate rule are enforced in one place.
 import { randomUUID } from "node:crypto";
-import type { QueuedTrack, TrackQueue } from "./queue";
+import { clampIndex, type QueuedTrack, type TrackQueue } from "./queue";
 import type { VideoDetails } from "./youtube";
 
-export const MAX_SAVED_PER_PERSON = 20;
-
-export type SaveFailure = "already-saved" | "saved-full";
+export type SaveFailure = "already-saved";
 export type SaveResult = { ok: true; track: QueuedTrack } | { ok: false; reason: SaveFailure };
 
 export interface RefillResult {
@@ -51,7 +49,6 @@ export class SavedForLater {
   save(video: VideoDetails, addedBy: QueuedTrack["addedBy"]): SaveResult {
     const list = this.#bySeat.get(addedBy.seatId) ?? [];
     if (list.some((track) => track.videoId === video.videoId)) return { ok: false, reason: "already-saved" };
-    if (list.length >= MAX_SAVED_PER_PERSON) return { ok: false, reason: "saved-full" };
     const track: QueuedTrack = { ...video, id: randomUUID(), addedBy, addedAt: this.#now() };
     this.#bySeat.set(addedBy.seatId, [...list, track]);
     return { ok: true, track };
@@ -73,6 +70,22 @@ export class SavedForLater {
     [list[from], list[to]] = [list[to]!, list[from]!];
     this.#setList(seatId, list);
     return true;
+  }
+
+  moveTo(trackId: string, seatId: string, position: number): boolean {
+    const list = [...this.listFor(seatId)];
+    const from = list.findIndex((track) => track.id === trackId);
+    const to = clampIndex(position, list.length);
+    if (from === -1 || from === to) return false;
+    list.splice(to, 0, ...list.splice(from, 1));
+    this.#setList(seatId, list);
+    return true;
+  }
+
+  /** Puts a song at the front of its owner's list, so it is the next of theirs to go in. */
+  putFirst(track: QueuedTrack): void {
+    const { votes: _votes, pinned: _pinned, ...waiting } = track;
+    this.#bySeat.set(track.addedBy.seatId, [waiting, ...this.listFor(track.addedBy.seatId)]);
   }
 
   /** Moves saved songs into the queue for everyone who has room again. */
@@ -123,7 +136,7 @@ export class SavedForLater {
     this.#bySeat.clear();
     for (const track of tracks) {
       const list = this.#bySeat.get(track.addedBy.seatId) ?? [];
-      if (list.length < MAX_SAVED_PER_PERSON) this.#bySeat.set(track.addedBy.seatId, [...list, track]);
+      this.#bySeat.set(track.addedBy.seatId, [...list, track]);
     }
   }
 

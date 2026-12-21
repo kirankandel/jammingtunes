@@ -2,6 +2,8 @@ import { initHostTools, renderInvites, renderBackground, showMessage } from "./h
 import { confirmAction, showNotice } from "./dialogs.js";
 import { attachAsks } from "./asks.js";
 import { renderKeyed } from "./keyed-list.js";
+import { attachPositionMoves, positionInput } from "./move-position.js";
+import { attachSwapButtons, swapButton } from "./swap-button.js";
 import { attachTabs } from "./tabs.js";
 import { attachTvMode } from "./tv-mode.js";
 import { attachChat, isEmojiOnly, knownPeople, nameTone, shoutOutParts } from "./chat.js";
@@ -264,11 +266,22 @@ function renderModeSwitch(mode) {
   for (const option of ui.modeOptions) option.setAttribute("aria-checked", String(option.dataset.mode === mode));
 }
 
+// Whose saved lists have songs, the host's included: their songs in Up next can swap with the first.
+const savedCounts = { host: 0, guests: new Set() };
+
+function hasSaved(seatId) {
+  return seatId === HOST_SEAT_ID ? savedCounts.host > 0 : savedCounts.guests.has(seatId);
+}
+
+function refreshUpNext() {
+  if (room) renderUpNext(room.queue.filter((track) => !hostRemoval.isPending(track.id)));
+}
+
 function renderUpNext(queue) {
   ui.queueCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
   renderKeyed(ui.upnext, queue, {
     key: (track) => track.id,
-    signature: (track, index) => [track, index, queue.length, room.badges?.[track.addedBy.seatId], room.queueOrder],
+    signature: (track, index) => [track, index, queue.length, room.badges?.[track.addedBy.seatId], room.queueOrder, hasSaved(track.addedBy.seatId)],
     render: (track, index) => {
       const item = document.createElement("li");
       const art = Object.assign(document.createElement("img"), {
@@ -293,7 +306,16 @@ function renderUpNext(queue) {
       const actions = document.createElement("div");
       actions.className = "upnext-actions";
       if (VOTE_ORDERS.has(room.queueOrder)) actions.append(...voteStanding(track));
-      actions.append(moveButton(track, "up", index === 0), moveButton(track, "down", index === queue.length - 1), remove);
+      actions.append(
+        moveButton(track, "up", index === 0),
+        positionInput({ id: track.id, position: index + 1, total: queue.length, label: `Position of ${track.title}` }),
+        moveButton(track, "down", index === queue.length - 1),
+      );
+      if (hasSaved(track.addedBy.seatId)) {
+        const whose = track.addedBy.seatId === HOST_SEAT_ID ? "your" : `${track.addedBy.name}'s`;
+        actions.append(swapButton({ id: track.id, text: "Later", label: `Swap ${track.title} with ${whose} next saved song`, className: "text-button" }));
+      }
+      actions.append(remove);
       item.append(art, text, actions);
       return item;
     },
@@ -383,6 +405,9 @@ const savedSection = $("deck-saved");
 const savedList = $("deck-saved-list");
 
 function renderSaved(saved) {
+  const changed = (savedCounts.host > 0) !== (saved.length > 0);
+  savedCounts.host = saved.length;
+  if (changed) refreshUpNext();
   savedSection.hidden = saved.length === 0;
   $("deck-saved-count").textContent = saved.length === 1 ? "1 song" : `${saved.length} songs`;
   renderKeyed(savedList, saved, {
@@ -408,7 +433,13 @@ function renderSaved(saved) {
       remove.setAttribute("aria-label", `Remove ${track.title} from saved for later`);
       const actions = document.createElement("div");
       actions.className = "upnext-actions";
-      actions.append(savedMoveButton(track, "up", index === 0), savedMoveButton(track, "down", index === saved.length - 1), remove);
+      actions.append(
+        savedMoveButton(track, "up", index === 0),
+        positionInput({ id: track.id, position: index + 1, total: saved.length, label: `Position of ${track.title} in saved for later` }),
+        savedMoveButton(track, "down", index === saved.length - 1),
+        swapButton({ id: track.id, text: "Now", label: `Swap ${track.title} into Up next for your last song there`, className: "text-button" }),
+        remove,
+      );
       item.append(art, text, actions);
       return item;
     },
@@ -449,6 +480,8 @@ async function changeSaved(event) {
 }
 
 savedList.addEventListener("click", changeSaved);
+attachSwapButtons(savedList, (id) => `/api/host/saved/${encodeURIComponent(id)}/to-queue`, (message) => showMessage("add-message", message, "error"));
+attachPositionMoves(savedList, (id) => `/api/host/saved/${encodeURIComponent(id)}/move`, (message) => showMessage("add-message", message, "error"));
 
 // --- Everyone's saved songs: guests' lists, for the host to check before they reach Up next ---
 
@@ -458,6 +491,10 @@ const everyonePeople = $("everyone-saved-people");
 const openSavedSeats = new Set();
 
 function renderEveryoneSaved(lists) {
+  const seats = new Set(lists.filter((list) => list.tracks.length > 0).map((list) => list.seatId));
+  const changed = seats.size !== savedCounts.guests.size || [...seats].some((seat) => !savedCounts.guests.has(seat));
+  savedCounts.guests = seats;
+  if (changed) refreshUpNext();
   const songs = lists.reduce((total, list) => total + list.tracks.length, 0);
   everyoneSaved.hidden = songs === 0;
   $("everyone-saved-count").textContent =
@@ -510,7 +547,13 @@ function renderGuestSavedRow(track, index, { name: owner, tracks }) {
   remove.setAttribute("aria-label", `Remove ${track.title} from ${owner}'s saved songs`);
   const actions = document.createElement("div");
   actions.className = "upnext-actions";
-  actions.append(guestSavedMoveButton(track, "up", index === 0, owner), guestSavedMoveButton(track, "down", index === tracks.length - 1, owner), remove);
+  actions.append(
+    guestSavedMoveButton(track, "up", index === 0, owner),
+    positionInput({ id: track.id, position: index + 1, total: tracks.length, label: `Position of ${track.title} in ${owner}'s saved songs` }),
+    guestSavedMoveButton(track, "down", index === tracks.length - 1, owner),
+    swapButton({ id: track.id, text: "Now", label: `Swap ${track.title} into Up next for ${owner}'s last song there`, className: "text-button" }),
+    remove,
+  );
   item.append(art, text, actions);
   return item;
 }
@@ -779,6 +822,10 @@ for (const option of ui.modeOptions) {
 ui.blockedAction.addEventListener("click", () => location.reload());
 ui.upnext.addEventListener("click", removeTrackAsHost);
 ui.upnext.addEventListener("click", moveTrackAsHost);
+attachSwapButtons(ui.upnext, (id) => `/api/host/queue/${encodeURIComponent(id)}/to-saved`, (message) => showMessage("add-message", message, "error"));
+attachSwapButtons(everyonePeople, (id) => `/api/host/everyone-saved/${encodeURIComponent(id)}/to-queue`, (message) => showMessage("add-message", message, "error"));
+attachPositionMoves(ui.upnext, (id) => `/api/host/queue/${encodeURIComponent(id)}/move`, (message) => showMessage("add-message", message, "error"));
+attachPositionMoves(everyonePeople, (id) => `/api/host/everyone-saved/${encodeURIComponent(id)}/move`, (message) => showMessage("add-message", message, "error"));
 ui.upnext.addEventListener("click", unpinTrack);
 
 // Volume changes apply instantly; the server only hears the final value, to save it.

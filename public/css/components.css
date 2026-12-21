@@ -869,3 +869,37 @@
 .mention-option:hover {
   background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
+
+/* Type a position instead of clicking ↑ or ↓ once per place. Quiet until touched: it reads as the
+   row's number, and only shows a box on hover or focus. */
+.move-position {
+  width: 4ch;
+  padding: 4px 2px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.move-position::-webkit-inner-spin-button,
+.move-position::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.move-position:hover:not(:disabled),
+.move-position:focus-visible {
+  border-color: var(--rule);
+  color: var(--ink);
+  outline: none;
+}
+
+.move-position:disabled {
+  visibility: hidden;
+}

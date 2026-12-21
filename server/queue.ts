@@ -183,6 +183,17 @@ export class TrackQueue {
     return true;
   }
 
+  /** The host's override, straight to a slot: positions past the end clamp to the last slot. */
+  moveTo(trackId: string, position: number, playingSeatId: string | null = null): boolean {
+    const from = this.#tracks.findIndex((track) => track.id === trackId);
+    const to = clampIndex(position, this.#tracks.length);
+    if (from === -1 || from === to) return false;
+    const [track] = this.#tracks.splice(from, 1);
+    this.#tracks.splice(to, 0, isVoteOrder(this.#order) ? { ...track!, pinned: true } : track!);
+    if (isVoteOrder(this.#order)) this.#sortByVotes(playingSeatId);
+    return true;
+  }
+
   /**
    * A guest's own reorder: swaps the song with that person's previous or next song, so their
    * order changes but every slot (and everyone else's turn) stays where it was.
@@ -196,6 +207,22 @@ export class TrackQueue {
     if (at === -1 || other < 0 || other >= own.length) return false;
     const [from, to] = [own[at]!, own[other]!];
     [this.#tracks[from], this.#tracks[to]] = [this.#tracks[to]!, this.#tracks[from]!];
+    return true;
+  }
+
+  /**
+   * A guest's own reorder, straight to a place among their own songs (0 is their first). Their
+   * songs shift through the slots they already hold, so everyone else's turn stays put.
+   */
+  moveOwnTo(trackId: string, seatId: string, position: number): boolean {
+    if (isVoteOrder(this.#order)) return false;
+    const slots = this.#tracks.flatMap((track, index) => (track.addedBy.seatId === seatId ? [index] : []));
+    const own = slots.map((index) => this.#tracks[index]!);
+    const from = own.findIndex((track) => track.id === trackId);
+    const to = clampIndex(position, own.length);
+    if (from === -1 || from === to) return false;
+    own.splice(to, 0, ...own.splice(from, 1));
+    slots.forEach((slot, i) => (this.#tracks[slot] = own[i]!));
     return true;
   }
 
@@ -224,4 +251,8 @@ export class TrackQueue {
     this.#tracks.splice(index, 1);
     return true;
   }
+}
+
+export function clampIndex(position: number, length: number): number {
+  return Math.min(Math.max(position, 0), length - 1);
 }
