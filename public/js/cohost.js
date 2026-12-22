@@ -6,7 +6,8 @@ import { initPeople, renderPeople, setCohosts, setSelfSeat } from "./people.js";
 
 const $ = (id) => document.getElementById(id);
 
-export function attachCohostPanel() {
+/** @param {{ onNeeds: (requests: string[]) => void }} options  called with what's waiting for an answer, by id, whenever it may have changed */
+export function attachCohostPanel({ onNeeds }) {
   const panel = $("cohost");
   const rank = $("cohost-rank");
   const play = $("cohost-play");
@@ -15,11 +16,14 @@ export function attachCohostPanel() {
   const limit = $("cohost-limit");
   const message = $("cohost-message");
   const powers = $("cohost-powers");
+  let active = false;
+  let waiting = [];
+  let asks = [];
   let playbackStatus = null;
   let playingTrackId = null;
 
   initPeople({ viewerIsHost: false });
-  const renderAsks = attachAsks($("asks"), { act: (kind) => control({ action: kind }) });
+  const drawAsks = attachAsks($("asks"), { act: (kind) => control({ action: kind }) });
 
   play.addEventListener("click", () => control({ action: playbackStatus === "paused" ? "resume" : "pause" }));
   skip.addEventListener("click", () => control({ action: "skip", trackId: playingTrackId }));
@@ -54,6 +58,24 @@ export function attachCohostPanel() {
     }
   }
 
+  function refreshNeeds() {
+    const needs = active ? [...waiting.map((request) => request.id), ...asks.map((ask) => ask.kind)] : [];
+    $("needs-you").hidden = needs.length === 0;
+    onNeeds(needs);
+  }
+
+  function renderAsks(next) {
+    asks = next;
+    drawAsks(next);
+    refreshNeeds();
+  }
+
+  function renderPeopleView(view) {
+    waiting = view.waiting;
+    renderPeople(view);
+    refreshNeeds();
+  }
+
   function showMessage(text) {
     message.textContent = text;
     message.dataset.tone = "error";
@@ -65,6 +87,8 @@ export function attachCohostPanel() {
     setSelfSeat(mySeatId);
     setCohosts(room.cohosts ?? []);
     const me = (room.cohosts ?? []).find((entry) => entry.seatId === mySeatId);
+    active = Boolean(me?.active);
+    refreshNeeds();
     panel.hidden = !me;
     if (!me) return false;
 
@@ -77,12 +101,13 @@ export function attachCohostPanel() {
     const controllable = playbackStatus === "playing" || playbackStatus === "paused";
     play.disabled = !controllable;
     skip.disabled = !room.nowPlaying;
-    play.textContent = playbackStatus === "paused" ? "Resume" : "Pause";
+    play.dataset.paused = String(playbackStatus === "paused");
+    play.setAttribute("aria-label", playbackStatus === "paused" ? "Resume" : "Pause");
     // Don't yank a control out from under a thumb mid-drag or mid-typing.
     if (document.activeElement !== volume) volume.value = String(room.volume);
     if (document.activeElement !== limit) limit.value = String(room.maxSongMinutes);
     return true;
   }
 
-  return { render, renderPeople, renderAsks };
+  return { render, renderPeople: renderPeopleView, renderAsks };
 }

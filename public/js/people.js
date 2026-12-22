@@ -48,8 +48,11 @@ function renderWaitingRow(request) {
   row.dataset.requestId = request.id;
   const text = document.createElement("div");
   text.className = "person-text";
+  const name = Object.assign(document.createElement("div"), { className: "invite-row-name", textContent: request.name });
+  // A co-host's requests share one card, so each says what it's about.
+  if (!viewerIsHost) name.append(Object.assign(document.createElement("span"), { className: "waiting-wish", textContent: " wants to join" }));
   text.append(
-    Object.assign(document.createElement("div"), { className: "invite-row-name", textContent: request.name }),
+    name,
     ...deviceLines(request),
   );
   const letIn = actionButton("Let in", "approve", request);
@@ -66,7 +69,7 @@ async function onWaitingClick(event) {
   button.disabled = true;
   const error = await send(`/api/host/requests/${encodeURIComponent(row.dataset.requestId)}/${button.dataset.action}`, "POST");
   if (error) {
-    showPeopleMessage(error);
+    showPeopleMessage(error, $("waiting-message") ?? $("people-message"));
     button.disabled = false;
   }
 }
@@ -359,8 +362,7 @@ async function send(url, method, payload) {
   }
 }
 
-function showPeopleMessage(text) {
-  const element = $("people-message");
+function showPeopleMessage(text, element = $("people-message")) {
   element.textContent = text;
   element.dataset.tone = "error";
   element.hidden = false;

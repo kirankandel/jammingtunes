@@ -547,72 +547,79 @@
   vertical-align: 2px;
 }
 
-/* A co-host's controls: one card under Now playing, since that's what they act on. Playback on
-   one line, the song limit as a sentence under it, and People folded away until needed. */
+/* A co-host's controls sit inside Now playing, since that's what they act on. */
 .cohost {
-  margin-block: var(--space-6);
+  margin-top: var(--space-4);
 }
 
-.cohost[hidden] {
-  display: none;
-}
-
-.cohost-powers {
-  padding: var(--space-5);
-  border-radius: var(--radius-card);
-  background: var(--paper-deep);
-}
-
-.cohost-powers[hidden] {
-  display: none;
+.cohost-rank {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-soft);
 }
 
 .cohost-playback {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
+  margin-top: var(--space-2);
 }
 
+.cohost-play,
 .cohost-button {
-  min-width: 76px;
-  height: 44px;
-  padding: 0 var(--space-4);
-  border: 1px solid var(--outline);
+  flex: none;
+  border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
-.cohost-button:first-child {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.cohost-button:hover:enabled,
-.cohost-button:focus-visible {
-  border-color: var(--signal);
+.cohost-play {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
   background: var(--signal);
   color: var(--signal-ink);
 }
 
-.cohost-button:disabled {
-  border-color: var(--rule);
-  background: transparent;
-  color: var(--ink-faint);
+.cohost-play svg {
+  width: 28px;
+  height: 28px;
+  fill: currentColor;
+}
+
+.cohost-play:not([data-paused="true"]) .when-paused,
+.cohost-play[data-paused="true"] .when-playing {
+  display: none;
+}
+
+.cohost-button {
+  height: 48px;
+  padding: 0 var(--space-5);
+}
+
+.cohost-button:hover:enabled {
+  background: var(--signal);
+  color: var(--signal-ink);
+}
+
+:is(.cohost-play, .cohost-button):disabled {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  color: var(--ink-soft);
   cursor: default;
 }
 
 .cohost-volume-field {
   display: flex;
-  flex: 1;
+  flex: 1 1 130px;
   gap: var(--space-2);
   align-items: center;
   min-width: 0;
-  margin-left: var(--space-2);
 }
 
 .cohost-field-label {
@@ -636,10 +643,10 @@
 }
 
 .cohost-limit {
-  width: 3.5em;
-  height: 36px;
+  width: 64px;
+  height: 44px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--outline);
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink);
@@ -647,30 +654,118 @@
   text-align: center;
 }
 
-.cohost .waiting-list {
-  margin-top: var(--space-4);
-}
-
-.cohost-people {
-  margin-top: var(--space-5);
-}
-
-.cohost-people > summary {
-  margin-bottom: 0;
-}
-
 /* Online people read in full ink, away people faded; no stripes. */
-.cohost .person-text {
+.people .person-text {
   padding-left: 0;
   border-left: 0;
 }
 
-.cohost .person-row[data-online="false"] .invite-row-name {
+.people .person-row[data-online="false"] .invite-row-name {
   color: var(--ink-faint);
 }
 
-.cohost .person-row {
+.people .person-row {
   grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.people {
+  margin-top: var(--space-6);
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--paper-deep);
+}
+
+.people .person-row:last-child {
+  border-bottom: 0;
+}
+
+.people :is(.person-meta, .cohost-badge) {
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.people .bans {
+  margin-top: var(--space-5);
+}
+
+.people .bans-label {
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+
+/* Someone is waiting on an answer, so this comes before anything else a co-host might do. */
+.needs-you {
+  padding: var(--space-4) var(--space-5);
+  border: 2px solid var(--signal);
+  border-radius: var(--radius-card);
+}
+
+.needs-you .section-label {
+  margin-bottom: var(--space-1);
+}
+
+.needs-you .person-row,
+.needs-you .ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+}
+
+.needs-you .person-text,
+.needs-you .ask-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Where the card is narrow, both buttons go under the name rather than squeeze it. */
+@media (max-width: 899px) {
+  .needs-you .person-text,
+  .needs-you .ask-text {
+    flex-basis: 100%;
+  }
+}
+
+.needs-you .invite-row-name {
+  overflow: visible;
+  white-space: normal;
+}
+
+.waiting-wish {
+  font-weight: 400;
+}
+
+.needs-you .asks {
+  margin: 0;
+}
+
+.needs-you button {
+  flex: none;
+  height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.needs-you button:is([data-action="approve"], [data-ask-action="act"]) {
+  border-color: var(--signal);
+  background: var(--signal);
+  color: var(--signal-ink);
 }
 
 .person-menu {
@@ -921,8 +1016,7 @@ button.track-vote:focus-visible {
 }
 
 /* The song's own title is the headline of the card, so its label stays small. */
-.now-card .section-label,
-.cohost-people > .section-label {
+.now-card .section-label {
   font-family: var(--font-text);
   font-size: 14px;
   color: var(--ink-soft);
@@ -1416,6 +1510,10 @@ button.track-vote:focus-visible {
   background: var(--signal);
 }
 
+.room-nav button[data-view="turn"][data-unread="true"]::after {
+  left: calc(50% + 28px);
+}
+
 /* Phone tabs. The breakpoint matches WIDE_SCREEN in room-views.js. */
 .room-nav,
 .queue-message,
@@ -1432,10 +1530,12 @@ button.track-vote:focus-visible {
 
   /* Saved songs belong with the rest of what's yours, though they sit under Up next in the page. */
   .room[data-view="turn"] .tracklist > :not(.saved),
-  .room[data-view="turn"] :is(.chat, .quiz),
-  .room[data-view="queue"] :is(.deck, .add, .saved, .chat, .quiz),
-  .room[data-view="chat"] :is(.deck, .add, .tracklist, .quiz),
-  .room[data-view="quiz"] :is(.deck, .add, .tracklist, .chat) {
+  .room:not([data-view="turn"]) .needs-you,
+  .room[data-view="turn"] :is(.chat, .quiz, .people),
+  .room[data-view="queue"] :is(.deck, .add, .saved, .chat, .quiz, .people),
+  .room[data-view="chat"] :is(.deck, .add, .tracklist, .quiz, .people),
+  .room[data-view="quiz"] :is(.deck, .add, .tracklist, .chat, .people),
+  .room[data-view="people"] :is(.deck, .add, .tracklist, .chat, .quiz) {
     display: none;
   }
 
@@ -1443,9 +1543,34 @@ button.track-vote:focus-visible {
     display: contents;
   }
 
+  /* Requests come first in the page, but the banner above them still says whose turn it is. */
+  .room[data-view="turn"]:has(.needs-you:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .room[data-view="turn"]:has(.needs-you:not([hidden])) .deck {
+    display: contents;
+  }
+
+  .room[data-view="turn"] :is(.masthead, .turn) {
+    order: -1;
+  }
+
+  .needs-you {
+    margin-bottom: var(--space-5);
+  }
+
+  /* Five tabs for a co-host. */
+  .room-nav:has([data-view="people"]:not([hidden])) button {
+    padding-inline: var(--space-1);
+    font-size: 14px;
+  }
+
   .tracklist,
   .chat,
-  .quiz {
+  .quiz,
+  .people {
     margin-top: var(--space-5);
   }
 
@@ -1554,8 +1679,17 @@ button.track-vote:focus-visible {
   .now-card,
   .add,
   .chat,
-  .quiz {
+  .quiz,
+  .people {
     margin-block: 0;
+  }
+
+  .needs-you {
+    grid-area: 2 / 2;
+  }
+
+  .room:has(.needs-you:not([hidden])) {
+    grid-template-rows: auto auto auto auto 1fr;
   }
 
   .side-panel {
@@ -1563,8 +1697,9 @@ button.track-vote:focus-visible {
     gap: var(--space-4);
   }
 
-  .room[data-side="chat"] .quiz,
-  .room[data-side="quiz"] .chat {
+  .room[data-side="chat"] :is(.quiz, .people),
+  .room[data-side="quiz"] :is(.chat, .people),
+  .room[data-side="people"] :is(.chat, .quiz) {
     display: none;
   }
 
@@ -1634,7 +1769,7 @@ button.track-vote:focus-visible {
   }
 
   .deck {
-    grid-area: 2 / 1;
+    grid-area: 2 / 1 / -1;
     position: static;
     max-height: none;
   }
@@ -1667,7 +1802,7 @@ button.track-vote:focus-visible {
   }
 
   .side-panel {
-    grid-area: 2 / 3;
+    grid-area: 2 / 3 / -1;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -1699,6 +1834,29 @@ button.track-vote:focus-visible {
     flex: 1;
     min-height: 0;
     max-height: none;
+  }
+
+  .people {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule) transparent;
+  }
+
+  /* Above the queue, with the other two columns running past it. */
+  .room:has(.needs-you:not([hidden])) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .room:has(.needs-you:not([hidden])) .tracklist {
+    grid-row: 3;
+  }
+
+  .needs-you {
+    max-height: 40dvh;
+    overflow-y: auto;
   }
 
   /* Drawn over the last row, taking no space of its own, so hiding it never moves the list. */

@@ -331,6 +331,31 @@ await deck.ev(`[...document.querySelectorAll("#people-list .person-row")].find(r
 check("deck appoints Emma co-host from People", /Co-host 1/.test(await deck.ev(`document.getElementById("people-list").textContent`)));
 check("Emma's phone shows the co-host panel", (await ph.ev(`!document.getElementById("cohost").hidden && !document.getElementById("cohost-powers").hidden`)) === true);
 check("co-host phone hides guests' IPs", !(await ph.ev(`document.getElementById("people-list").textContent`)).includes("127.0.0.1"));
+// Both of this computer's addresses are seated, so nobody new can ask to join: the page gets the server's message instead.
+const socketsOf = async () => {
+  const { result: proto } = await ph.cdp("Runtime.evaluate", { expression: "WebSocket.prototype" });
+  return (await ph.cdp("Runtime.queryObjects", { prototypeObjectId: proto.objectId })).objects.objectId;
+};
+const showWaiting = async (waiting: { id: string; name: string }[]) => {
+  const message = JSON.stringify({ type: "people", people: { ...people, waiting } });
+  await ph.cdp("Runtime.callFunctionOn", { objectId: await socketsOf(), functionDeclaration: "function(data){this.find(s=>s.readyState===1).dispatchEvent(new MessageEvent('message',{data}))}", arguments: [{ value: message }] });
+};
+const pageShows = (selector: string) => ph.ev(`[...document.querySelectorAll(${JSON.stringify(selector)})].some(e=>e.checkVisibility())`);
+await openView("turn");
+check("a co-host gets no vote to skip or ask the host", (await pageShows("#cohost-play")) === true && (await pageShows("#skip-vote, #ask-host")) === false);
+await openView("people");
+check("a co-host has a People tab", (await pageShows("#people-list .person-row")) === true && (await pageShows("#turn, #tracks, #chat-list")) === false);
+await K("POST", "/api/ask", { kind: "pause" });
+await Bun.sleep(600);
+check("a request puts a dot on My turn", (await hasDot("turn")) === true);
+await openView("turn");
+await showWaiting([{ id: "noah", name: "Noah" }]);
+const waitingCard = String(await ph.ev(`document.getElementById("needs-you")?.innerText`)).replace(/\s+/g, " ");
+check("one card holds everyone waiting for an answer", waitingCard === "Waiting for you Noah wants to join Let in Turn away Jack asks to pause Pause Dismiss" && (await hasDot("turn")) === false, waitingCard);
+await ph.ev(`document.querySelector('#asks button[data-ask-action="dismiss"]')?.click()`); await Bun.sleep(700);
+check("the card stays while someone still waits", (await pageShows("#needs-you")) === true);
+await showWaiting([]);
+check("the card goes once everyone has an answer", (await pageShows("#needs-you")) === false);
 const controlRows = () => ph.ev(`document.querySelectorAll("#tracks .track-actions").length`);
 const ownRows = await controlRows();
 await ph.ev(`document.getElementById("rearrange").click()`); await Bun.sleep(200);
@@ -349,7 +374,9 @@ check("co-host can't list personal invites", (await E("GET", "/api/host/invites"
 check("co-host can't appoint co-hosts", (await E("POST", `/api/host/cohosts/${jackSeat}`)).status === 403);
 const moveOther = await E("POST", `/api/host/queue/${jackRoom.queue.at(-1).id}/move`, { direction: "up" });
 check("co-host can move anyone's song", moveOther.status === 204, `→ ${moveOther.status}`);
+await openView("people");
 await host("DELETE", `/api/host/cohosts/${emmaSeat}`); await Bun.sleep(800);
+check("losing the role on the People tab leads back to My turn", (await shownViews()) === "turn" && (await pageShows('#room-nav [data-view="people"]')) === false, await shownViews());
 check("removing the co-host takes the panel away", (await ph.ev(`document.getElementById("cohost").hidden`)) === true);
 
 // --- Polls ---------------------------------------------------------------------------------------

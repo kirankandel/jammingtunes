@@ -23,6 +23,13 @@
         </span>
       </header>
 
+      <section class="needs-you" id="needs-you" aria-labelledby="needs-you-label" hidden>
+        <h2 class="section-label" id="needs-you-label"><span>Waiting for you</span></h2>
+        <div id="waiting" hidden><ul class="invite-list" id="waiting-list" aria-label="People waiting to join"></ul></div>
+        <ul class="asks" id="asks" aria-live="polite" aria-label="Requests from guests" hidden></ul>
+        <p class="add-message" id="waiting-message" role="status" hidden></p>
+      </section>
+
       <section class="deck">
         <div class="turn" id="turn" data-state="none" aria-live="polite" aria-atomic="true">
           <h1 class="turn-title"><span id="turn-title">You're in</span>, <span id="guest-name">friend</span></h1>
@@ -44,6 +51,28 @@
           </div>
           <div class="progress" aria-hidden="true"><span class="progress-fill" id="now-progress"></span></div>
           <p class="progress-times" id="now-times" hidden><span id="now-position">0:00</span><span id="now-duration">0:00</span></p>
+          <div class="cohost" id="cohost" role="group" aria-label="Host controls" hidden>
+            <p class="cohost-rank" id="cohost-rank"></p>
+            <div class="cohost-powers" id="cohost-powers">
+              <div class="cohost-playback" role="group" aria-label="Playback">
+                <button class="cohost-play" id="cohost-play" type="button" aria-label="Pause">
+                  <svg class="when-playing" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+                  <svg class="when-paused" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
+                </button>
+                <button class="cohost-button" id="cohost-skip" type="button">Skip</button>
+                <label class="cohost-volume-field">
+                  <span class="cohost-field-label">Volume</span>
+                  <input class="cohost-volume" id="cohost-volume" type="range" min="0" max="100" step="1" value="80" />
+                </label>
+              </div>
+              <label class="cohost-limit-row" title="Songs move on after this long. 0 means no limit.">
+                <span>Each song plays up to</span>
+                <input class="cohost-limit" id="cohost-limit" type="number" min="0" max="180" step="1" inputmode="numeric" value="15" />
+                <span>min</span>
+              </label>
+              <p class="add-message" id="cohost-message" role="status" hidden></p>
+            </div>
+          </div>
           <details class="lyrics" id="lyrics" open hidden>
             <summary class="lyrics-summary"><span>Lyrics</span><span class="lyrics-kind" id="lyrics-kind"></span></summary>
             <ol class="lyrics-lines" id="lyrics-lines"></ol>
@@ -65,43 +94,6 @@
             <button class="chip" type="button" data-kind="quieter">Quieter</button>
           </div>
           <p class="ask-message" id="ask-message" role="status" hidden></p>
-        </section>
-
-        <section class="cohost" id="cohost" aria-labelledby="cohost-label" hidden>
-          <h2 class="section-label" id="cohost-label"><span>Host controls</span><span class="side" id="cohost-rank"></span></h2>
-          <div class="cohost-powers" id="cohost-powers">
-            <div class="cohost-playback" role="group" aria-label="Playback">
-              <button class="cohost-button" id="cohost-play" type="button">Pause</button>
-              <button class="cohost-button" id="cohost-skip" type="button">Skip</button>
-              <label class="cohost-volume-field">
-                <span class="cohost-field-label">Vol</span>
-                <input class="cohost-volume" id="cohost-volume" type="range" min="0" max="100" step="1" value="80" aria-label="Volume" />
-              </label>
-            </div>
-            <label class="cohost-limit-row" title="Songs move on after this long. 0 means no limit.">
-              <span>Each song plays up to</span>
-              <input class="cohost-limit" id="cohost-limit" type="number" min="0" max="180" step="1" inputmode="numeric" value="15" />
-              <span>min</span>
-            </label>
-            <p class="add-message" id="cohost-message" role="status" hidden></p>
-            <ul class="asks" id="asks" aria-live="polite" aria-label="Requests from guests" hidden></ul>
-
-            <section class="waiting-list" id="waiting" aria-labelledby="waiting-label" hidden>
-              <p class="bans-label" id="waiting-label">Waiting to join</p>
-              <ul class="invite-list" id="waiting-list"></ul>
-            </section>
-
-            <details class="fold cohost-people">
-              <summary class="section-label"><span>People</span><span class="side" id="people-count">nobody yet</span></summary>
-              <ul class="invite-list" id="people-list"></ul>
-              <p class="upnext-note" id="people-empty">Guests appear here when they join.</p>
-              <p class="add-message" id="people-message" role="status" hidden></p>
-              <div class="bans" id="bans" hidden>
-                <p class="bans-label">Blocked</p>
-                <ul class="invite-list" id="ban-list"></ul>
-              </div>
-            </details>
-          </div>
         </section>
       </section>
 
@@ -153,6 +145,7 @@
         <nav class="side-switch" id="side-switch" aria-label="Side panel">
           <button type="button" data-view="chat" aria-current="true">Chat</button>
           <button type="button" data-view="quiz" data-label="Quiz &amp; polls" aria-current="false">Quiz &amp; polls<span class="side-badge" id="quiz-open-badge" hidden>1 open</span></button>
+          <button type="button" data-view="people" aria-current="false" hidden>People</button>
         </nav>
 
         <section class="chat" aria-labelledby="chat-label">
@@ -184,6 +177,17 @@
           </div>
           <button class="text-button poll-start" id="poll-start" type="button" hidden>Ask the room</button>
         </section>
+
+        <section class="people" id="people" aria-labelledby="people-label">
+          <h2 class="section-label" id="people-label"><span>People</span><span class="side" id="people-count">nobody yet</span></h2>
+          <ul class="invite-list" id="people-list"></ul>
+          <p class="empty" id="people-empty">Guests appear here when they join.</p>
+          <p class="add-message" id="people-message" role="status" hidden></p>
+          <div class="bans" id="bans" hidden>
+            <h3 class="bans-label">Blocked</h3>
+            <ul class="invite-list" id="ban-list"></ul>
+          </div>
+        </section>
       </div>
 
       <nav class="room-nav" id="room-nav" aria-label="Room">
@@ -191,6 +195,7 @@
         <button type="button" data-view="queue" aria-current="false">Queue</button>
         <button type="button" data-view="chat" aria-current="false">Chat</button>
         <button type="button" data-view="quiz" aria-current="false">Quiz</button>
+        <button type="button" data-view="people" aria-current="false" hidden>People</button>
       </nav>
     </main>
 

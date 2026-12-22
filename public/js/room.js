@@ -194,7 +194,15 @@ function showChat(messages) {
   if (chatLoaded ? hasNews : unseenMention(chatList)) views.setUnread("chat", true);
   chatLoaded = true;
 }
-const cohostPanel = attachCohostPanel();
+// Requests already known about, so only a new one puts a dot on My turn.
+let knownNeeds = new Set();
+const cohostPanel = attachCohostPanel({
+  onNeeds: (needs) => {
+    if (needs.length === 0) views.setUnread("turn", false);
+    else if (needs.some((id) => !knownNeeds.has(id))) views.setUnread("turn", true);
+    knownNeeds = new Set(needs);
+  },
+});
 const removal = createUndoableRemoval({
   deleteUrl: (trackId) => `${queueBase(trackId)}/${encodeURIComponent(trackId)}`,
   onChange: () => lastRoom && renderRoom(lastRoom),
@@ -206,6 +214,7 @@ function renderRoom(serverRoom) {
   const wasCohost = amCohost;
   amCohost = cohostPanel.render(serverRoom, mySeatId);
   if (amCohost !== wasCohost) {
+    views.setAvailable("people", amCohost);
     renderChat(lastChat);
     pollSection.update(lastPolls);
   }
@@ -904,7 +913,8 @@ document.getElementById("reactions").addEventListener("click", sendReaction);
 function renderSkipVote(room) {
   const box = document.getElementById("skip-vote");
   const now = room.nowPlaying;
-  box.hidden = !now || !mySeatId;
+  // A co-host can simply skip.
+  box.hidden = !now || !mySeatId || amCohost;
   if (box.hidden) return;
   const { count, needed, voterIds } = room.skipVotes;
   const voted = voterIds.includes(mySeatId);

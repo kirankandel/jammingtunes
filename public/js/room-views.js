@@ -1,9 +1,9 @@
 // What the guest page shows. A phone has one part on screen at a time, chosen with the tabs. A wide
-// screen shows everything, except that chat and Quiz & polls take turns in the side panel. Both
-// choices live on the room element, where room.css reads them.
+// screen shows everything, except that chat, Quiz & polls and a co-host's People take turns in the
+// side panel. Both choices live on the room element, where room.css reads them.
 
 const WIDE_SCREEN = window.matchMedia("(min-width: 720px)");
-const SIDE_VIEWS = ["chat", "quiz"];
+const SIDE_VIEWS = ["chat", "quiz", "people"];
 
 /**
  * @param {HTMLElement} tabs  the phone's tabs; buttons with data-view
@@ -55,6 +55,15 @@ export function attachRoomViews(tabs, sideSwitch, room, onShow) {
     refresh();
   }
 
+  /** Offers a view or takes it away; whoever is on it goes back to where the page starts. */
+  function setAvailable(view, available) {
+    for (const button of buttons.filter((candidate) => candidate.dataset.view === view)) button.hidden = !available;
+    if (available) return;
+    if (room.dataset.view === view) room.dataset.view = "turn";
+    if (room.dataset.side === view) room.dataset.side = "chat";
+    refresh();
+  }
+
   for (const group of [tabs, sideSwitch]) {
     group.addEventListener("click", (event) => {
       const button = event.target.closest("button[data-view]");
@@ -65,5 +74,5 @@ export function attachRoomViews(tabs, sideSwitch, room, onShow) {
   // Turning a phone sideways or resizing a window changes how much fits.
   WIDE_SCREEN.addEventListener("change", refresh);
 
-  return { show, setUnread, isShown };
+  return { show, setUnread, setAvailable, isShown };
 }
