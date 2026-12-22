@@ -677,12 +677,12 @@
 }
 
 /* One colour per person, so a busy chat is easy to follow. */
-.name-tone-0 { color: #ff8a65; }
-.name-tone-1 { color: #f2c14e; }
-.name-tone-2 { color: #7bd389; }
-.name-tone-3 { color: #6ec6ff; }
-.name-tone-4 { color: #c39bff; }
-.name-tone-5 { color: #ff8fc7; }
+.name-tone-0 { color: var(--name-0); }
+.name-tone-1 { color: var(--name-1); }
+.name-tone-2 { color: var(--name-2); }
+.name-tone-3 { color: var(--name-3); }
+.name-tone-4 { color: var(--name-4); }
+.name-tone-5 { color: var(--name-5); }
 
 .chat-text {
   color: var(--ink);

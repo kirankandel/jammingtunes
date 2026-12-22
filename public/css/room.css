@@ -890,7 +890,7 @@ button.track-vote:focus-visible {
 
 .lyrics-lines .lyrics-line {
   padding: 3px 0;
-  font-family: var(--font-display);
+  font-family: var(--font-text);
   font-size: 17px;
   line-height: 1.35;
   color: var(--ink-soft);

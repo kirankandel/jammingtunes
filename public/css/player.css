@@ -70,6 +70,14 @@
   border-radius: var(--radius);
   background: #0d0c0a;
   overflow: hidden;
+
+  /* Names over the video sit on a dark strip in both modes, so they always use the dark-mode set. */
+  --name-0: #ff8a65;
+  --name-1: #f2c14e;
+  --name-2: #7bd389;
+  --name-3: #6ec6ff;
+  --name-4: #c39bff;
+  --name-5: #ff8fc7;
 }
 
 .yt-frame,
@@ -849,7 +857,7 @@ a.button-primary:hover,
   border-radius: var(--radius);
   background: rgb(0 0 0 / 62%);
   color: #fff;
-  font-family: var(--font-display);
+  font-family: var(--font-text);
   font-size: clamp(18px, 2.4vw, 34px);
   line-height: 1.25;
 }

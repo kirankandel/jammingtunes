@@ -1,3 +1,76 @@
+/* Served by the app, so they work in a room without internet. Other scripts fall back to the system font. */
+@font-face {
+  font-family: "Righteous";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/righteous-400-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Righteous";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/righteous-400-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
+    U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/poppins-400-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/poppins-400-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
+    U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/poppins-500-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/poppins-500-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
+    U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/poppins-600-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/poppins-600-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
+    U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* "Liner Notes" — the visual language of an album sleeve: paper, ink, one signal colour. */
 :root {
   --paper: #f3eee4;
@@ -10,8 +83,16 @@
   --signal-ink: #fff7ef;
   --right: #2b6e3f;
 
-  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  --font-text: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* One colour per person; see .name-tone-* in components.css. */
+  --name-0: #9a3b12;
+  --name-1: #7a4a00;
+  --name-2: #2f5b29;
+  --name-3: #1f5f7a;
+  --name-4: #5f4090;
+  --name-5: #9a2f5c;
+
+  --font-display: "Righteous", "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-text: "Poppins", ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 
   --space-1: 4px;
@@ -28,15 +109,22 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #16150f;
-    --paper-deep: #1f1d16;
-    --ink: #efe8da;
-    --ink-soft: #b3ab9b;
-    --ink-faint: #8c8577;
-    --rule: #34312a;
-    --signal: #ff5a3c;
-    --signal-ink: #1a0d08;
+    --paper: #171410;
+    --paper-deep: #25201a;
+    --ink: #fff6e9;
+    --ink-soft: #d2c6b4;
+    --ink-faint: #9c907f;
+    --rule: #423a2f;
+    --signal: #ff6a45;
+    --signal-ink: #1e0b05;
     --right: #6cc583;
+
+    --name-0: #ff8a65;
+    --name-1: #f2c14e;
+    --name-2: #7bd389;
+    --name-3: #6ec6ff;
+    --name-4: #c39bff;
+    --name-5: #ff8fc7;
   }
 }
 
@@ -56,6 +144,8 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-text);
+  /* Neither font has an italic; a slanted imitation looks broken. */
+  font-synthesis: none;
   font-size: 16px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -102,7 +192,7 @@ textarea {
   vertical-align: -5px;
 }
 
-/* The wordmark: the headline serif, with "Tunes" in the signal italic like the page titles. */
+/* The wordmark: the headline font, with "Tunes" in the signal colour like the page titles. */
 .wordmark {
   font-family: var(--font-display);
   font-size: 21px;
