@@ -7,6 +7,8 @@ import { displayTitle } from "./titles.js";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
+const SKIPPED_LABELS = { host: "Skipped by host", vote: "Skipped" };
+
 /**
  * @param {{ section: HTMLElement, list: HTMLOListElement, count: HTMLElement, form: HTMLFormElement, input: HTMLInputElement }} parts
  */
@@ -26,7 +28,7 @@ export function attachHistory({ section, list, count, form, input }) {
     form.requestSubmit();
   });
 
-  /** @param {Array<{videoId: string, title: string, addedBy: {name: string}, playedAt: number, loves: number}>} history */
+  /** @param {Array<{videoId: string, title: string, addedBy: {name: string}, playedAt: number, loves: number, skippedBy: "host" | "vote" | null}>} history */
   function render(history, queuedIds, playingId = null) {
     last = { history, queuedIds, playingId };
     section.hidden = history.length === 0;
@@ -47,7 +49,12 @@ export function attachHistory({ section, list, count, form, input }) {
           }),
           Object.assign(document.createElement("div"), {
             className: "history-meta",
-            textContent: [played.addedBy.name, timeFormat.format(played.playedAt), played.loves > 0 ? `❤️ ${played.loves}` : null]
+            textContent: [
+              played.addedBy.name,
+              timeFormat.format(played.playedAt),
+              played.loves > 0 ? `❤️ ${played.loves}` : null,
+              SKIPPED_LABELS[played.skippedBy],
+            ]
               .filter(Boolean)
               .join(" · "),
           }),

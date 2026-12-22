@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { parsePlayerCommand } from "./player-commands";
+import { Playback } from "./playback";
+import { applyPlayerCommand, parsePlayerCommand } from "./player-commands";
+import { TrackQueue } from "./queue";
 
 const json = (value: unknown) => JSON.stringify(value);
 
@@ -41,5 +43,20 @@ describe("song-limit command", () => {
     for (const minutes of [-1, 181, 2.5, "15", null]) {
       expect(parsePlayerCommand(JSON.stringify({ type: "song-limit", minutes }))).toBeNull();
     }
+  });
+});
+
+describe("applyPlayerCommand", () => {
+  test.each([
+    ["skip", "host"],
+    ["ended", null],
+    ["done", null],
+  ] as const)("%s records the song as skipped by %p", (type, skippedBy) => {
+    const queue = new TrackQueue();
+    queue.add({ videoId: "vid00000001", title: "Song", channel: "A", embeddable: true }, { seatId: "emma", name: "Emma" });
+    const playback = new Playback(queue);
+    playback.startIfIdle();
+    applyPlayerCommand({ type, trackId: playback.current!.track.id }, playback);
+    expect(playback.history[0]?.skippedBy).toBe(skippedBy);
   });
 });

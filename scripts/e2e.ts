@@ -151,6 +151,8 @@ await Bun.sleep(300);
 check("one skip vote doesn't skip", jackRoom.nowPlaying?.track.id === playingId, `vote → ${v1}`);
 await K("POST", "/api/skip-vote"); await Bun.sleep(1500);
 check("half the room voting skips the song", jackRoom.nowPlaying?.track.id !== playingId);
+const latestPlayed = (page: typeof ph) => page.ev(`document.querySelector("#history-list .history-meta")?.textContent ?? ""`);
+check("a song voted off is tagged Skipped in Recently played", / · Skipped$/.test(await latestPlayed(ph)), await latestPlayed(ph));
 
 // --- Chat and mentions ------------------------------------------------------------------------
 await ph.ev(`(()=>{const i=document.getElementById("chat-input"); i.focus(); i.value="nice one @J"; i.setSelectionRange(i.value.length,i.value.length); i.dispatchEvent(new Event("input"));})()`); await Bun.sleep(200);
@@ -183,6 +185,7 @@ for (let turn = 0; turn < 12 && lovedSongs < 3; turn++) {
   }
   await deck.ev(`document.getElementById("skip").click()`); await Bun.sleep(2000);
 }
+check("a song the host skipped is tagged Skipped by host, on the phone and the deck", / · Skipped by host$/.test(await latestPlayed(ph)) && / · Skipped by host$/.test(await latestPlayed(deck)), await latestPlayed(ph));
 const shoutOutText = (page: typeof ph) => page.ev(`[...document.querySelectorAll("#chat-list .chat-item.is-shout-out")].map(i=>i.textContent).join(" | ")`);
 check("three loved songs put Emma on fire, in the phone's chat", /Emma is on fire: 3 crowd-pleasers in a row/.test(await shoutOutText(ph)), `${lovedSongs} loved`);
 check("the deck's chat shows the shout-out too", /Emma is on fire/.test(await shoutOutText(deck)));

@@ -92,9 +92,10 @@ export function applyPlayerCommand(
 ): boolean {
   switch (command.type) {
     case "ended":
-    case "skip":
     case "done":
       return playback.finish(command.trackId);
+    case "skip":
+      return playback.finish(command.trackId, "host");
     case "failed":
       return playback.failToEmbed(command.trackId);
     case "progress":

@@ -12,7 +12,7 @@ import { joinUrls } from "./network";
 import { NetworkWatcher } from "./network-watch";
 import { buildPeopleView, type RemoveAction, withoutDeviceDetails } from "./people-api";
 import { createDebouncedSaver, DEFAULT_MAX_SONG_MINUTES, SnapshotStore, type HostSettings, type Snapshot } from "./persistence";
-import { Playback, type EndedSong } from "./playback";
+import { Playback, type PlayedTrack } from "./playback";
 import { PlaybackAsks } from "./playback-asks";
 import { PlaylistReader } from "./playlist";
 import { HOST_IDENTITY } from "./queue-api";
@@ -336,10 +336,10 @@ export class App {
 
   // Counted even while shout-outs are off, so turning them back on picks up where the room is.
   // The room is the guests online plus the host at the deck.
-  #celebrate = (song: EndedSong): void => {
+  #celebrate = (song: PlayedTrack): void => {
     const { seatId, name } = song.addedBy;
     const listeners = this.onlineGuestCount() + 1;
-    const shoutOuts = this.shoutOuts.songEnded({ seatId, name, loves: song.loves, listeners, votedOff: song.votedOff });
+    const shoutOuts = this.shoutOuts.songEnded({ seatId, name, loves: song.loves, listeners, votedOff: song.skippedBy === "vote" });
     if (!this.settings.shoutOuts || shoutOuts.length === 0) return;
     for (const shoutOut of shoutOuts) this.chat.postShoutOut(shoutOut, describeShoutOut(shoutOut));
     this.publishChat();

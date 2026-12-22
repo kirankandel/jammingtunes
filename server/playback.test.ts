@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { changedBeyondPosition, MAX_HISTORY, Playback } from "./playback";
+import { changedBeyondPosition, MAX_HISTORY, Playback, type PlayedTrack } from "./playback";
 import { TrackQueue } from "./queue";
 
 const guest = { seatId: "seat-1", name: "Kiran" };
@@ -36,16 +36,16 @@ describe("Playback", () => {
     expect(playback.current?.track.title).toBe("Song 0");
   });
 
-  test("tells its listener when a song ends, and whether guests voted it off", () => {
+  test("tells its listener when a song ends, and who skipped it", () => {
     const { playback } = setup(true, true, true);
-    const ended: { title: string; votedOff: boolean }[] = [];
-    playback.onEnded(({ title, votedOff }) => ended.push({ title, votedOff }));
+    const ended: Pick<PlayedTrack, "title" | "skippedBy">[] = [];
+    playback.onEnded(({ title, skippedBy }) => ended.push({ title, skippedBy }));
     playback.startIfIdle();
     playback.finish(playback.current!.track.id);
-    playback.finish(playback.current!.track.id, true);
+    playback.finish(playback.current!.track.id, "vote");
     expect(ended).toEqual([
-      { title: "Song 0", votedOff: false },
-      { title: "Song 1", votedOff: true },
+      { title: "Song 0", skippedBy: null },
+      { title: "Song 1", skippedBy: "vote" },
     ]);
   });
 
@@ -156,6 +156,17 @@ describe("Playback history", () => {
     expect(playback.history[0]?.addedBy).toEqual(guest);
   });
 
+  test("keeps who skipped each song, also after a restart", () => {
+    const { queue, playback } = setup(true, true, true);
+    playback.startIfIdle();
+    playback.finish(playback.current!.track.id);
+    playback.finish(playback.current!.track.id, "vote");
+    playback.finish(playback.current!.track.id, "host");
+    const restored = new Playback(queue);
+    restored.restore(playback.toSnapshot());
+    expect(restored.history.map((played) => played.skippedBy)).toEqual(["host", "vote", null]);
+  });
+
   test("keeps only the most recent songs", () => {
     // One song each from many people, since a single person may only queue a few.
     const queue = new TrackQueue();
@@ -219,12 +230,13 @@ describe("Playback history loves", () => {
     expect(playback.history[0]?.loves).toBe(4);
   });
 
-  test("restores old sessions: capped to the limit, missing counts as zero", () => {
+  test("restores old sessions: capped to the limit, missing counts as zero, no skips", () => {
     const old = Array.from({ length: 30 }, (_, n) => ({ videoId: `old${n}`, title: `Old ${n}`, channel: "A", addedBy: { seatId: "s", name: "S" }, playedAt: n }));
     const playback = new Playback(new TrackQueue());
     playback.restore({ mode: "embedded", current: null, history: old as never });
     expect(playback.history).toHaveLength(MAX_HISTORY);
     expect(playback.history[0]?.loves).toBe(0);
+    expect(playback.history[0]?.skippedBy).toBeNull();
   });
 });
 

@@ -28,6 +28,9 @@ export interface Progress {
   paused: boolean;
 }
 
+// The host pressed Skip, or enough guests voted to skip.
+export type SkippedBy = "host" | "vote";
+
 // "Recently played": enough to show the song and add it again, newest first.
 export interface PlayedTrack {
   videoId: string;
@@ -37,14 +40,11 @@ export interface PlayedTrack {
   playedAt: number;
   // Love reactions it got while playing; lets the list be sorted by the room's favourites.
   loves: number;
+  // Null when it played out, was marked done, or reached the host's song limit.
+  skippedBy: SkippedBy | null;
 }
 
 export const MAX_HISTORY = 10;
-
-/** A song that has just stopped playing, and whether guests voted it off. */
-export interface EndedSong extends PlayedTrack {
-  votedOff: boolean;
-}
 
 export interface PlaybackSnapshot {
   mode: PlayMode;
@@ -68,7 +68,7 @@ export class Playback {
   readonly #now: () => number;
   readonly #fallback: FallbackSource | null;
   readonly #lovesFor: (videoId: string) => number;
-  #onEnded: (song: EndedSong) => void = () => {};
+  #onEnded: (song: PlayedTrack) => void = () => {};
 
   constructor(
     queue: TrackQueue,
@@ -82,7 +82,7 @@ export class Playback {
     this.#lovesFor = lovesFor;
   }
 
-  onEnded(listener: (song: EndedSong) => void): void {
+  onEnded(listener: (song: PlayedTrack) => void): void {
     this.#onEnded = listener;
   }
 
@@ -107,8 +107,10 @@ export class Playback {
   restore(snapshot: PlaybackSnapshot): void {
     this.#mode = snapshot.mode;
     this.#current = snapshot.current;
-    // Older sessions kept more songs and no love counts.
-    this.#history = (snapshot.history ?? []).slice(0, MAX_HISTORY).map((played) => ({ ...played, loves: played.loves ?? 0 }));
+    // Older sessions kept more songs, and no love counts or skips.
+    this.#history = (snapshot.history ?? [])
+      .slice(0, MAX_HISTORY)
+      .map((played) => ({ ...played, loves: played.loves ?? 0, skippedBy: played.skippedBy ?? null }));
     this.hostDisconnected();
   }
 
@@ -129,9 +131,9 @@ export class Playback {
     return this.#current !== null;
   }
 
-  finish(trackId: string, votedOff = false): boolean {
+  finish(trackId: string, skippedBy: SkippedBy | null = null): boolean {
     if (!this.#isCurrent(trackId)) return false;
-    this.#advance(votedOff);
+    this.#advance(skippedBy);
     return true;
   }
 
@@ -171,8 +173,8 @@ export class Playback {
     return true;
   }
 
-  #advance(votedOff = false): void {
-    if (this.#current) this.#onEnded({ ...this.#record(this.#current.track), votedOff });
+  #advance(skippedBy: SkippedBy | null = null): void {
+    if (this.#current) this.#onEnded(this.#record(this.#current.track, skippedBy));
     // Guests' songs always come first; background music only fills an empty queue.
     const next = this.#queue.takeNext() ?? this.#fallback?.takeNext() ?? null;
     this.#current = next ? this.#resolveStart(next) : null;
@@ -194,9 +196,9 @@ export class Playback {
     };
   }
 
-  #record(track: QueuedTrack): PlayedTrack {
+  #record(track: QueuedTrack, skippedBy: SkippedBy | null): PlayedTrack {
     const { videoId, title, channel, addedBy } = track;
-    const played = { videoId, title, channel, addedBy, playedAt: this.#now(), loves: this.#lovesFor(videoId) };
+    const played = { videoId, title, channel, addedBy, playedAt: this.#now(), loves: this.#lovesFor(videoId), skippedBy };
     this.#history = [played, ...this.#history].slice(0, MAX_HISTORY);
     return played;
   }
