@@ -175,8 +175,9 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, m
   // Under the options: whether this person was right and why, or why they can't answer.
   function verdict(poll) {
     if (!poll.answer) {
-      const askedIt = !poll.canVote && poll.myVote === null;
-      return askedIt ? [Object.assign(document.createElement("p"), { className: "poll-verdict", textContent: "You asked this. The answer shows here when it closes." })] : [];
+      if (poll.canVote) return [];
+      const text = poll.myVote === null ? "You asked this. The answer shows here when it closes." : "Answered. The result shows here when it closes.";
+      return [Object.assign(document.createElement("p"), { className: "poll-verdict", textContent: text })];
     }
     const { option, explanation } = poll.answer;
     const right = poll.myVote === option;
@@ -232,7 +233,8 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, m
     const open = [...polls.values()].find((poll) => !poll.closed);
     pinned.hidden = !open;
     if (!open) return pinned.replaceChildren();
-    pinned.replaceChildren(pollCard(open));
+    // The deck may be on a screen the whole room sees, so the host's own answer isn't marked yet.
+    pinned.replaceChildren(pollCard({ ...open, answer: null }));
   }
 
   function hasOpenPoll() {
