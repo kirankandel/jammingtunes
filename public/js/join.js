@@ -188,7 +188,10 @@ function prefillFromInviteLink() {
     nameInput.readOnly = true;
     document.querySelector(".title").replaceChildren("Welcome, ", Object.assign(document.createElement("em"), { textContent: `${invitedName}.` }));
     document.querySelector(".lede").textContent = "The host saved you a seat. Your code is filled in — just join.";
-    document.querySelector('label[for="name"] .side').textContent = "from your invite";
+    document.getElementById("name-source").textContent = "from your invite";
+    // A personal invite is the host's yes already.
+    submitButton.textContent = "Join";
+    document.getElementById("approval-note").hidden = true;
   }
 
   fillFrom(0, code);

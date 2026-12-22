@@ -12,22 +12,19 @@
   </head>
   <body>
     <main class="sleeve">
-      <header class="catalog" aria-hidden="true">
+      <header class="join-brand" aria-hidden="true">
         <span class="brand"><img class="brand-mark" src="/favicon.svg" alt="" width="18" height="18" /><span class="wordmark">Jamming<em>Tunes</em></span></span>
-        <span>JT–001</span>
       </header>
 
       <section class="intro">
-        <h1 class="title">Get on the <em>record.</em></h1>
-        <p class="lede">Enter the session code from the host's screen, then pick the name the room will see next to your songs.</p>
+        <h1 class="title">Add your song</h1>
+        <p class="lede">Enter the code on the host's screen, then the name everyone will see next to your songs.</p>
       </section>
 
       <section class="panel">
         <form class="form" id="join-form" novalidate>
           <div>
-            <div class="field-label" id="code-label">
-              <span>Session code</span><span class="side">6 digits</span>
-            </div>
+            <div class="field-label" id="code-label">Session code</div>
             <fieldset class="code" aria-labelledby="code-label" id="code">
               <input class="digit" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="Digit 1" />
               <input class="digit" inputmode="numeric" maxlength="1" aria-label="Digit 2" />
@@ -40,24 +37,22 @@
           </div>
 
           <div>
-            <label class="field-label" for="name"><span>Your name</span><span class="side">shown in the queue</span></label>
+            <label class="field-label" for="name"><span>Your name</span><span class="side" id="name-source"></span></label>
             <input class="name" id="name" name="name" autocomplete="nickname" maxlength="24" spellcheck="false" />
           </div>
 
           <p class="form-error" id="form-error" role="alert" hidden></p>
 
-          <button class="submit" type="submit" disabled>
-            <span>Join the session</span><span class="arrow" aria-hidden="true">→</span>
-          </button>
+          <button class="submit" type="submit" disabled>Ask to join</button>
         </form>
 
         <div class="waiting" id="waiting" role="status" aria-live="polite" hidden>
           <p class="waiting-label"><span class="waiting-dot" aria-hidden="true"></span>Waiting for the host</p>
-          <p class="waiting-body">You've asked to join as <strong id="waiting-name"></strong>. The host lets each new guest in. This page moves on by itself.</p>
-          <button class="text-link" id="waiting-cancel" type="button">Cancel</button>
+          <p class="waiting-body">You've asked to join as <strong id="waiting-name"></strong>. This page moves on by itself.</p>
+          <button class="waiting-cancel" id="waiting-cancel" type="button">Cancel</button>
         </div>
 
-        <p class="footnote">One device, one seat. Joining from a new tab moves your seat there.</p>
+        <p class="footnote"><span id="approval-note">The host lets each new guest in.</span> One seat per device.</p>
       </section>
     </main>
 

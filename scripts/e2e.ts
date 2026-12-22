@@ -463,6 +463,8 @@ const leo = await inviteFor("Leo");
 await fresh.cdp("Page.navigate", { url: "about:blank" }); await Bun.sleep(300);
 await fresh.cdp("Page.navigate", { url: leo.link }); await Bun.sleep(2500);
 check("a phone already seated asks before switching to another invite", (await fresh.ev(`location.pathname + " " + /switch to Leo/.test(document.querySelector(".lede").textContent)`)) === "/ true");
+const joinButton = () => fresh.ev(`document.querySelector(".submit").textContent + ", " + (document.getElementById("approval-note").checkVisibility() ? "host approves" : "no approval")`);
+check("a personal invite says Join, with no mention of approval", (await joinButton()) === "Join, no approval", await joinButton());
 // Overnight the seat cookie expires but the remembered device stays; rescanning the room's QR rejoins.
 await fresh.cdp("Network.deleteCookies", { name: "jt_seat", url: GUEST + "/" });
 await fresh.cdp("Page.navigate", { url: "about:blank" }); await Bun.sleep(300);
@@ -473,6 +475,7 @@ await host("DELETE", `/api/host/invites/${ana.accessCode}`);
 // Already on the join page, so following the link only changes the #part.
 await fresh.cdp("Network.clearBrowserCookies");
 await fresh.cdp("Page.navigate", { url: GUEST + "/" }); await Bun.sleep(1500);
+check("the shared code asks to join and says the host approves", (await joinButton()) === "Ask to join, host approves", await joinButton());
 await fresh.cdp("Page.navigate", { url: ana.link }); await Bun.sleep(2500);
 const revokedState = await fresh.ev(`location.pathname + " | " + document.getElementById("form-error").textContent`);
 check("a revoked invite link stays on the form with the reason", revokedState.startsWith("/ | ") && /code/i.test(revokedState), revokedState);

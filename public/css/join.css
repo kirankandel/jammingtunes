@@ -1,6 +1,15 @@
+:root {
+  --radius: 14px;
+  --radius-card: 20px;
+  --radius-pill: 999px;
+  --outline: color-mix(in srgb, var(--ink) 45%, transparent);
+}
+
 .sleeve {
+  --record-size: min(500px, 115vw);
+  /* The page is full width so the record reaches its corner; the padding keeps the form narrow. */
+  --gutter: max(var(--space-5), (100vw - 392px) / 2);
   position: relative;
-  max-width: 440px;
   min-height: 100dvh;
   margin: 0 auto;
   padding: var(--space-5) var(--space-5) var(--space-6);
@@ -9,80 +18,66 @@
   overflow: hidden;
 }
 
-/* A record peeking out of the sleeve — drawn, not an image, so it ships inside the binary for free. */
+/* A record peeking into the corner, drawn in flat rings so it needs no image. */
 .sleeve::after {
   content: "";
   position: absolute;
   z-index: -1;
-  width: 360px;
+  top: calc(var(--record-size) * -0.36);
+  right: calc(var(--record-size) * -0.32);
+  width: var(--record-size);
   aspect-ratio: 1;
-  top: -150px;
-  right: -215px;
   border-radius: 50%;
-  background:
-    radial-gradient(circle, var(--signal) 0 13%, var(--paper) 13% 14%, transparent 14%),
-    repeating-radial-gradient(circle, var(--ink) 0 1px, #2a2822 1px 3px);
-  animation: spin 9s linear infinite;
-  opacity: 0.92;
+  background: radial-gradient(
+    circle closest-side,
+    var(--paper) 0 8%,
+    var(--signal) 8.3% 33%,
+    color-mix(in srgb, var(--rule), var(--ink-faint) 35%) 33.3% 56%,
+    var(--rule) 56.3% 78%,
+    color-mix(in srgb, var(--rule), var(--paper) 45%) 78.3%
+  );
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.catalog {
-  display: flex;
-  justify-content: space-between;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-  border-bottom: 1px solid var(--ink);
-  padding-bottom: var(--space-2);
-  margin-right: 160px;
+/* All ink here: the red half would sink into the record behind it. */
+.join-brand .wordmark em {
+  color: inherit;
 }
 
 .title {
-  margin: var(--space-7) 0 var(--space-2);
+  margin: clamp(96px, 34dvh - 60px, 280px) 0 var(--space-2);
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: clamp(44px, 13vw, 58px);
-  line-height: 0.95;
-  letter-spacing: -0.02em;
+  font-size: clamp(40px, 12vw, 52px);
+  line-height: 1.05;
+  overflow-wrap: anywhere;
 }
 
 .title em {
-  font-style: italic;
   color: var(--signal);
 }
 
 .lede {
-  margin: 0 0 var(--space-6);
+  margin: 0 0 var(--space-5);
   color: var(--ink-soft);
-  max-width: 30ch;
+  max-width: 34ch;
+  text-wrap: balance;
 }
 
 .waiting {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-5) 0;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--paper-deep);
 }
 
 .waiting-label {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-3);
   align-items: center;
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--signal);
+  font-family: var(--font-display);
+  font-size: 22px;
 }
 
 .waiting-dot {
@@ -110,14 +105,18 @@
   color: var(--ink-soft);
 }
 
-.text-link {
+.waiting-cancel {
   justify-self: start;
-  padding: 0;
-  border: 0;
+  min-height: 44px;
+  margin-top: var(--space-2);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-pill);
   background: none;
   font: inherit;
-  color: var(--ink-soft);
-  text-decoration: underline;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
   cursor: pointer;
 }
 
@@ -131,20 +130,19 @@
   justify-content: space-between;
   align-items: baseline;
   margin-bottom: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 500;
 }
 
 .field-label .side {
-  color: var(--ink-faint);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink-soft);
 }
 
 .code {
   display: grid;
-  grid-template-columns: repeat(3, 1fr) 14px repeat(3, 1fr);
+  grid-template-columns: repeat(3, 1fr) 2px repeat(3, 1fr);
   gap: var(--space-2);
   align-items: center;
   border: 0;
@@ -152,21 +150,15 @@
   margin: 0;
 }
 
-.code-divider {
-  height: 2px;
-  background: var(--ink-faint);
-}
-
 .digit {
   width: 100%;
   height: 64px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--outline);
   border-radius: var(--radius);
   background: var(--paper-deep);
   color: var(--ink);
-  font-family: var(--font-mono);
+  font-family: var(--font-display);
   font-size: 28px;
-  font-variant-numeric: tabular-nums;
   text-align: center;
   caret-color: var(--signal);
   transition: border-color 120ms var(--ease-out), transform 120ms var(--ease-out);
@@ -175,19 +167,15 @@
 .digit:focus {
   outline: none;
   border-color: var(--ink);
-}
-
-.digit.is-filled {
-  border-color: var(--ink);
-  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
 
 .name {
   width: 100%;
-  height: 52px;
-  padding: 0 var(--space-4);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
+  height: 56px;
+  padding: 0 var(--space-5);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-pill);
   background: var(--paper-deep);
   color: var(--ink);
   font: inherit;
@@ -195,27 +183,24 @@
 }
 
 .name:read-only {
-  border-color: var(--ink);
-  background: var(--paper);
-  color: var(--ink);
+  border-color: transparent;
 }
 
 .name:focus {
   outline: none;
   border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
 
 .submit {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  height: 56px;
+  height: 60px;
   padding: 0 var(--space-5);
   border: 0;
-  border-radius: var(--radius);
-  background: var(--ink);
-  color: var(--paper);
+  border-radius: var(--radius-pill);
+  background: var(--signal);
+  color: var(--signal-ink);
   font: inherit;
+  font-size: 18px;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 160ms var(--ease-out);
@@ -223,18 +208,14 @@
 
 .submit:enabled:hover,
 .submit:enabled:focus-visible {
-  background: var(--signal);
-  color: var(--signal-ink);
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .submit:disabled {
   background: var(--rule);
-  color: var(--ink-faint);
+  color: var(--ink-soft);
   cursor: not-allowed;
-}
-
-.submit .arrow {
-  font-family: var(--font-mono);
 }
 
 .form-error {
@@ -260,12 +241,17 @@
   75% { transform: translateX(4px); }
 }
 
+.footnote > span {
+  display: block;
+}
+
 .footnote {
-  margin-top: auto;
-  padding-top: var(--space-6);
-  border-top: 1px solid var(--rule);
-  font-size: 13px;
-  color: var(--ink-faint);
+  margin: auto 0 0;
+  padding-top: var(--space-5);
+  font-size: 14px;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--ink-soft);
 }
 
 /* Phones: the panel fills the remaining height so the footnote sits at the bottom. */
@@ -277,50 +263,47 @@
 
 .sleeve {
   padding-top: max(var(--space-5), env(safe-area-inset-top));
-  padding-left: max(var(--space-5), env(safe-area-inset-left));
-  padding-right: max(var(--space-5), env(safe-area-inset-right));
+  padding-left: max(var(--gutter), env(safe-area-inset-left));
+  padding-right: max(var(--gutter), env(safe-area-inset-right));
   padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
 }
 
-/* Desktop: the sleeve opens up — editorial title and a large record on the left, form on the right. */
+/* Desktop: a large record and headline on the left, the form on a card on the right. */
 @media (min-width: 900px) {
   .sleeve {
-    --record-size: min(72vh, 640px);
-    max-width: 1200px;
+    --record-size: min(110vh, 1000px);
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
     grid-template-rows: auto 1fr;
     column-gap: clamp(48px, 8vw, 128px);
-    padding: 40px 56px;
+    padding: 40px max(56px, (100vw - 1200px) / 2);
   }
 
   .sleeve::after {
-    width: var(--record-size);
     top: auto;
     right: auto;
+    bottom: calc(var(--record-size) * -0.62);
     left: calc(var(--record-size) * -0.3);
-    bottom: calc(var(--record-size) * -0.55);
+    width: var(--record-size);
   }
 
-  .catalog {
+  .join-brand {
     grid-column: 1 / -1;
-    margin-right: 0;
   }
 
   .intro {
     align-self: center;
-    margin-bottom: 18vh;
+    margin-bottom: 30vh;
   }
 
   .title {
     margin-top: 0;
-    font-size: clamp(72px, 8vw, 128px);
+    font-size: clamp(64px, 7vw, 104px);
   }
 
   .lede {
     margin-bottom: 0;
     font-size: 18px;
-    max-width: 34ch;
   }
 
   .panel {
@@ -328,14 +311,15 @@
     flex: none;
     display: block;
     padding: var(--space-6);
-    border: 1px solid var(--ink);
-    border-radius: var(--radius);
-    background: var(--paper);
-    box-shadow: 8px 8px 0 var(--ink);
+    border-radius: var(--radius-card);
+    background: var(--paper-deep);
   }
 
-  .footnote {
-    margin-top: var(--space-5);
-    padding-top: var(--space-4);
+  .panel :is(.digit, .name) {
+    background: var(--paper);
+  }
+
+  .waiting {
+    padding: 0;
   }
 }
