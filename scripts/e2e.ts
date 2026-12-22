@@ -364,9 +364,9 @@ check("the open poll shows on the video", /Next hour\?.*Vote on your phone/s.tes
 check("the poll reaches the phone as a card in chat", (await ph.ev(`document.querySelectorAll("#chat-list .chat-item.is-poll .poll-option").length`)) === 3);
 await ph.ev(`document.querySelector('#chat-list button[data-poll-vote][data-option="0"]').click()`); await Bun.sleep(600);
 await K("POST", `/api/poll/${pollId}/vote`, { option: 1 }); await Bun.sleep(600);
-check("votes count live on the phone", (await phoneCounts()) === "1,1,0", await phoneCounts());
+check("votes count live on the phone", (await phoneCounts()) === "50%,50%,0%", await phoneCounts());
 await ph.ev(`document.querySelector('#chat-list button[data-poll-vote][data-option="1"]').click()`); await Bun.sleep(600);
-check("changing a vote moves it, and the phone marks only Emma's own choice", (await phoneCounts()) === "0,2,0" && (await ph.ev(`[...document.querySelectorAll("#chat-list .poll-option")].map(o=>o.getAttribute("aria-pressed")).join()`)) === "false,true,false");
+check("changing a vote moves it, and the phone marks only Emma's own choice", (await phoneCounts()) === "0%,100%,0%" && (await ph.ev(`[...document.querySelectorAll("#chat-list .poll-option")].map(o=>o.getAttribute("aria-pressed")).join()`)) === "false,true,false");
 check("the deck's pinned poll keeps up", (await deck.ev(`[...document.querySelectorAll("#poll-pinned .poll-count")].map(c=>c.textContent).join()`)) === "0,2,0");
 // Copying needs a real click in a focused window, so the deck's link is read as it's handed over.
 const copiedLink = (page: typeof ph) => page.ev(`(async()=>{let text=""; if(navigator.clipboard) navigator.clipboard.writeText=async(t)=>{text=t}; document.execCommand=()=>{text=document.activeElement.value; return true}; document.querySelector("button[data-poll-copy]").click(); await new Promise(r=>setTimeout(r,200)); return text})()`);
@@ -407,10 +407,10 @@ check("a question needs its right option marked", (await deck.ev(`document.query
 // Option 2 is left blank, so the right one is the form's third but the question's second.
 await deck.ev(`(()=>{document.querySelectorAll(".poll-dialog input[type=radio]")[2].click(); document.querySelector(".poll-dialog form").requestSubmit();})()`); await Bun.sleep(1000);
 const quizCard = (page: typeof ph, where = "#chat-list .chat-item.is-poll:last-of-type") => page.ev(`document.querySelector(${JSON.stringify(where)} + " .poll.is-question")?.innerText ?? ""`);
-check("the question reaches the phone with lettered options", /A\. Prince[\s\S]*B\. Michael Jackson/.test(await quizCard(ph)));
+check("the question reaches the phone with lettered options", /A\s+Prince[\s\S]*B\s+Michael Jackson/.test(await quizCard(ph)));
 check("whoever asked can't answer it", /You asked this/.test(await quizCard(deck, "#poll-pinned")) && (await deck.ev(`[...document.querySelectorAll("#poll-pinned .poll-option")].every(o=>o.disabled)`)) === true);
 await ph.ev(`document.querySelector('#chat-list .is-question button[data-option="0"]').click()`); await Bun.sleep(600);
-check("a wrong answer shows the right one and why", /Not quite, it's B\. Michael Jackson\. Released in 1982\./.test(await quizCard(ph)));
+check("a wrong answer shows the right one and why", /Not quite, it's B\. Michael Jackson\s+Released in 1982\./.test(await quizCard(ph)));
 check("the answer is final", (await ph.ev(`[...document.querySelectorAll("#chat-list .is-question .poll-option")].every(o=>o.disabled)`)) === true);
 const quizId = await ph.ev(`document.querySelector("#chat-list .is-question button[data-poll-vote]").dataset.pollVote`);
 check("the video shows only how many answered while it's open", (await deck.ev(`document.getElementById("poll-screen").innerText.includes("1 answered") && !document.querySelector("#poll-screen .is-right, #poll-screen .poll-screen-count")`)) === true);

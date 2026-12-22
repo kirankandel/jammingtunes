@@ -93,6 +93,7 @@ const polls = attachPolls({
   closeUrl: (id) => `/api/host/poll/${encodeURIComponent(id)}/close`,
   linkBase: () => location.origin,
   canClose: () => amCohost,
+  guestCards: true,
   mySeatId: () => mySeatId,
   onError: (message) => {
     chatStatus.textContent = message;

@@ -3,6 +3,8 @@
 // own, so the latest poll state is kept here and each card is filled from it either way.
 import { bringIntoView, nameTone } from "./chat.js";
 import { copyLink } from "./invite.js";
+import { guestPollCard } from "./poll-card.js";
+import { optionLetter } from "./poll-summary.js";
 
 // Mirrors server/polls.ts; the server checks them again.
 const MAX_QUESTION_LENGTH = 120;
@@ -32,9 +34,10 @@ const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute:
  *   mySeatId: () => string | null,
  *   onError: (message: string) => void,
  *   pinned?: HTMLElement | null,
- * }} options  linkBase: this app's address as other people's phones can open it. pinned: where the open poll stays in view (the deck), so it doesn't scroll away.
+ *   guestCards?: boolean,
+ * }} options  linkBase: this app's address as other people's phones can open it. pinned: where the open poll stays in view (the deck), so it doesn't scroll away. guestCards: draw the guest page's cards rather than the deck's.
  */
-export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, mySeatId, onError, pinned = null }) {
+export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, mySeatId, onError, pinned = null, guestCards = false }) {
   /** @type {Map<string, any>} */
   let polls = new Map();
   let form = null;
@@ -107,13 +110,18 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, m
   }
 
   function pollCard(poll) {
-    const card = document.createElement("div");
-    card.className = ["poll", poll.closed && "is-closed", poll.kind === "question" && "is-question"].filter(Boolean).join(" ");
+    const card = guestCards ? guestPollCard(poll, { canClose: canClose() }) : deckCard(poll);
     if (lit?.pollId === poll.id) {
       card.classList.add("is-lit");
       // A card rebuilt mid-glow carries on from where the last one was.
       card.style.setProperty("--lit-delay", `${lit.since - performance.now()}ms`);
     }
+    return card;
+  }
+
+  function deckCard(poll) {
+    const card = document.createElement("div");
+    card.className = ["poll", poll.closed && "is-closed", poll.kind === "question" && "is-question"].filter(Boolean).join(" ");
     const question = Object.assign(document.createElement("p"), { className: "poll-question", textContent: poll.question });
     const options = document.createElement("ol");
     options.className = "poll-options";
@@ -327,8 +335,6 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, m
 
   return { renderPollMessage, update, openForm, hasOpenPoll, spotlight };
 }
-
-const optionLetter = (index) => String.fromCharCode(65 + index);
 
 function kindSwitch(onChange) {
   const group = Object.assign(document.createElement("div"), { className: "poll-kinds" });

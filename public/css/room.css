@@ -1008,6 +1008,121 @@ button.track-vote:focus-visible {
   background: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
+.guest-poll {
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-card);
+  overflow-wrap: anywhere;
+}
+
+.guest-poll .poll-question {
+  font-size: 20px;
+}
+
+.guest-poll .poll-option {
+  align-items: center;
+  min-height: 48px;
+  padding-inline: var(--space-4);
+  border-color: var(--outline);
+  background-image: linear-gradient(to right, var(--rule) var(--share, 0%), transparent var(--share, 0%));
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.guest-poll .poll-option-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.guest-poll .poll-count {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Full strength even once closed: the deck's faded text is too faint over the bar. */
+.guest-poll .poll-option :is(.poll-letter, .poll-option-text, .poll-count, .poll-icon) {
+  color: var(--ink);
+}
+
+.guest-poll .poll-option:is(.is-chosen, .is-right) {
+  --edge: var(--ink);
+  border-color: var(--edge);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+
+.guest-poll .poll-option.is-right {
+  --edge: var(--right);
+}
+
+.guest-poll .poll-option:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.poll-letter {
+  flex: none;
+  width: 1em;
+  font-family: var(--font-display);
+}
+
+.poll-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.poll-option.is-right .poll-icon {
+  color: var(--right);
+}
+
+.guest-poll .poll-verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.guest-poll .poll-verdict .poll-icon {
+  margin-top: 2px;
+}
+
+.guest-poll .poll-verdict[data-result="right"] {
+  color: var(--right);
+}
+
+.poll-note {
+  margin: var(--space-3) 0 0;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.poll-verdict + .poll-note {
+  margin-top: var(--space-1);
+}
+
+.guest-poll .poll-footer {
+  margin-top: var(--space-3);
+  font-size: 14px;
+}
+
+.poll-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin: var(--space-1) calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+}
+
+.poll-actions .text-button {
+  min-height: 44px;
+}
+
 .poll-start {
   width: 100%;
   margin-top: var(--space-2);
