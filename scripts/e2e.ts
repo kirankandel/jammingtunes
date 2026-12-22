@@ -1,5 +1,5 @@
 // End-to-end check: a throwaway server, the host deck and a guest phone page in headless Chrome,
-// walking joining, the queue, playback, reactions, votes, chat mentions, shout-outs, co-hosts, TV mode and
+// walking joining, the queue, playback, reactions, votes, chat mentions, shout-outs, co-hosts, polls, TV mode and
 // remembered devices. Needs Chrome and an internet connection (songs come from YouTube).
 // Run with: bun run e2e   (set CHROME to the browser's path if it isn't in the usual place)
 
@@ -301,6 +301,34 @@ const moveOther = await E("POST", `/api/host/queue/${jackRoom.queue.at(-1).id}/m
 check("co-host can move anyone's song", moveOther.status === 204, `→ ${moveOther.status}`);
 await host("DELETE", `/api/host/cohosts/${emmaSeat}`); await Bun.sleep(800);
 check("removing the co-host takes the panel away", (await ph.ev(`document.getElementById("cohost").hidden`)) === true);
+
+// --- Polls ---------------------------------------------------------------------------------------
+// The deck asks from its form; Emma votes and changes her vote on her phone; the deck closes it.
+const phoneCounts = () => ph.ev(`[...document.querySelectorAll("#chat-list .chat-item.is-poll:last-of-type .poll-count")].map(c=>c.textContent).join(",")`);
+check("a guest can't start a poll while guest polls are off", (await K("POST", "/api/poll", { question: "Q?", options: ["a", "b"], minutes: 2 })).status === 403);
+check("the phone hides the poll button from guests", (await ph.ev(`document.getElementById("poll-start").hidden`)) === true);
+await deck.ev(`document.getElementById("poll-start").click()`); await Bun.sleep(300);
+await deck.ev(`(()=>{const f=document.querySelectorAll(".poll-dialog input"); f[0].value="Next hour?"; f[1].value="90s"; f[2].value="Bollywood"; f[3].value="Afrobeats"; document.querySelector(".poll-dialog form").requestSubmit();})()`); await Bun.sleep(1000);
+const pollId = await deck.ev(`document.querySelector("#poll-pinned button[data-poll-vote]")?.dataset.pollVote`);
+check("the deck starts a poll and pins it above the chat", Boolean(pollId) && (await deck.ev(`document.getElementById("poll-start").hidden && !document.querySelector(".poll-dialog").open`)) === true);
+check("the open poll shows on the video", /Next hour\?.*Vote on your phone/s.test(await deck.ev(`document.getElementById("poll-screen").innerText`)));
+check("the poll reaches the phone as a card in chat", (await ph.ev(`document.querySelectorAll("#chat-list .chat-item.is-poll .poll-option").length`)) === 3);
+await ph.ev(`document.querySelector('#chat-list button[data-poll-vote][data-option="0"]').click()`); await Bun.sleep(600);
+await K("POST", `/api/poll/${pollId}/vote`, { option: 1 }); await Bun.sleep(600);
+check("votes count live on the phone", (await phoneCounts()) === "1,1,0", await phoneCounts());
+await ph.ev(`document.querySelector('#chat-list button[data-poll-vote][data-option="1"]').click()`); await Bun.sleep(600);
+check("changing a vote moves it, and the phone marks only Emma's own choice", (await phoneCounts()) === "0,2,0" && (await ph.ev(`[...document.querySelectorAll("#chat-list .poll-option")].map(o=>o.getAttribute("aria-pressed")).join()`)) === "false,true,false");
+check("the deck's pinned poll keeps up", (await deck.ev(`[...document.querySelectorAll("#poll-pinned .poll-count")].map(c=>c.textContent).join()`)) === "0,2,0");
+await deck.ev(`document.querySelector("#poll-pinned button[data-poll-close]").click()`); await Bun.sleep(1000);
+check("closing posts the result in chat", /Poll closed: Bollywood won \(2 votes\)\./.test(await ph.ev(`document.getElementById("chat-list").textContent`)));
+check("a closed poll takes no more votes", (await K("POST", `/api/poll/${pollId}/vote`, { option: 0 })).status === 409 && (await ph.ev(`[...document.querySelectorAll("#chat-list .poll-option")].every(o=>o.disabled)`)) === true);
+check("the video shows the result, and the pin and button reset", /Poll closed/.test(await deck.ev(`document.getElementById("poll-screen").innerText`)) && (await deck.ev(`document.getElementById("poll-pinned").hidden && !document.getElementById("poll-start").hidden`)) === true);
+await deck.ev(`document.getElementById("guest-polls-toggle").click()`); await Bun.sleep(800);
+check("with guest polls on, the phone offers the poll button", (await ph.ev(`document.getElementById("poll-start").hidden`)) === false);
+const guestPoll = await K("POST", "/api/poll", { question: "Pizza or momos?", options: ["Pizza", "Momos"], minutes: 2 });
+check("with guest polls on, a guest can start one", guestPoll.status === 201, `→ ${guestPoll.status}`);
+await host("POST", `/api/host/poll/${(await guestPoll.json()).poll.id}/close`);
+await deck.ev(`document.getElementById("guest-polls-toggle").click()`); await Bun.sleep(400);
 
 // --- TV mode and tabs --------------------------------------------------------------------------
 await deck.ev(`document.getElementById("tv-toggle").click()`); await Bun.sleep(400);
