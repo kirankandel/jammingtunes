@@ -5,9 +5,10 @@
 import { showCopyLink } from "./dialogs.js";
 
 const CARD = { width: 1080, height: 1350, qrSize: 720 };
-const COLORS = { paper: "#f3eee4", ink: "#1b1a17", soft: "#5c574d", signal: "#e2462b" };
+const HEADLINE_SIZE = 96;
+const COLORS = { paper: "#f3eee4", ink: "#1b1a17", soft: "#5c574d", signal: "#b83218" };
 const FONTS = {
-  display: '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif',
+  display: '"Righteous", "Poppins", ui-sans-serif, system-ui, sans-serif',
   mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
 };
 
@@ -40,6 +41,7 @@ export async function downloadInviteCard(invite) {
   ctx.fillStyle = COLORS.ink;
   ctx.fillRect(margin, 140, CARD.width - margin * 2, 2);
 
+  await loadHeadlineFont();
   drawHeadline(ctx, margin, 270, CARD.width - margin * 2);
 
   const qrImage = await svgToImage(invite.qrSvg);
@@ -68,35 +70,34 @@ export async function downloadInviteCard(invite) {
   triggerDownload(blob, invite.name ? `jammingtunes-invite-${slug(invite.name)}.png` : "jammingtunes-invite.png");
 }
 
-// "Get on the *record.*" in two fonts on one line. Each part is measured in the font it is drawn
-// in, so the italic word starts exactly after the regular words; the size shrinks to fit if a
+// A canvas doesn't wait for web fonts: text drawn too early silently gets the fallback font.
+async function loadHeadlineFont() {
+  try {
+    await document.fonts.load(`${HEADLINE_SIZE}px ${FONTS.display}`);
+  } catch (error) {
+    // The invite still works in the fallback font, so the download goes ahead.
+    console.error("The invite's headline font didn't load", error);
+  }
+}
+
+// "Get on the record." with the last word in the signal colour. The size shrinks to fit if a
 // fallback font renders wider than expected.
 function drawHeadline(ctx, x, baseline, maxWidth) {
   const lead = "Get on the ";
   const accent = "record.";
-  const regular = (size) => `${size}px ${FONTS.display}`;
-  const italic = (size) => `italic ${size}px ${FONTS.display}`;
-
-  let size = 96;
-  const widthAt = (fontSize) => {
-    ctx.font = regular(fontSize);
-    const leadWidth = ctx.measureText(lead).width;
-    ctx.font = italic(fontSize);
-    return { leadWidth, total: leadWidth + ctx.measureText(accent).width };
+  const setSize = (size) => {
+    ctx.font = `${size}px ${FONTS.display}`;
   };
-  let { leadWidth, total } = widthAt(size);
-  if (total > maxWidth) {
-    size = Math.floor((size * maxWidth) / total);
-    ({ leadWidth } = widthAt(size));
-  }
+
+  setSize(HEADLINE_SIZE);
+  const width = ctx.measureText(lead + accent).width;
+  if (width > maxWidth) setSize(Math.floor((HEADLINE_SIZE * maxWidth) / width));
 
   ctx.textAlign = "left";
   ctx.fillStyle = COLORS.ink;
-  ctx.font = regular(size);
   ctx.fillText(lead, x, baseline);
   ctx.fillStyle = COLORS.signal;
-  ctx.font = italic(size);
-  ctx.fillText(accent, x + leadWidth, baseline);
+  ctx.fillText(accent, x + ctx.measureText(lead).width, baseline);
 }
 
 function slug(name) {
