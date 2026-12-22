@@ -80,10 +80,10 @@
             </div>
             <div class="now-extras">
               <div class="deck-reactions" id="deck-reactions" role="group" aria-label="React to this song" hidden>
-                <button class="chip deck-reaction" type="button" data-reaction="love" data-label="Love" aria-pressed="false">Love <span class="deck-reaction-count"></span></button>
-                <button class="chip deck-reaction" type="button" data-reaction="dislike" data-label="Dislike" aria-pressed="false">Dislike <span class="deck-reaction-count"></span></button>
-                <button class="chip deck-reaction" type="button" data-reaction="angry" data-label="Angry" aria-pressed="false">Angry <span class="deck-reaction-count"></span></button>
-                <button class="chip deck-reaction" type="button" data-reaction="laugh" data-label="Funny" aria-pressed="false">Funny <span class="deck-reaction-count"></span></button>
+                <button class="chip deck-reaction" type="button" data-reaction="love" data-label="Love" aria-label="Love" title="Love" aria-pressed="false"><span class="reaction-face">❤️</span> <span class="deck-reaction-count"></span></button>
+                <button class="chip deck-reaction" type="button" data-reaction="dislike" data-label="Dislike" aria-label="Dislike" title="Dislike" aria-pressed="false"><span class="reaction-face">👎</span> <span class="deck-reaction-count"></span></button>
+                <button class="chip deck-reaction" type="button" data-reaction="angry" data-label="Angry" aria-label="Angry" title="Angry" aria-pressed="false"><span class="reaction-face">😠</span> <span class="deck-reaction-count"></span></button>
+                <button class="chip deck-reaction" type="button" data-reaction="laugh" data-label="Funny" aria-label="Funny" title="Funny" aria-pressed="false"><span class="reaction-face">😂</span> <span class="deck-reaction-count"></span></button>
               </div>
               <span class="skip-votes" id="skip-votes" role="status" hidden></span>
               <label class="song-limit" title="Songs move on after this long. 0 means no limit.">
@@ -98,8 +98,9 @@
         <aside class="tv-join" id="tv-join" aria-label="How to join">
           <div class="invite-qr tv-join-qr" id="tv-join-qr" aria-hidden="true"></div>
           <div>
-            <p class="tv-join-label">Join on the same Wi-Fi</p>
+            <p class="tv-join-title">Scan to add a song</p>
             <p class="tv-join-code" id="tv-join-code">— — —</p>
+            <p class="tv-join-where">Same Wi-Fi, or go to <b id="tv-join-url"></b></p>
           </div>
         </aside>
         <section class="stage-upnext" aria-label="Up next">
@@ -164,19 +165,20 @@
             </section>
           </div>
           <details class="fold" data-fold="invites">
-            <summary class="section-label" id="invites-label"><span>Personal invites</span><span class="side">name locked to the code</span></summary>
+            <summary class="section-label" id="invites-label"><span>Personal invites</span></summary>
             <form class="add" id="invite-form" novalidate>
               <div class="add-row">
-                <input class="add-input" id="invite-name" name="name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Who's it for? e.g. Emma" required />
+                <input class="add-input" id="invite-name" name="name" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Who's it for?" required />
                 <button class="add-button" type="submit">Create</button>
               </div>
               <p class="add-message" id="invite-message" role="status" hidden></p>
             </form>
+            <p class="upnext-note">One code per person, with their name locked to it. They come straight in.</p>
             <ul class="invite-list" id="invite-list"></ul>
           </details>
         </div>
         <div class="rail-panel" role="tabpanel" id="panel-people" aria-labelledby="tab-people" hidden>
-          <section aria-labelledby="people-label">
+          <section class="people" aria-labelledby="people-label">
             <p class="section-label" id="people-label"><span>People</span><span class="side" id="people-count">nobody yet</span></p>
             <ul class="invite-list" id="people-list"></ul>
             <p class="upnext-note" id="people-empty">Guests appear here when they join.</p>
@@ -196,7 +198,7 @@
             </div>
           </details>
           <details class="fold" data-fold="queue-order" open>
-            <summary class="section-label"><span>Queue order</span><span class="side">how Up next is sorted</span></summary>
+            <summary class="section-label"><span>Queue order</span></summary>
             <div class="mode-switch queue-order-switch" id="queue-order" role="radiogroup" aria-label="Queue order" aria-describedby="queue-order-note">
               <button type="button" role="radio" class="mode-option" data-queue-order="fair" aria-checked="true">Taking turns</button>
               <button type="button" role="radio" class="mode-option" data-queue-order="vote" aria-checked="false">Votes in turns</button>
@@ -206,7 +208,7 @@
             <p class="upnext-note" id="queue-order-note"></p>
           </details>
           <details class="fold" data-fold="lyrics" open>
-            <summary class="section-label"><span>Lyrics</span><span class="side">from lrclib.net</span></summary>
+            <summary class="section-label"><span>Lyrics</span></summary>
             <button class="switch" id="lyrics-toggle" type="button" role="switch" aria-checked="true" aria-describedby="lyrics-note">
               <span class="switch-label">Show lyrics</span>
               <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
@@ -214,23 +216,24 @@
             <p class="upnext-note" id="lyrics-note">Timed lines on the video and guests' phones. Each song's title is sent to lrclib.net to find them.</p>
           </details>
           <details class="fold" data-fold="shout-outs" open>
-            <summary class="section-label"><span>Shout-outs</span><span class="side">in chat, badges by names</span></summary>
+            <summary class="section-label"><span>Shout-outs</span></summary>
             <button class="switch" id="shout-outs-toggle" type="button" role="switch" aria-checked="true" aria-describedby="shout-outs-note">
               <span class="switch-label">Streaks and milestones</span>
               <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
             </button>
-            <p class="upnext-note" id="shout-outs-note">Who's on fire, the crowd favourite, and each 5th, 10th and 25th song.</p>
+            <p class="upnext-note" id="shout-outs-note">Who's on fire, the crowd favourite, and each 5th, 10th and 25th song. They show in chat, with badges by names.</p>
           </details>
           <details class="fold" data-fold="polls" open>
-            <summary class="section-label"><span>Polls and questions</span><span class="side">under Quiz &amp; polls</span></summary>
+            <summary class="section-label"><span>Polls and quizzes</span></summary>
             <button class="switch" id="guest-polls-toggle" type="button" role="switch" aria-checked="false" aria-describedby="guest-polls-note">
               <span class="switch-label">Guests can start them</span>
               <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
             </button>
-            <p class="upnext-note" id="guest-polls-note">You and co-hosts always can. One poll or question is open at a time.</p>
+            <p class="upnext-note" id="guest-polls-note">You and co-hosts always can. One poll, question or quiz is open at a time.</p>
           </details>
           <details class="fold" data-fold="background" open>
-            <summary class="section-label"><span>Background music</span><span class="side">fills an empty queue</span></summary>
+            <summary class="section-label"><span>Background music</span></summary>
+            <p class="upnext-note">Plays only when nobody has a song waiting.</p>
             <form class="add" id="background-form" novalidate>
               <div class="add-row">
                 <input class="add-input" id="background-link" name="background-link" type="text" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube playlist link" aria-label="YouTube playlist link" required />
@@ -244,7 +247,7 @@
             </div>
           </details>
           <details class="fold session-reset" data-fold="session" open>
-            <summary class="section-label" id="session-label"><span>Session</span><span class="side">saved on this machine</span></summary>
+            <summary class="section-label" id="session-label"><span>Session</span></summary>
             <p class="session-reset-body">Restarting JammingTunes picks up where you left off. Start over to clear the queue, seats and invites and get a new code.</p>
             <button class="button button-danger" id="new-session" type="button">Start a new session</button>
           </details>

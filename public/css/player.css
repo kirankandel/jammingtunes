@@ -79,6 +79,7 @@
 
 /* Never so tall that the controls under it leave the window. */
 .screen {
+  container-type: inline-size;
   isolation: isolate;
   position: relative;
   aspect-ratio: 16 / 9;
@@ -389,6 +390,67 @@ a.button-primary:hover,
   display: none;
 }
 
+/* Each setting, invites and People are cards, so controls inside them sit on the page's own colour. */
+.rail-panel .fold {
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--paper-deep);
+}
+
+#panel-settings {
+  gap: var(--space-3);
+}
+
+.rail-panel .fold > summary {
+  align-items: center;
+  min-height: 44px;
+  margin: calc(-1 * var(--space-2)) 0 0;
+}
+
+.rail-panel .fold:not([open]) > summary {
+  margin-bottom: calc(-1 * var(--space-2));
+}
+
+.rail-panel :is(.mode-switch, .add-input) {
+  background: var(--paper);
+}
+
+.rail-panel .fold .upnext-note {
+  margin: 0 0 var(--space-3);
+  color: var(--ink-soft);
+}
+
+.rail-panel .fold > .upnext-note:last-child {
+  margin: var(--space-2) 0;
+}
+
+.rail-panel .fold form + .upnext-note {
+  margin-top: var(--space-3);
+}
+
+/* Its own row, then the actions under it. A full room scrolls here, not the whole page. */
+#panel-people .person-text {
+  flex: 1 1 100%;
+}
+
+#panel-people .person-text ~ .text-button:nth-child(2) {
+  margin-left: calc(-1 * var(--space-2));
+}
+
+#people-list {
+  margin-inline: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.waiting-list .person-text {
+  flex: 1 1 140px;
+}
+
 /* The sidebar's gap already separates sections; forms carry no extra margin here. */
 .sidebar .add {
   margin-bottom: 0;
@@ -540,31 +602,23 @@ a.button-primary:hover,
 .invite-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: var(--space-2);
+  gap: var(--space-1);
   align-items: center;
-  padding: var(--space-3) 0;
+  padding: var(--space-2) 0;
   border-bottom: 1px solid var(--rule);
 }
 
+.invite-row:last-child {
+  border-bottom: 0;
+}
+
 .invite-row-meta {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
   font-size: 14px;
   color: var(--ink-soft);
 }
 
-.invite-row-meta::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  border: 1px solid var(--ink-faint);
-}
-
-.invite-row[data-joined="true"] .invite-row-meta::before {
-  border-color: var(--signal);
-  background: var(--signal);
+.invite-row[data-joined="true"] .invite-row-meta {
+  color: var(--ink);
 }
 
 .upnext {
@@ -747,6 +801,25 @@ a.button-primary:hover,
 }
 
 /* Narrow windows (e.g. the deck snapped to half the screen): stack the sidebar below. */
+/* The deck on a phone: the coloured dot still says whether it's connected. */
+@media (max-width: 520px) {
+  .controls {
+    flex-wrap: wrap;
+  }
+
+  [data-tv="false"] .tv-toggle {
+    display: none;
+  }
+
+  .masthead .status-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 @media (max-width: 1023px) {
   .deck-console {
     grid-template-columns: minmax(0, 1fr);
@@ -1056,83 +1129,251 @@ a.button-primary:hover,
   max-height: none;
 }
 
-/* TV mode: the deck on the shared screen. Admin parts go; the room's view stays and grows. */
+/* TV mode: the deck on the shared screen. Admin parts go, and what's left fits one screen without
+   scrolling: the video and title on the left, how to join and what's next on the right. Sizes follow
+   --tv, a hundredth of a 16:9 screen's width, so a 4K TV reads the same as a laptop. */
 
 .tv-join {
   display: none;
 }
 
+[data-tv="true"] {
+  --tv: min(1vw, 1.7778dvh);
+}
+
 [data-tv="true"] .deck-console {
-  max-width: none;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: calc(var(--tv) * 1.2);
+  max-width: none;
+  height: 100dvh;
+  padding: calc(var(--tv) * 1.2) calc(var(--tv) * 2) calc(var(--tv) * 2);
+  overflow: hidden;
 }
 
 [data-tv="true"] :is(.sidebar, .controls, .now-extras, .asks, .upnext-actions, .upnext-note, .history, .deck-saved, .everyone-saved) {
   display: none;
 }
 
-[data-tv="true"] .tv-join[data-shared="true"] {
-  position: fixed;
-  right: 32px;
-  bottom: 32px;
-  z-index: 5;
+[data-tv="true"] .masthead {
+  margin-bottom: 0;
+  font-size: max(14px, var(--tv) * 0.85);
+}
+
+[data-tv="true"] .masthead :is(.wordmark, .tv-toggle) {
+  font-size: inherit;
+}
+
+[data-tv="true"] .masthead .wordmark {
+  font-size: 1.45em;
+}
+
+[data-tv="true"] .masthead .tv-toggle {
+  min-height: max(44px, 2.6em);
+  padding-inline: 1.2em;
+}
+
+[data-tv="true"] :is(.upnext-empty, .screen-body) {
+  font-size: max(16px, var(--tv) * 1.1);
+}
+
+[data-tv="true"] .stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--tv) * 27);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: calc(var(--tv) * 2);
+  min-height: 0;
+}
+
+[data-tv="true"] .player-card {
+  grid-row: 1 / -1;
   display: flex;
-  gap: var(--space-4);
+  flex-direction: column;
+  min-height: 0;
+}
+
+[data-tv="true"] .screen {
+  flex: 1;
+  aspect-ratio: auto;
+  min-height: 0;
+  max-height: none;
+}
+
+[data-tv="true"] .now {
+  display: block;
+  padding: calc(var(--tv) * 1.4) calc(var(--tv) * 1.8);
+}
+
+[data-tv="true"] .now-title {
+  font-size: calc(var(--tv) * 2.5);
+}
+
+[data-tv="true"] .now-line {
+  font-size: calc(var(--tv) * 1.25);
+}
+
+[data-tv="true"] .tv-join[data-shared="true"] {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: calc(var(--tv) * 10.5) minmax(0, 1fr);
+  gap: calc(var(--tv) * 1.3);
   align-items: center;
-  padding: var(--space-4);
-  border: 1px solid var(--ink);
-  border-radius: var(--radius);
-  background: var(--paper);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  margin-bottom: calc(var(--tv) * 1.8);
+  padding: calc(var(--tv) * 1.3);
+  border-radius: var(--radius-card);
+  background: var(--signal);
+  color: var(--signal-ink);
 }
 
 .tv-join-qr {
-  width: 120px;
+  padding: calc(var(--tv) * 0.3);
+  border-radius: var(--radius);
+  background: #f3eee4;
 }
 
-.tv-join-label {
+.tv-join-title {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
+  font-family: var(--font-display);
+  font-size: calc(var(--tv) * 1.6);
+  line-height: 1.15;
 }
 
 .tv-join-code {
-  margin: var(--space-2) 0 0;
-  font-family: var(--font-mono);
-  font-size: 40px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
+  margin: calc(var(--tv) * 0.7) 0;
+  font-family: var(--font-display);
+  font-size: calc(var(--tv) * 2.9);
+  line-height: 1;
+  white-space: nowrap;
 }
 
-/* The open poll on the video: top right, clear of the chat floats (bottom left) and lyrics
-   (bottom). Same dark backing as the floats so it reads over any video, sized for the far wall. */
+.tv-join-where {
+  margin: 0;
+  font-size: calc(var(--tv) * 0.95);
+  line-height: 1.35;
+}
+
+.tv-join-where b {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* However many songs are waiting, the list ends in a fade at the bottom of the screen. */
+[data-tv="true"] .stage-upnext {
+  grid-column: 2;
+  grid-row: 2;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 calc(100% - var(--tv) * 4), transparent);
+}
+
+[data-tv="true"] .stage-upnext > .section-label {
+  margin: 0;
+  font-size: calc(var(--tv) * 1.7);
+}
+
+[data-tv="true"] .stage-upnext .side {
+  font-size: calc(var(--tv) * 1);
+}
+
+[data-tv="true"] .round-heading {
+  padding: calc(var(--tv) * 1.1) 0 calc(var(--tv) * 0.4);
+}
+
+[data-tv="true"] .round-heading:first-child {
+  padding-top: calc(var(--tv) * 0.3);
+}
+
+[data-tv="true"] .round-heading h3 {
+  font-size: calc(var(--tv) * 1.05);
+}
+
+[data-tv="true"] .upnext li:not(.round-heading) {
+  grid-template-columns: calc(var(--tv) * 5) minmax(0, 1fr);
+  column-gap: calc(var(--tv) * 0.9);
+  margin-bottom: calc(var(--tv) * 0.5);
+  padding: calc(var(--tv) * 0.65);
+}
+
+[data-tv="true"] .upnext-art {
+  width: 100%;
+}
+
+[data-tv="true"] .upnext-title {
+  font-size: calc(var(--tv) * 1.2);
+}
+
+[data-tv="true"] .upnext-meta {
+  font-size: calc(var(--tv) * 0.95);
+}
+
+[data-tv="true"] .lyrics-line {
+  font-size: clamp(18px, 2.7cqw, 96px);
+}
+
+[data-tv="true"] .lyrics-line.is-next {
+  font-size: clamp(14px, 1.7cqw, 60px);
+}
+
+[data-tv="true"] .chat-float {
+  font-size: max(18px, 1.5cqw);
+}
+
+[data-tv="true"] .screen:has(.lyrics-layer:not([hidden])) .chat-layer {
+  bottom: calc(80px + 8cqw);
+}
+
+/* The open poll, on a red card at the top right of the video: clear of the chat floats (left) and
+   the lyrics (bottom). Sized from the video, for the far wall. The bars go darker or lighter,
+   whichever is away from the text, so it stays readable over them. */
 .poll-screen {
+  --fill: rgb(0 0 0 / 14%);
+  --bar: rgb(0 0 0 / 38%);
   position: absolute;
-  top: var(--space-5);
-  right: var(--space-5);
+  top: clamp(12px, 2.4cqw, 60px);
+  right: clamp(12px, 2.4cqw, 60px);
   z-index: 3;
-  width: min(40%, 420px);
-  padding: var(--space-4);
-  border-radius: var(--radius);
-  background: rgb(0 0 0 / 70%);
-  color: #fff;
+  width: max(230px, 40cqw);
+  padding: clamp(12px, 1.9cqw, 48px);
+  border-radius: var(--radius-card);
+  background: var(--signal);
+  color: var(--signal-ink);
+  font-size: clamp(14px, 1.7cqw, 44px);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
   pointer-events: none;
   animation: poll-screen-in 300ms var(--ease-out);
 }
 
+:root[data-theme="dark"] .poll-screen {
+  --fill: rgb(255 255 255 / 18%);
+  --bar: rgb(255 255 255 / 40%);
+}
+
+.screen:has(.poll-screen:not([hidden])) .chat-layer {
+  max-width: 50%;
+}
+
 .poll-screen-question {
-  margin: 0 0 var(--space-3);
+  margin: 0 0 0.6em;
   font-family: var(--font-display);
-  font-size: 24px;
-  line-height: 1.2;
+  font-size: 1.4em;
+  line-height: 1.15;
+}
+
+.poll-screen-step {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  margin: 0 0 0.5em;
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
 }
 
 .poll-screen-options {
   display: grid;
-  gap: var(--space-2);
+  gap: 0.4em;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1141,40 +1382,27 @@ a.button-primary:hover,
 .poll-screen-option {
   display: flex;
   justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius);
-  background: linear-gradient(to right, rgb(255 255 255 / 22%) var(--share, 0%), rgb(255 255 255 / 6%) var(--share, 0%));
-  font-size: 18px;
+  gap: 0.8em;
+  padding: 0.4em 0.75em;
+  border-radius: 0.6em;
+  background: linear-gradient(to right, var(--bar) var(--share, 0%), var(--fill) var(--share, 0%));
+  font-weight: 500;
 }
 
-.poll-screen-option.is-winner {
-  background: linear-gradient(to right, var(--signal) var(--share, 0%), rgb(255 255 255 / 6%) var(--share, 0%));
-  font-weight: 700;
-}
-
-/* Fixed green: this panel is dark in either theme. */
-.poll-screen-option.is-right {
-  background: #2b6e3f;
-  font-weight: 700;
+.poll-screen-option:is(.is-winner, .is-right) {
+  background: var(--signal-ink);
+  color: var(--signal);
+  font-weight: 600;
 }
 
 .poll-screen-why {
-  margin: var(--space-3) 0 0;
-  font-size: 16px;
-  line-height: 1.35;
-}
-
-.poll-screen-count {
-  font-family: var(--font-mono);
+  margin: 0.7em 0 0;
+  font-size: 0.9em;
 }
 
 .poll-screen-note {
-  margin: var(--space-3) 0 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  color: rgb(255 255 255 / 75%);
+  margin: 0.7em 0 0;
+  font-size: 0.85em;
 }
 
 @keyframes poll-screen-in {

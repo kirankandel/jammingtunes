@@ -98,7 +98,7 @@ export function attachChat({ list, empty, form, input, status, postUrl, mySeatId
     const known = knownPeople(people(), messages);
     list.replaceChildren(
       ...messages.map((message) =>
-        message.kind === "poll" && renderPoll ? renderPoll(message) : renderMessage(message, message.seatId === mySeatId(), deletable, known, mySeatId()),
+        (message.kind === "poll" || message.kind === "quiz") && renderPoll ? renderPoll(message) : renderMessage(message, message.seatId === mySeatId(), deletable, known, mySeatId()),
       ),
     );
     if (following) list.scrollTop = list.scrollHeight;

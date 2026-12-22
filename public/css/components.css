@@ -172,15 +172,6 @@
   animation: rise 240ms var(--ease-out);
 }
 
-.invite-eyebrow {
-  margin: 0 0 var(--space-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--signal);
-}
-
 .invite-title {
   margin: 0 0 var(--space-4);
   font-family: var(--font-display);
@@ -1198,6 +1189,82 @@
   white-space: nowrap;
 }
 
+/* A quiz: the same card, with where you are in it and, at the end, who won. */
+.quiz-step {
+  margin: 0 0 var(--space-2);
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.quiz-dots {
+  display: flex;
+  gap: 6px;
+  margin-bottom: var(--space-3);
+}
+
+.quiz-dots i {
+  flex: 1;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bar);
+}
+
+.quiz-dots .is-done {
+  background: var(--ink);
+}
+
+.quiz-dots .is-now {
+  background: var(--signal);
+}
+
+.quiz-card [data-countdown] {
+  font-variant-numeric: tabular-nums;
+}
+
+.quiz-standings {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quiz-standing {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+}
+
+.quiz-standing.is-me {
+  border-color: var(--signal);
+}
+
+.quiz-place {
+  min-width: 1.5em;
+  font-family: var(--font-display);
+}
+
+.quiz-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.quiz-points {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.quiz-more > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+
 /* A poll opened from its link: an aurora in the sleeve's reds and ambers travels round the card's
    edge and washes softly inside it. Drawn within the card, since the chat's scroll would clip it. */
 @property --aurora-angle {
@@ -1291,7 +1358,7 @@
 
 .poll-kinds {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: var(--space-2);
 }
 
@@ -1456,6 +1523,12 @@
   flex: 1;
 }
 
+/* The emoji on a reaction button, on the deck and on phones. */
+.reaction-face {
+  font-size: 20px;
+  line-height: 1;
+}
+
 /* The round play and pause button on the deck and a co-host's phone. */
 .play-button {
   flex: none;
@@ -1487,4 +1560,24 @@
   background: color-mix(in srgb, var(--ink) 12%, transparent);
   color: var(--ink-soft);
   cursor: default;
+}
+
+.quiz-form-step,
+.quiz-form-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.quiz-form-step {
+  justify-content: space-between;
+  min-height: 44px;
+  margin-bottom: calc(-1 * var(--space-2));
+  font-weight: 600;
+}
+
+:is(.quiz-form-step, .quiz-form-buttons, .poll-field)[hidden] {
+  display: none;
 }

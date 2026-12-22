@@ -71,7 +71,7 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
   const pollVoteId = POLL_VOTE_PATH.exec(pathname)?.[1];
   if (pollVoteId && request.method === "POST") {
     if (!session) return JOIN_FIRST();
-    return handleVote(request, pollVoteId, session.seatId, app);
+    return handleVote(request, pollVoteId, { seatId: session.seatId, name: session.name }, app);
   }
 
   if (pathname === "/api/skip-vote" && request.method === "POST") {

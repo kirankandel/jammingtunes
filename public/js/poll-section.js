@@ -4,6 +4,7 @@
 import { renderKeyed } from "./keyed-list.js";
 import { pollCard } from "./poll-card.js";
 import { summarisePoll } from "./poll-summary.js";
+import { quizCard } from "./quiz-card.js";
 
 // Matches the poll-aurora animations in components.css.
 const SPOTLIGHT_MS = 5000;
@@ -28,6 +29,8 @@ export function attachPollSection({ openList, earlier, earlierList, empty, canCl
     const refocus = rememberFocus();
     const open = polls.filter((poll) => !poll.closed);
     const closed = polls.filter((poll) => poll.closed).reverse();
+    // Whoever was watching a quiz wants to see who won, not go looking for it.
+    for (const poll of closed) if (poll.kind === "quiz" && openList.querySelector(`[data-key="${poll.id}"]`)) expanded.add(poll.id);
     const key = (poll) => poll.id;
     renderKeyed(openList, open, { key, signature: (poll) => [poll, canClose()], render: openEntry });
     renderKeyed(earlierList, closed, { key, signature: (poll) => poll, render: earlierEntry });
@@ -61,7 +64,7 @@ export function attachPollSection({ openList, earlier, earlierList, empty, canCl
   }
 
   function card(poll) {
-    const element = pollCard(sharedScreen && !poll.closed ? { ...poll, answer: null } : poll, { canClose: canClose() });
+    const element = poll.kind === "quiz" ? quizCard(poll, { canClose: canClose() }) : pollCard(sharedScreen && !poll.closed ? { ...poll, answer: null } : poll, { canClose: canClose() });
     if (lit?.pollId === poll.id) light(element);
     return element;
   }

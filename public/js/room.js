@@ -3,6 +3,7 @@ import { attachThemeToggle } from "./theme-toggle.js";
 import { attachChat, nameTone, unseenMention } from "./chat.js";
 import { attachPollSection } from "./poll-section.js";
 import { attachPolls } from "./polls.js";
+import { setServerTime } from "./quiz-clock.js";
 import { badgeMarks } from "./badges.js";
 import { attachCohostPanel } from "./cohost.js";
 import { displayTitle } from "./titles.js";
@@ -189,7 +190,7 @@ function showChat(messages) {
   const newestSeen = lastChat.at(-1)?.at ?? 0;
   // Shout-outs come with every few songs; a dot for each would soon mean nothing. A new poll puts
   // its dot on Quiz instead.
-  const hasNews = messages.some((message) => message.at > newestSeen && message.seatId !== mySeatId && message.kind !== "shout-out" && message.kind !== "poll");
+  const hasNews = messages.some((message) => message.at > newestSeen && message.seatId !== mySeatId && !["shout-out", "poll", "quiz"].includes(message.kind));
   lastChat = messages;
   renderChat(messages);
   // Opening the page isn't news, unless someone mentioned you while you were away.
@@ -696,6 +697,7 @@ function handleMessage(event) {
   } else if (message.type === "room") {
     renderRoom(message.room);
   } else if (message.type === "polls") {
+    setServerTime(message.now);
     showPolls(message.polls);
     showLinkedPoll();
   } else if (message.type === "saved") {

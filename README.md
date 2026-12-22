@@ -20,6 +20,8 @@ adds YouTube songs from their phone or laptop, and the queue takes turns so nobo
   </tr>
 </table>
 
+![TV mode: the video with a quiz question over it, the join code, and what's next](docs/screenshots/tv-mode.png)
+
 ## Run it
 
 Download the file for your computer and run it. It opens the **host deck** in your browser; keep
@@ -44,6 +46,9 @@ new address and have to join again.
 If the deck is on a TV or projector, press **TV mode** (or **T**). It hides the host controls and
 leaves the video, what's playing, what's next and the join code. **Esc** goes back. On the deck,
 **Space** pauses or plays and **N** skips.
+
+The sun and moon button switches between light and dark. It's on every page, and each person's choice
+stays on their own device.
 
 ### First launch
 
@@ -99,12 +104,26 @@ The host can delete any message, and blocking someone removes theirs.
 Type **@** to mention someone: their name shows bold in their colour, and they see the message
 highlighted.
 
-**Ask the room** in chat starts a poll or a question. The host and co-hosts always can, and guests
-can too if the host allows it. In a poll people can change their vote until it closes. A question
-has one right option and an optional explanation: each person's first answer is final, and they see
-straight away whether it was right. The video shows the answer when the question closes.
+## Quiz & polls
 
-**Copy link** on either gives a link that opens the room there. It doesn't include the session
+**Ask the room** starts one of three things. The host and co-hosts always can, and guests can too if
+the host allows it. Only one is open at a time. It shows over the host's video and in everyone's
+**Quiz & polls** section, with the earlier ones listed below it.
+
+- **Poll:** people can change their vote until it closes.
+- **Question:** one option is right, with an optional explanation. Each person's first answer is
+  final, and they see straight away whether it was right. The video shows the answer when the
+  question closes.
+- **Quiz:** 2 to 10 questions in a row, with 10, 20 or 30 seconds for each.
+
+<p align="center"><img src="docs/screenshots/quiz.png" alt="A quiz on a guest's phone: the right answer marked, how the room answered, and the points so far" width="280"></p>
+
+In a quiz, a right answer is worth one point, and a tie goes to whoever answered faster. The answer
+shows to everyone at once when the time is up, or as soon as everyone online has answered. Whoever
+wrote the quiz can't play it. The host or a co-host can end it early, and the points so far count.
+A quiz that's still running when the app closes isn't kept.
+
+**Copy link** on any of them gives a link that opens the room there. It doesn't include the session
 code, so people who aren't in yet still join the usual way first.
 
 ## Who can join

@@ -1,5 +1,6 @@
 import { BackgroundList } from "./background";
 import { describeResult, Polls, type CreateResult, type PollInput } from "./polls";
+import { describeWinner, Quizzes, type QuizCreateResult, type QuizInput, type QuizView } from "./quiz";
 import { queueToSaved, savedToQueue, type SwapResult } from "./swap";
 import { ChatLog } from "./chat";
 import { CoHosts } from "./cohosts";
@@ -59,6 +60,7 @@ export class App {
   readonly chat = new ChatLog();
   readonly shoutOuts = new ShoutOuts();
   readonly polls = new Polls();
+  readonly quizzes = new Quizzes();
   readonly lyricsFinder = new LyricsFinder();
   readonly asks = new PlaybackAsks();
   readonly cohosts = new CoHosts();
@@ -99,6 +101,8 @@ export class App {
     this.chat.clear();
     this.shoutOuts.clear();
     this.polls.clear();
+    this.quizzes.clear();
+    this.#scheduleQuiz();
     this.sockets.broadcastChat([]);
     this.asks.clear();
     this.pushAsks();
@@ -250,13 +254,20 @@ export class App {
   };
 
   #pushPolls(): void {
-    this.sockets.sendToPlayer({ type: "polls", polls: this.polls.viewFor(HOST_IDENTITY.seatId) });
+    const now = Date.now();
+    this.sockets.sendToPlayer({ type: "polls", polls: this.#asked(HOST_IDENTITY.seatId), now });
     for (const seatId of this.sockets.onlineSeatIds()) {
-      this.sockets.sendToSeats(new Set([seatId]), { type: "polls", polls: this.polls.viewFor(seatId) });
+      this.sockets.sendToSeats(new Set([seatId]), { type: "polls", polls: this.#asked(seatId), now });
     }
   }
 
+  // Polls, questions and quizzes in the order they were started, as this person sees them.
+  #asked(seatId: string) {
+    return [...this.polls.viewFor(seatId), ...this.quizzes.viewFor(seatId)].sort((a, b) => a.createdAt - b.createdAt);
+  }
+
   startPoll(author: { seatId: string; name: string }, input: PollInput): CreateResult {
+    if (this.quizzes.hasOpen) return { ok: false, reason: "one-open" };
     const result = this.polls.create(author, input);
     if (!result.ok) return result;
     this.chat.postPoll(author, result.poll.id, result.poll.question);
@@ -265,8 +276,47 @@ export class App {
     return result;
   }
 
-  /** Closes a poll now and announces its result. False if it wasn't open. */
+  startQuiz(author: { seatId: string; name: string }, input: QuizInput): QuizCreateResult {
+    if (this.polls.open) return { ok: false, reason: "one-open" };
+    const result = this.quizzes.create(author, input);
+    if (!result.ok) return result;
+    this.chat.postQuiz(author, result.quiz.id, result.quiz.count);
+    this.publishChat();
+    this.publishPolls();
+    this.#scheduleQuiz();
+    return result;
+  }
+
+  /** Call after an answer or when time may be up: moves the quiz on if it's due, and tells everyone. */
+  updateQuiz(): void {
+    const moved = this.quizzes.advance(this.sockets.onlineSeatIds());
+    if (moved?.closed) this.#announceQuizResult(moved);
+    this.publishPolls();
+    this.#scheduleQuiz();
+  }
+
+  #announceQuizResult(quiz: QuizView): void {
+    this.chat.postPollResult(quiz.id, describeWinner(quiz));
+    this.publishChat();
+  }
+
+  #quizTimer: ReturnType<typeof setTimeout> | null = null;
+
+  #scheduleQuiz(): void {
+    if (this.#quizTimer) clearTimeout(this.#quizTimer);
+    const at = this.quizzes.nextChangeAt;
+    this.#quizTimer = at === null ? null : setTimeout(() => this.updateQuiz(), Math.max(0, at - Date.now()));
+  }
+
+  /** Closes a poll or ends a quiz now, and announces its result. False if it wasn't open. */
   closePoll(pollId: string): boolean {
+    const ended = this.quizzes.end(pollId);
+    if (ended) {
+      this.#announceQuizResult(ended);
+      this.publishPolls();
+      this.#scheduleQuiz();
+      return true;
+    }
     const closed = this.polls.close(pollId);
     if (!closed) return false;
     this.chat.postPollResult(closed.id, describeResult(closed));
@@ -374,7 +424,8 @@ export class App {
       this.saved.removeAllBy(person.seatId);
       this.shoutOuts.forget(person.seatId);
       if (this.chat.removeAllBy(person.seatId)) this.publishChat();
-      if (this.polls.removeVotesBy(person.seatId)) this.publishPolls();
+      const hadVotes = this.polls.removeVotesBy(person.seatId);
+      if (this.quizzes.removePlayer(person.seatId) || hadVotes) this.publishPolls();
     }
     this.onSessionsChanged();
     this.publishRoom();
@@ -431,6 +482,7 @@ export class App {
       chat: this.chat.toSnapshot(),
       shoutOuts: this.shoutOuts.toSnapshot(),
       polls: this.polls.toSnapshot(),
+      quizzes: this.quizzes.toSnapshot(),
       cohosts: this.cohosts.toSnapshot(),
       rememberedDevices: this.rememberedDevices.toSnapshot(),
     };
@@ -448,6 +500,7 @@ export class App {
     this.chat.restore(snapshot.chat);
     this.shoutOuts.restore(snapshot.shoutOuts);
     this.polls.restore(snapshot.polls);
+    this.quizzes.restore(snapshot.quizzes);
     this.cohosts.restore(snapshot.cohosts);
     this.rememberedDevices.restore(snapshot.rememberedDevices);
     return true;

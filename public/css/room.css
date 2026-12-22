@@ -625,47 +625,14 @@
   text-align: center;
 }
 
-/* Online people read in full ink, away people faded; no stripes. */
-.people .person-text {
-  padding-left: 0;
-  border-left: 0;
-}
-
-.people .person-row[data-online="false"] .invite-row-name {
-  color: var(--ink-faint);
-}
-
+/* The deck's rows have their actions underneath; a phone's have them behind one button. */
 .people .person-row {
+  display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .people {
   margin-top: var(--space-6);
-  padding: var(--space-5);
-  border-radius: var(--radius-card);
-  background: var(--paper-deep);
-}
-
-.people .person-row:last-child {
-  border-bottom: 0;
-}
-
-.people :is(.person-meta, .cohost-badge) {
-  font-family: inherit;
-  font-size: 14px;
-}
-
-.people .bans {
-  margin-top: var(--space-5);
-}
-
-.people .bans-label {
-  font-family: inherit;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--ink);
 }
 
 /* Someone is waiting on an answer, so this comes before anything else a co-host might do. */

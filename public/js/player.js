@@ -14,6 +14,7 @@ import { badgeMarks } from "./badges.js";
 import { mentionParts, renderMentionParts } from "./mentions.js";
 import { attachCopyLinkButton, downloadInviteCard, fetchInvite } from "./invite.js";
 import { initPeople, renderPeople, setBadges, setCohosts } from "./people.js";
+import { setServerTime } from "./quiz-clock.js";
 import { groupByRound } from "./rounds.js";
 import { displayTitle } from "./titles.js";
 import { formatTime } from "./format-time.js";
@@ -158,6 +159,7 @@ function connect() {
     } else if (message.type === "saved") {
       renderSaved(message.saved);
     } else if (message.type === "polls") {
+      setServerTime(message.now);
       applyPolls(message.polls);
     } else if (message.type === "everyone-saved") {
       renderEveryoneSaved(message.lists);
@@ -239,6 +241,7 @@ function renderJoin(join) {
   ui.tvJoinCode.textContent = ui.joinCode.textContent;
   guestAddress = join.joinUrls[0] ?? location.origin;
   const urls = join.joinUrls.length ? join.joinUrls : ["No network found — connect to Wi-Fi"];
+  $("tv-join-url").textContent = guestAddress.replace("http://", "");
   ui.joinUrls.replaceChildren(...urls.map((url) => Object.assign(document.createElement("li"), { textContent: url })));
 }
 
@@ -1094,7 +1097,7 @@ function applyChat(messages, { announce }) {
   if (announce) {
     for (const message of messages) {
       // A poll shows on the video in its own panel, so its chat line doesn't float as well.
-      if (!seenMessageIds.has(message.id) && message.seatId !== HOST_SEAT_ID && message.kind !== "poll") showChatFloat(message);
+      if (!seenMessageIds.has(message.id) && message.seatId !== HOST_SEAT_ID && message.kind !== "poll" && message.kind !== "quiz") showChatFloat(message);
     }
   }
   seenMessageIds = new Set(messages.map((message) => message.id));

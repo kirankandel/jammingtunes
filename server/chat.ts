@@ -14,8 +14,8 @@ export interface ChatMessage {
   text: string;
   at: number;
   // A room announcement about this person (seatId and name), not something they wrote; a poll
-  // someone started (text is its question); or a poll's result.
-  kind?: "shout-out" | "poll" | "poll-result";
+  // or quiz someone started (text is its question or length); or its result.
+  kind?: "shout-out" | "poll" | "quiz" | "poll-result";
   pollId?: string;
 }
 
@@ -59,6 +59,10 @@ export class ChatLog {
   // A poll's place in the conversation; its options and votes travel separately, per person.
   postPoll(author: { seatId: string; name: string }, pollId: string, question: string): ChatMessage {
     return this.#announce({ seatId: author.seatId, name: author.name, text: question, kind: "poll", pollId });
+  }
+
+  postQuiz(author: { seatId: string; name: string }, quizId: string, questionCount: number): ChatMessage {
+    return this.#announce({ seatId: author.seatId, name: author.name, text: `${questionCount} questions`, kind: "quiz", pollId: quizId });
   }
 
   postPollResult(pollId: string, text: string): ChatMessage {

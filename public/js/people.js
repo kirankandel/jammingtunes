@@ -129,7 +129,7 @@ function renderPersonRow(person) {
   row.dataset.seatId = person.seatId;
 
   const songs = person.queued === 1 ? "1 song" : `${person.queued} songs`;
-  const details = [person.ip, person.via === "invite" ? "invite" : "code", songs].filter(Boolean).join(" · ");
+  const details = [person.ip, person.via === "invite" ? "invite" : "code", songs, person.online ? null : "away"].filter(Boolean).join(" · ");
   const text = document.createElement("div");
   text.className = "person-text";
   text.append(
@@ -143,7 +143,7 @@ function renderPersonRow(person) {
   const isCohost = cohosts.some((entry) => entry.seatId === person.seatId);
   if (viewerIsHost || !isCohost) {
     const actions = [actionButton("Rename", "rename", person), dangerButton("Kick", "kick", person), dangerButton("Block", "block", person)];
-    row.append(...(viewerIsHost ? actions : [actionMenu(person, actions)]));
+    row.append(...(viewerIsHost ? [cohostButton(person, isCohost), ...actions] : [actionMenu(person, actions)]));
   }
   return row;
 }
@@ -163,20 +163,21 @@ function actionMenu(person, actions) {
   return menu;
 }
 
-// "★ Co-host 1" (or "paused until more join") with Remove, or a Make co-host button.
+function cohostButton(person, isCohost) {
+  if (!isCohost) return actionButton("Make co-host", "cohost", person);
+  const button = actionButton("End co-host", "uncohost", person);
+  button.setAttribute("aria-label", `Remove ${person.name} as co-host`);
+  return button;
+}
+
+// "★ Co-host 1", or "paused until more join".
 function cohostLine(person) {
   const line = document.createElement("div");
   line.className = "person-cohost";
   const cohost = cohosts.find((entry) => entry.seatId === person.seatId);
-  if (!cohost) {
-    if (viewerIsHost) line.append(actionButton("Make co-host", "cohost", person));
-    return line;
-  }
+  if (!cohost) return line;
   const label = cohost.active ? `★ Co-host ${cohost.rank}` : `★ Co-host ${cohost.rank} · paused until more join`;
   line.append(Object.assign(document.createElement("span"), { className: cohost.active ? "cohost-badge" : "cohost-badge is-paused", textContent: label }));
-  if (!viewerIsHost) return line;
-  line.append(actionButton("Remove", "uncohost", person));
-  line.lastChild.setAttribute("aria-label", `Remove ${person.name} as co-host`);
   return line;
 }
 
@@ -300,7 +301,7 @@ function startRename(row, person) {
     spellcheck: false,
   });
   input.setAttribute("aria-label", `New name for ${person.name}`);
-  const save = Object.assign(document.createElement("button"), { type: "submit", className: "text-button", textContent: "Save" });
+  const save = Object.assign(document.createElement("button"), { type: "submit", className: "add-button button-small", textContent: "Save" });
   form.append(input, save);
   row.replaceChildren(form);
   input.focus();

@@ -13,11 +13,11 @@ export function pollCard(poll, { canClose }) {
   const options = element("ol", ["poll-options"]);
   const top = Math.max(...poll.options.map((option) => option.votes ?? 0));
   options.append(...poll.options.map((option, index) => optionRow(poll, option, index, top)));
-  card.append(element("p", ["poll-question"], poll.question), options, ...(isQuestion ? questionNotes(poll) : pollNotes(poll)), facts(poll), actions(poll, canClose));
+  card.append(element("p", ["poll-question"], poll.question), options, ...(isQuestion ? questionNotes(poll) : pollNotes(poll)), facts(poll), cardActions(poll, canClose ? (isQuestion ? "Close question" : "Close poll") : null));
   return card;
 }
 
-function optionRow(poll, option, index, top) {
+export function optionRow(poll, option, index, top) {
   const isQuestion = poll.kind === "question";
   const chosen = poll.myVote === index;
   const right = poll.answer?.option === index;
@@ -65,7 +65,7 @@ function waitingNote(poll) {
   return poll.myVote === null ? "You asked this. The answer shows here when it closes." : "Answered. The result shows here when it closes.";
 }
 
-function verdict(poll, right) {
+export function verdict(poll, right) {
   if (poll.myVote === null) return element("p", ["poll-verdict"], `The answer was ${lettered(poll, right)}`);
   const result = poll.myVote === right ? "right" : "wrong";
   const line = element("p", ["poll-verdict"]);
@@ -82,20 +82,21 @@ function facts(poll) {
   return line;
 }
 
-function actions(poll, canClose) {
+/** @param {string | null} closeLabel  null when this person can't close it */
+export function cardActions(poll, closeLabel) {
   const group = element("div", ["poll-actions"]);
   const copy = textButton("Copy link");
   copy.dataset.pollCopy = poll.id;
   group.append(copy);
-  if (!poll.closed && canClose) {
-    const close = textButton(poll.kind === "question" ? "Close question" : "Close poll");
+  if (!poll.closed && closeLabel) {
+    const close = textButton(closeLabel);
     close.dataset.pollClose = poll.id;
     group.append(close);
   }
   return group;
 }
 
-const note = (text) => element("p", ["poll-note"], text);
+export const note = (text) => element("p", ["poll-note"], text);
 
 function textButton(text) {
   const button = element("button", ["text-button"], text);
@@ -114,6 +115,6 @@ function icon(name) {
   return svg;
 }
 
-function element(tag, classes, text = "") {
+export function element(tag, classes, text = "") {
   return Object.assign(document.createElement(tag), { className: classes.filter(Boolean).join(" "), textContent: text });
 }

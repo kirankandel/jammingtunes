@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { sharePercent, summarisePoll } from "../public/js/poll-summary.js";
+import { quizHeadline, sharePercent, summarisePoll } from "../public/js/poll-summary.js";
 import type { PollView } from "./polls";
+import type { QuizView, Standing } from "./quiz";
 
 const closedPoll = (votes: number[], extra: Partial<PollView> = {}): PollView => ({
   id: "poll-1",
@@ -9,6 +10,7 @@ const closedPoll = (votes: number[], extra: Partial<PollView> = {}): PollView =>
   options: ["Disco", "90s rock", "Latin pop"].map((text, index) => ({ text, votes: votes[index]! })),
   totalVotes: votes.reduce((sum, count) => sum + count, 0),
   createdBy: "Emma",
+  createdAt: 0,
   closesAt: null,
   closed: true,
   myVote: null,
@@ -48,5 +50,30 @@ describe("summarisePoll", () => {
     [null, "The answer was B. 90s rock"],
   ])("a question where this person chose %p", (myVote, summary) => {
     expect(summarisePoll(closedPoll([1, 1, 0], { kind: "question", myVote, answer: { option: 1, explanation: "" } }))).toBe(summary);
+  });
+});
+
+describe("a finished quiz", () => {
+  const quiz = (standings: Standing[]): QuizView => ({
+    id: "quiz-1", kind: "quiz", question: "Quiz, 5 questions", createdBy: "Host", createdAt: 0, closed: true, canVote: false, myVote: null,
+    phase: "finished", endsAt: null, index: 4, count: 5, isMine: false, current: null, points: 0, standings,
+  });
+  const place = (name: string, points: number, isMe = false): Standing => ({ name, points, isMe });
+
+  test("says who won and where you came", () => {
+    expect(summarisePoll(quiz([place("Olivia", 5), place("Jack", 4, true)]))).toBe("Olivia won, you came 2nd");
+    expect(summarisePoll(quiz([place("Olivia", 5), place("Emma", 4), place("Jack", 3, true)]))).toBe("Olivia won, you came 3rd");
+    expect(summarisePoll(quiz([place("Jack", 4, true)]))).toBe("You won with 4 of 5");
+    expect(summarisePoll(quiz([place("Olivia", 5)]))).toBe("Olivia won with 5 of 5");
+  });
+
+  test("has no winner when nobody scored or played", () => {
+    expect(summarisePoll(quiz([place("Jack", 0, true)]))).toBe("Nobody scored");
+    expect(quizHeadline(quiz([]))).toBe("Nobody scored");
+  });
+
+  test("headlines the winner", () => {
+    expect(quizHeadline(quiz([place("Olivia", 5)]))).toBe("Olivia wins with 5 of 5");
+    expect(quizHeadline(quiz([place("Jack", 4, true)]))).toBe("You win with 4 of 5");
   });
 });

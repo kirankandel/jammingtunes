@@ -141,6 +141,9 @@ await K("POST", "/api/react", { reaction: "love" }); await Bun.sleep(500);
 const loves = () => (jackRoom.reactions?.love ?? []) as string[];
 check("reactions are counted, one per person", loves().length === 2 && new Set(loves()).size === 2, `${loves().length} loves`);
 await Bun.sleep(1100);
+const reactionButtons = (page: typeof ph, root: string) => page.ev(`[...document.querySelectorAll("${root} button")].map(b=>b.querySelector(".reaction-face").textContent+" "+b.getAttribute("aria-label").split(/[^A-Za-z]/)[0]).join()`);
+const faces = [await reactionButtons(ph, "#reactions"), await reactionButtons(deck, "#deck-reactions")];
+check("reaction buttons show emojis and still say their names", faces.every((shown) => shown === "❤️ Love,👎 Dislike,😠 Angry,😂 Funny"), faces.join(" | "));
 await E("POST", "/api/react", { reaction: "love" }); await Bun.sleep(400);
 check("reacting again doesn't count twice", loves().length <= 2 && new Set(loves()).size === loves().length, `${loves().length} loves`);
 await E("POST", "/api/ask", { kind: "pause" }); await Bun.sleep(500);
@@ -338,7 +341,7 @@ const emmaSeat = people.people.find((p: any) => p.name === "Emma").seatId;
 const jackSeat = people.people.find((p: any) => p.name === "Jack").seatId;
 check("guest can't use host controls before being a co-host", (await E("POST", "/api/host/control", { action: "pause" })).status === 403);
 await deck.ev(`document.getElementById("tab-people").click()`); await Bun.sleep(200);
-await deck.ev(`[...document.querySelectorAll("#people-list .person-row")].find(r=>r.querySelector(".invite-row-name").textContent==="Emma").querySelector('.person-cohost button').click()`); await Bun.sleep(1500);
+await deck.ev(`[...document.querySelectorAll("#people-list .person-row")].find(r=>r.querySelector(".invite-row-name").textContent==="Emma").querySelector('[data-action="cohost"]').click()`); await Bun.sleep(1500);
 check("deck appoints Emma co-host from People", /Co-host 1/.test(await deck.ev(`document.getElementById("people-list").textContent`)));
 const canSwitchColours = (page: typeof ph) => page.ev(`document.getElementById("theme-toggle")?.checkVisibility() ?? false`);
 check("the host and a co-host can both switch colours", (await canSwitchColours(deck)) === true && (await canSwitchColours(ph)) === true);
@@ -506,10 +509,49 @@ check("an open question stays behind the start screen after a reload", (await de
 await deck.ev(`document.getElementById("start-button").click()`); await Bun.sleep(3000);
 await host("POST", `/api/host/poll/${guestQuiz}/close`); await Bun.sleep(600);
 
+// --- Quiz ----------------------------------------------------------------------------------------
+// Written in the deck's form, one question at a time; Emma plays on her phone and Jack over HTTP.
+const formState = () => deck.ev(`document.querySelector(".quiz-form-step span").textContent + " / " + document.querySelector(".poll-dialog input[type=text]").value`);
+const writeQuestion = (text: string, a: string, b: string, right: number) => deck.ev(`(()=>{const f=document.querySelectorAll(".poll-dialog input[type=text]"); f[0].value=${JSON.stringify(text)}; f[1].value=${JSON.stringify(a)}; f[2].value=${JSON.stringify(b)}; document.querySelectorAll(".poll-dialog input[type=radio]")[${right}].click()})()`);
+const formButton = (text: string) => deck.ev(`[...document.querySelectorAll(".poll-dialog button")].find(b=>b.textContent===${JSON.stringify(text)}&&!b.closest("[hidden]")).click()`);
+await deck.ev(`document.getElementById("poll-start").click(); document.querySelector('.poll-kinds [data-kind="quiz"]').click()`);
+await writeQuestion("Who sang Waterloo?", "ABBA", "Queen", 0);
+await formButton("Start quiz"); await Bun.sleep(300);
+check("a quiz needs at least two questions", /at least 2 questions/.test(await deck.ev(`document.querySelector(".poll-dialog .add-message").textContent`)));
+await formButton("Add another question"); await writeQuestion("Who sang Halo?", "Adele", "Beyoncé", 1);
+await formButton("Back");
+check("going back keeps what was written", (await formState()) === "Question 1 of 2 / Who sang Waterloo?", await formState());
+await deck.ev(`document.querySelectorAll(".poll-dialog select")[1].value="10"`);
+await formButton("Start quiz"); await Bun.sleep(600);
+const quizPhase = () => ph.ev(`document.querySelector("#quiz-open .quiz-card")?.innerText.replace(/\\s+/g," ") ?? ""`);
+check("the phone and the video count down to the quiz", /Starts in \d/.test(await quizPhase()) && /Starts in \d/.test(await deck.ev(`document.getElementById("poll-screen").innerText`)), await quizPhase());
+check("nothing else can be asked during a quiz", (await host("POST", "/api/host/poll", { question: "Q?", options: ["a", "b"], minutes: 2 })).status === 409);
+const waitFor = async (page: typeof ph, expression: string, seconds = 20) => { for (let i = 0; i < seconds * 5; i++) { if (await page.ev(expression)) return true; await Bun.sleep(200); } return false; };
+await waitFor(ph, `document.querySelector("#quiz-open .quiz-card .poll-option:enabled") !== null`);
+const runningQuiz = await ph.ev(`document.querySelector("#quiz-open button[data-poll-vote]").dataset.pollVote`);
+await ph.ev(`document.querySelector('#quiz-open button[data-option="0"]').click()`); await Bun.sleep(400);
+check("an answer isn't marked right or wrong before time is up", (await ph.ev(`document.querySelector("#quiz-open .is-right, #quiz-open .is-wrong")`)) === null && /You'll see if it's right when time's up/.test(await quizPhase()), await quizPhase());
+await K("POST", `/api/poll/${runningQuiz}/vote`, { option: 1, question: 0 });
+check("everyone sees the answer at once, with the points", (await waitFor(ph, `document.querySelector("#quiz-open .is-right") !== null`)) && /You have 1 point/.test(await quizPhase()) && (await deck.ev(`document.querySelector("#poll-screen .is-right")?.innerText.includes("ABBA")`)) === true, await quizPhase());
+check("a late answer doesn't count for the next question", (await K("POST", `/api/poll/${runningQuiz}/vote`, { option: 0, question: 0 })).status === 409);
+await waitFor(ph, `document.querySelector('#quiz-open button[data-question="1"]:enabled') !== null`);
+await ph.ev(`document.querySelector('#quiz-open button[data-option="1"]').click()`);
+await K("POST", `/api/poll/${runningQuiz}/vote`, { option: 1, question: 1 });
+check("the quiz ends with the standings open on the phone", (await waitFor(ph, `document.querySelector("#quiz-earlier-list .quiz-standings")?.checkVisibility() ?? false`)) && (await ph.ev(`[...document.querySelectorAll("#quiz-earlier-list .quiz-standing")].map(r=>r.innerText.replace(/\\s+/g," ")).join()`)) === "1 You 2,2 Jack 1", await ph.ev(`document.getElementById("quiz-earlier-list").innerText.slice(0,200)`));
+check("the video and chat say who won", /Emma wins with 2 of 2/.test(await deck.ev(`document.getElementById("poll-screen").innerText`)) && /Quiz finished: Emma won with 2 of 2\./.test(await ph.ev(`document.getElementById("chat-list").textContent`)));
+
 // --- TV mode and tabs --------------------------------------------------------------------------
 await deck.ev(`document.getElementById("tv-toggle").click()`); await Bun.sleep(400);
 check("TV mode hides the host controls", (await deck.ev(`[".sidebar",".controls",".chat-panel"].every(s=>!document.querySelector(s).checkVisibility())`)) === true);
-check("TV mode shows the join code", (await deck.ev(`getComputedStyle(document.getElementById("tv-join")).display`)) === "flex");
+const tvFits = () => deck.ev(`(()=>{const box=(s)=>document.querySelector(s).getBoundingClientRect(); const on=(r)=>r.width>0&&r.top>=0&&r.left>=0&&r.bottom<=innerHeight&&r.right<=innerWidth; const qr=box("#tv-join-qr"), video=box(".screen"); return [on(box("#now-title"))&&"title", on(qr)&&"code", (qr.left>=video.right||qr.top>=video.bottom)&&"clear of the video", document.documentElement.scrollHeight<=innerHeight&&"no scrolling"].filter(Boolean).join()})()`);
+const tvSizes: string[] = [];
+for (const [width, height] of [[1280, 720], [1920, 1080], [3840, 2160]]) {
+  await deck.cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }); await Bun.sleep(300);
+  tvSizes.push(await tvFits());
+}
+await deck.cdp("Emulation.clearDeviceMetricsOverride"); await Bun.sleep(300);
+check("TV mode fits the title and join code on one screen at 720p, 1080p and 4K", tvSizes.every((fit) => fit === "title,code,clear of the video,no scrolling"), tvSizes.join(" | "));
+check("TV mode shows the join code", (await deck.ev(`document.getElementById("tv-join").checkVisibility() && /\\d{3} \\d{3}/.test(document.getElementById("tv-join-code").textContent)`)) === true);
 await deck.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await Bun.sleep(300);
 check("Escape leaves TV mode", (await deck.ev(`document.body.dataset.tv`)) === "false");
 check("deck remembers the open tab", (await deck.ev(`localStorage.getItem("jammingtunes.deck-tab")`)) === "tab-people");

@@ -4,6 +4,7 @@ import type { RememberedDevice } from "./remembered-devices";
 import type { BackgroundSnapshot } from "./background";
 import type { ChatMessage } from "./chat";
 import type { PollSnapshot } from "./polls";
+import type { QuizSnapshot } from "./quiz";
 import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -52,6 +53,8 @@ export interface Snapshot {
   shoutOuts?: ShoutOutsSnapshot;
   // Missing in sessions saved before polls existed.
   polls?: PollSnapshot[];
+  // Finished quizzes; missing in sessions saved before they existed.
+  quizzes?: QuizSnapshot[];
 }
 
 // Per-user app data, not next to the program: a single-file executable may live somewhere

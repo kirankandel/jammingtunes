@@ -15,23 +15,32 @@
   text-overflow: ellipsis;
 }
 
+.people {
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--paper-deep);
+}
+
 .person-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
   align-items: center;
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--rule);
 }
 
-.person-text {
-  min-width: 0;
-  padding-left: var(--space-3);
-  border-left: 2px solid var(--rule);
+.people .person-row:last-child {
+  border-bottom: 0;
 }
 
-.person-row[data-online="true"] .person-text {
-  border-left-color: var(--signal);
+.person-text {
+  min-width: 0;
+}
+
+/* Online people read in full ink, away people faded. */
+.people .person-row[data-online="false"] .invite-row-name {
+  color: var(--ink-faint);
 }
 
 .person-cohost {
@@ -41,10 +50,13 @@
   margin: 2px 0 0 calc(-1 * var(--space-2));
 }
 
+.person-cohost:empty {
+  display: none;
+}
+
 .cohost-badge {
   padding-left: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 14px;
   color: var(--signal);
 }
 
@@ -53,14 +65,14 @@
 }
 
 .person-meta {
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 14px;
   color: var(--ink-soft);
   overflow-wrap: anywhere;
 }
 
 .person-rename {
   display: flex;
+  flex: 1;
   grid-column: 1 / -1;
   gap: var(--space-2);
 }
@@ -69,19 +81,31 @@
   display: flex;
   flex-wrap: wrap;
   grid-column: 1 / -1;
-  gap: var(--space-1);
+  gap: var(--space-2);
   align-items: center;
 }
 
-.waiting-list {
-  padding: var(--space-4);
-  border: 1px solid var(--signal);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--signal) 8%, var(--paper));
+.person-block .person-meta {
+  flex-basis: 100%;
 }
 
-.waiting-list .bans-label {
-  color: var(--signal);
+.person-block .text-button:not(:last-child) {
+  padding-inline: var(--space-3);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+}
+
+.waiting-list {
+  padding: var(--space-4) var(--space-5);
+  border: 2px solid var(--signal);
+  border-radius: var(--radius-card);
+}
+
+/* Whoever decides needs the whole name. */
+.waiting-list .invite-row-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .waiting-list .person-row:last-child {
@@ -89,16 +113,13 @@
 }
 
 .bans {
-  margin-top: var(--space-4);
+  margin-top: var(--space-5);
 }
 
 .bans-label {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .text-button[data-tone="danger"] {

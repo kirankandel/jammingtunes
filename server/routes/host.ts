@@ -98,7 +98,7 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
   }
   if (pathname === "/api/host/poll" && method === "POST") return handleStartPoll(request, HOST_IDENTITY, app);
   const pollVoteId = HOST_POLL_VOTE_PATH.exec(pathname)?.[1];
-  if (pollVoteId && method === "POST") return handleVote(request, pollVoteId, HOST_IDENTITY.seatId, app);
+  if (pollVoteId && method === "POST") return handleVote(request, pollVoteId, HOST_IDENTITY, app);
   const pollCloseId = HOST_POLL_CLOSE_PATH.exec(pathname)?.[1];
   if (pollCloseId && method === "POST") return handleClosePoll(pollCloseId, app);
 

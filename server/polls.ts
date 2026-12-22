@@ -52,6 +52,7 @@ export interface PollView {
   options: { text: string; votes: number | null }[];
   totalVotes: number;
   createdBy: string;
+  createdAt: number;
   closesAt: number | null;
   closed: boolean;
   // This person's choice, or null; never anyone else's.
@@ -193,6 +194,11 @@ function describeAnswer(poll: PollView, answer: Answer): string {
   return `Question closed: the answer to “${poll.question}” is ${text}. ${score}`;
 }
 
+/** A quiz's questions follow the same rules as one asked on its own. Expects trimmed text. */
+export function isValidQuestion({ question, options, answer }: { question: string; options: string[]; answer: Answer }): boolean {
+  return question.length > 0 && question.length <= MAX_QUESTION_LENGTH && validOptions(options) && validAnswer(answer, options);
+}
+
 function validAnswer(answer: Answer, options: string[]): boolean {
   return Number.isInteger(answer.option) && answer.option >= 0 && answer.option < options.length && answer.explanation.length <= MAX_EXPLANATION_LENGTH;
 }
@@ -217,6 +223,7 @@ function toView(poll: Poll, seatId: string | null): PollView {
     options: poll.options.map((text, index) => ({ text, votes: hideCounts ? null : counts[index]! })),
     totalVotes: poll.votes.size,
     createdBy: poll.createdBy.name,
+    createdAt: poll.createdAt,
     closesAt: poll.closesAt,
     closed,
     myVote,

@@ -3,7 +3,13 @@
 // A question shows only how many have answered until it closes, even if the host has answered it:
 // this is the whole room's screen.
 
+import { lettered, quizHeadline } from "./poll-summary.js";
+import { countdown } from "./quiz-clock.js";
+
 const RESULT_SHOWN_MS = 12_000;
+// There's more to read, and people look for their own name.
+const QUIZ_RESULT_SHOWN_MS = 25_000;
+const PLACES_SHOWN = 5;
 
 /** @param {HTMLElement} layer */
 export function attachPollScreen(layer) {
@@ -19,7 +25,7 @@ export function attachPollScreen(layer) {
     // Votes can't change once closed, so a later update leaves the result and its timer alone.
     if (layer.dataset.state === "closed") return;
     show(justClosed);
-    hideTimer = setTimeout(hide, RESULT_SHOWN_MS);
+    hideTimer = setTimeout(hide, justClosed.kind === "quiz" ? QUIZ_RESULT_SHOWN_MS : RESULT_SHOWN_MS);
   };
 
   function show(poll) {
@@ -27,6 +33,7 @@ export function attachPollScreen(layer) {
     shownId = poll.id;
     layer.dataset.state = poll.closed ? "closed" : "open";
     layer.hidden = false;
+    if (poll.kind === "quiz") return layer.replaceChildren(...quizParts(poll));
     const top = Math.max(...poll.options.map((option) => option.votes));
     const question = Object.assign(document.createElement("p"), { className: "poll-screen-question", textContent: poll.question });
     const options = document.createElement("ol");
@@ -40,6 +47,35 @@ export function attachPollScreen(layer) {
     layer.replaceChildren(question, options, ...(why ? [Object.assign(document.createElement("p"), { className: "poll-screen-why", textContent: why })] : []), note);
   }
 
+  function quizParts(quiz) {
+    const line = (className, text = "") => Object.assign(document.createElement("p"), { className, textContent: text });
+    const list = Object.assign(document.createElement("ol"), { className: "poll-screen-options" });
+    if (quiz.closed) {
+      list.append(...quiz.standings.slice(0, PLACES_SHOWN).map((entry, index) => standingRow(entry, index)));
+      return [line("poll-screen-step", "Quiz finished"), line("poll-screen-question", quizHeadline(quiz)), list];
+    }
+    if (!quiz.current) {
+      const title = line("poll-screen-question");
+      title.append(countdown(quiz));
+      return [line("poll-screen-step", quiz.question), title, line("poll-screen-note", "Answer on your phone, under Quiz")];
+    }
+    const { question, options, answer, answered } = quiz.current;
+    const step = line("poll-screen-step", `Question ${quiz.index + 1} of ${quiz.count}`);
+    step.append(countdown(quiz));
+    list.append(...options.map((option, index) => answerRow({ options, answer, closed: answer !== null }, option, index)));
+    return [step, line("poll-screen-question", question), list, ...(answer?.explanation ? [line("poll-screen-why", answer.explanation)] : []), line("poll-screen-note", `${answer ? "Time's up" : "Answer on your phone"} · ${answered} answered`)];
+  }
+
+  function standingRow({ name, points }, index) {
+    const row = document.createElement("li");
+    row.className = index === 0 && points > 0 ? "poll-screen-option is-winner" : "poll-screen-option";
+    row.append(
+      Object.assign(document.createElement("span"), { className: "poll-screen-text", textContent: `${index + 1}. ${name}` }),
+      Object.assign(document.createElement("span"), { className: "poll-screen-count", textContent: String(points) }),
+    );
+    return row;
+  }
+
   function noteText(poll) {
     if (poll.kind === "question") return `${poll.closed ? "Question closed" : "Answer on your phone"} · ${poll.totalVotes} answered`;
     const votes = poll.totalVotes === 1 ? "1 vote" : `${poll.totalVotes} votes`;
@@ -50,7 +86,7 @@ export function attachPollScreen(layer) {
     const row = document.createElement("li");
     const right = poll.closed && poll.answer?.option === index;
     row.className = right ? "poll-screen-option is-right" : "poll-screen-option";
-    row.append(Object.assign(document.createElement("span"), { className: "poll-screen-text", textContent: `${String.fromCharCode(65 + index)}. ${option.text}` }));
+    row.append(Object.assign(document.createElement("span"), { className: "poll-screen-text", textContent: lettered(poll, index) }));
     if (poll.closed) row.append(Object.assign(document.createElement("span"), { className: "poll-screen-count", textContent: String(option.votes) }));
     return row;
   }
