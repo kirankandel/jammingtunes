@@ -8,6 +8,7 @@
   --rule: #cfc6b4;
   --signal: #b83218;
   --signal-ink: #fff7ef;
+  --right: #2b6e3f;
 
   --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --font-text: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -35,6 +36,7 @@
     --rule: #34312a;
     --signal: #ff5a3c;
     --signal-ink: #1a0d08;
+    --right: #6cc583;
   }
 }
 

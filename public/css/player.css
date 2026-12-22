@@ -1088,6 +1088,18 @@ a.button-primary:hover,
   font-weight: 700;
 }
 
+/* Fixed green: this panel is dark in either theme. */
+.poll-screen-option.is-right {
+  background: #2b6e3f;
+  font-weight: 700;
+}
+
+.poll-screen-why {
+  margin: var(--space-3) 0 0;
+  font-size: 16px;
+  line-height: 1.35;
+}
+
 .poll-screen-count {
   font-family: var(--font-mono);
 }

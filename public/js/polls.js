@@ -1,4 +1,4 @@
-// Polls in chat: the poll's chat message becomes a card with tap-to-vote options and live bars,
+// Polls and questions in chat (a question is a poll with a right answer): the poll's chat message becomes a card with tap-to-vote options and live bars,
 // and a form starts a new one. Chat redraws its list on every message, and votes arrive on their
 // own, so the latest poll state is kept here and each card is filled from it either way.
 import { bringIntoView, nameTone } from "./chat.js";
@@ -7,6 +7,7 @@ import { copyLink } from "./invite.js";
 // Mirrors server/polls.ts; the server checks them again.
 const MAX_QUESTION_LENGTH = 120;
 const MAX_OPTION_LENGTH = 60;
+const MAX_EXPLANATION_LENGTH = 200;
 const MAX_OPTIONS = 4;
 const DURATIONS = [
   { label: "2 minutes", value: "2" },
@@ -94,12 +95,12 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, m
       textContent: timeFormat.format(Number(item.dataset.at)),
     });
     const name = Object.assign(document.createElement("span"), { className: `chat-name ${nameTone(item.dataset.seatId)}`, textContent: mine ? "You" : item.dataset.name });
-    const label = Object.assign(document.createElement("span"), { className: "poll-label", textContent: "asked the room" });
+    const label = Object.assign(document.createElement("span"), { className: "poll-label", textContent: poll?.kind === "question" ? "asked a question" : "asked the room" });
     item.replaceChildren(time, name, label, pollBody(poll));
   }
 
   function pollBody(poll) {
-    if (!poll) return Object.assign(document.createElement("p"), { className: "poll-gone", textContent: "This poll has been cleared." });
+    if (!poll) return Object.assign(document.createElement("p"), { className: "poll-gone", textContent: "This has been cleared." });
     // Where the open poll is pinned, one card is enough; the full one comes back here once it closes.
     if (pinned && !poll.closed) return Object.assign(document.createElement("p"), { className: "poll-gone", textContent: `“${poll.question}” is pinned above while it's open.` });
     return pollCard(poll);
@@ -107,7 +108,7 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, m
 
   function pollCard(poll) {
     const card = document.createElement("div");
-    card.className = poll.closed ? "poll is-closed" : "poll";
+    card.className = ["poll", poll.closed && "is-closed", poll.kind === "question" && "is-question"].filter(Boolean).join(" ");
     if (lit?.pollId === poll.id) {
       card.classList.add("is-lit");
       // A card rebuilt mid-glow carries on from where the last one was.
@@ -117,8 +118,8 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, m
     const options = document.createElement("ol");
     options.className = "poll-options";
     const top = Math.max(...poll.options.map((option) => option.votes));
-    options.append(...poll.options.map((option, index) => optionRow(poll, option, index, top)));
-    card.append(question, options, footer(poll));
+    options.append(...poll.options.map((option, index) => (poll.kind === "question" ? answerRow(poll, option, index) : optionRow(poll, option, index, top))));
+    card.append(question, options, ...(poll.kind === "question" ? verdict(poll) : []), footer(poll));
     return card;
   }
 
@@ -144,16 +145,58 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, m
     return row;
   }
 
+  // A question's option, like a paper quiz: a circle to fill in and a letter to call out.
+  function answerRow(poll, option, index) {
+    const row = document.createElement("li");
+    const letter = optionLetter(index);
+    const chosen = poll.myVote === index;
+    const right = poll.answer?.option === index;
+    const wrong = chosen && poll.answer !== null && !right;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = ["poll-option", chosen && "is-chosen", right && "is-right", wrong && "is-wrong"].filter(Boolean).join(" ");
+    button.disabled = !poll.canVote;
+    button.dataset.pollVote = poll.id;
+    button.dataset.option = String(index);
+    button.setAttribute("aria-pressed", String(chosen));
+    button.setAttribute("aria-label", [`${letter}. ${option.text}`, chosen && "your answer", right && "correct", wrong && "wrong", option.votes !== null && `${option.votes} answered`].filter(Boolean).join(", "));
+    button.append(
+      Object.assign(document.createElement("span"), { className: "poll-circle" }),
+      Object.assign(document.createElement("span"), { className: "poll-option-text", textContent: `${letter}. ${option.text}` }),
+    );
+    if (option.votes !== null) {
+      button.style.setProperty("--share", `${poll.totalVotes === 0 ? 0 : Math.round((option.votes / poll.totalVotes) * 100)}%`);
+      button.append(Object.assign(document.createElement("span"), { className: "poll-count", textContent: String(option.votes) }));
+    }
+    row.append(button);
+    return row;
+  }
+
+  // Under the options: whether this person was right and why, or why they can't answer.
+  function verdict(poll) {
+    if (!poll.answer) {
+      const askedIt = !poll.canVote && poll.myVote === null;
+      return askedIt ? [Object.assign(document.createElement("p"), { className: "poll-verdict", textContent: "You asked this. The answer shows here when it closes." })] : [];
+    }
+    const { option, explanation } = poll.answer;
+    const right = poll.myVote === option;
+    const answer = `${optionLetter(option)}. ${poll.options[option].text}`;
+    const result = poll.myVote === null ? `The answer is ${answer}.` : right ? "✓ Correct!" : `✗ Not quite, it's ${answer}.`;
+    const line = Object.assign(document.createElement("p"), { className: "poll-verdict", textContent: [result, explanation].filter(Boolean).join(" ") });
+    if (poll.myVote !== null) line.dataset.result = right ? "right" : "wrong";
+    return [line];
+  }
+
   function footer(poll) {
     const line = document.createElement("p");
     line.className = "poll-footer";
-    const votes = poll.totalVotes === 1 ? "1 vote" : `${poll.totalVotes} votes`;
+    const votes = poll.kind === "question" ? `${poll.totalVotes} answered` : poll.totalVotes === 1 ? "1 vote" : `${poll.totalVotes} votes`;
     const state = poll.closed ? "closed" : poll.closesAt ? `open until ${timeFormat.format(poll.closesAt)}` : "open until the host closes it";
     const copy = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: "Copy link" });
     copy.dataset.pollCopy = poll.id;
     line.append(Object.assign(document.createElement("span"), { className: "poll-state", textContent: `${votes} · ${state}` }), copy);
     if (!poll.closed && canClose()) {
-      const close = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: "Close poll" });
+      const close = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: poll.kind === "question" ? "Close question" : "Close poll" });
       close.dataset.pollClose = poll.id;
       line.append(close);
     }
@@ -209,8 +252,10 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, m
     const element = document.createElement("form");
     element.noValidate = true;
     const title = Object.assign(document.createElement("p"), { className: "invite-title app-dialog-title", id: "poll-dialog-title", textContent: "Ask the room" });
-    const question = field("Question", { maxLength: MAX_QUESTION_LENGTH, placeholder: "What should we play next?" });
-    const options = Array.from({ length: MAX_OPTIONS }, (_, i) => field(`Option ${i + 1}`, { maxLength: MAX_OPTION_LENGTH, placeholder: i < 2 ? "Required" : "Optional" }));
+    const kinds = kindSwitch(showKind);
+    const question = field("Question", { maxLength: MAX_QUESTION_LENGTH, placeholder: "" });
+    const options = Array.from({ length: MAX_OPTIONS }, (_, i) => optionField(i));
+    const explanation = field("Why it's right (optional)", { maxLength: MAX_EXPLANATION_LENGTH, placeholder: "Shown once they've answered" });
     const duration = document.createElement("select");
     duration.className = "app-dialog-field";
     duration.append(...DURATIONS.map(({ label, value }) => Object.assign(document.createElement("option"), { textContent: label, value, selected: value === "5" })));
@@ -223,9 +268,28 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, m
     const cancel = Object.assign(document.createElement("button"), { type: "button", className: "invite-button", textContent: "Cancel" });
     const submit = Object.assign(document.createElement("button"), { type: "submit", className: "invite-button invite-button-primary", textContent: "Start poll" });
     actions.append(cancel, submit);
-    element.append(title, question.label, ...options.map((option) => option.label), durationLabel, status, actions);
+    element.append(title, kinds.group, question.label, ...options.map((option) => option.row), explanation.label, durationLabel, status, actions);
     dialog.append(element);
     document.body.append(dialog);
+    showKind("poll");
+
+    function showKind(kind) {
+      element.dataset.kind = kind;
+      kinds.select(kind);
+      const asksForAnswer = kind === "question";
+      question.input.placeholder = asksForAnswer ? "Which band recorded Bohemian Rhapsody?" : "What should we play next?";
+      for (const option of options) option.mark.hidden = !asksForAnswer;
+      explanation.label.hidden = !asksForAnswer;
+      submit.textContent = asksForAnswer ? "Ask question" : "Start poll";
+      status.hidden = true;
+    }
+
+    // Blank options are left out, so the right one is counted among those that are filled in.
+    function readAnswer(filled) {
+      const option = filled.findIndex((candidate) => candidate.right.checked);
+      if (option === -1) throw new Error("Mark which option is right.");
+      return { option, explanation: explanation.input.value };
+    }
 
     cancel.addEventListener("click", () => dialog.close());
     element.addEventListener("submit", async (event) => {
@@ -233,13 +297,15 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, m
       submit.disabled = true;
       status.hidden = true;
       try {
+        const filled = options.filter((option) => option.input.value.trim());
         const response = await fetch(startUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             question: question.input.value,
-            options: options.map((option) => option.input.value).filter((text) => text.trim()),
+            options: filled.map((option) => option.input.value),
             minutes: duration.value ? Number(duration.value) : null,
+            answer: element.dataset.kind === "question" ? readAnswer(filled) : null,
           }),
         });
         if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "The poll didn't start.");
@@ -258,6 +324,37 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, m
   }
 
   return { renderPollMessage, update, openForm, hasOpenPoll, spotlight };
+}
+
+const optionLetter = (index) => String.fromCharCode(65 + index);
+
+function kindSwitch(onChange) {
+  const group = Object.assign(document.createElement("div"), { className: "poll-kinds" });
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "What to ask");
+  const buttons = [
+    ["poll", "Poll"],
+    ["question", "Question"],
+  ].map(([kind, label]) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "chip", textContent: label });
+    button.dataset.kind = kind;
+    button.addEventListener("click", () => onChange(kind));
+    return button;
+  });
+  group.append(...buttons);
+  return { group, select: (kind) => buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.kind === kind))) };
+}
+
+// An option's text and, for a question, the mark that says it's the right one.
+function optionField(index) {
+  const { input, label } = field(`Option ${index + 1}`, { maxLength: MAX_OPTION_LENGTH, placeholder: index < 2 ? "Required" : "Optional" });
+  const right = Object.assign(document.createElement("input"), { type: "radio", name: "poll-right-option" });
+  const mark = Object.assign(document.createElement("label"), { className: "poll-right-mark" });
+  mark.append(right, document.createTextNode("Right"));
+  right.setAttribute("aria-label", `Option ${index + 1} is right`);
+  const row = Object.assign(document.createElement("div"), { className: "poll-option-field" });
+  row.append(label, mark);
+  return { input, right, mark, row };
 }
 
 function field(text, { maxLength, placeholder }) {

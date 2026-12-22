@@ -161,6 +161,24 @@ describe("polls", () => {
     expect((await call("POST", "/api/host/poll", null, { question: "Next?" })).status).toBe(400);
   });
 
+  test("a question takes one answer each, and its reply never carries the answer early", async () => {
+    const response = await call("POST", "/api/host/poll", null, { ...poll, answer: { option: 1, explanation: "Because." } });
+    expect(response.status).toBe(201);
+    const { poll: created } = (await response.json()) as { poll: { id: string; answer: unknown } };
+    expect(created.answer).toBeNull();
+    expect((await asGuest("POST", `/api/poll/${created.id}/vote`, emma, { option: 0 })).status).toBe(204);
+    const again = await asGuest("POST", `/api/poll/${created.id}/vote`, emma, { option: 1 });
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({ reason: "already-answered" });
+    expect((await call("POST", `/api/host/poll/${created.id}/vote`, null, { option: 1 })).status).toBe(409);
+  });
+
+  test("refuses a question without a usable answer", async () => {
+    for (const answer of ["1", { option: "1" }, { option: 2 }, { option: 0, explanation: 5 }]) {
+      expect((await call("POST", "/api/host/poll", null, { ...poll, answer })).status).toBe(400);
+    }
+  });
+
   test("guests and the host vote and change their votes", async () => {
     const id = await hostStarts();
     expect((await asGuest("POST", `/api/poll/${id}/vote`, emma, { option: 0 })).status).toBe(204);

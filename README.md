@@ -99,9 +99,13 @@ The host can delete any message, and blocking someone removes theirs.
 Type **@** to mention someone: their name shows bold in their colour, and they see the message
 highlighted.
 
-The host and co-hosts can start a poll from chat, and guests can too if the host allows it. **Copy
-link** on a poll gives a link that opens the room at that poll. It doesn't include the session code,
-so people who aren't in yet still join the usual way first.
+**Ask the room** in chat starts a poll or a question. The host and co-hosts always can, and guests
+can too if the host allows it. In a poll people can change their vote until it closes. A question
+has one right option and an optional explanation: each person's first answer is final, and they see
+straight away whether it was right. The video shows the answer when the question closes.
+
+**Copy link** on either gives a link that opens the room there. It doesn't include the session
+code, so people who aren't in yet still join the usual way first.
 
 ## Who can join
 

@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { describeResult, MAX_KEPT_POLLS, MAX_OPTIONS, MAX_QUESTION_LENGTH, Polls, type PollInput } from "./polls";
+import { describeResult, MAX_EXPLANATION_LENGTH, MAX_KEPT_POLLS, MAX_OPTIONS, MAX_QUESTION_LENGTH, Polls, type PollInput } from "./polls";
 
 const host = { seatId: "host", name: "Host" };
 const emma = { seatId: "emma", name: "Emma" };
 const jack = { seatId: "jack", name: "Jack" };
 const liam = { seatId: "liam", name: "Liam" };
 
-const music: PollInput = { question: "Next hour?", options: ["90s", "Bollywood", "Afrobeats"], minutes: 5 };
+const music: PollInput = { question: "Next hour?", options: ["90s", "Bollywood", "Afrobeats"], minutes: 5, answer: null };
 
 function clock(start = 1_000_000) {
   let now = start;
@@ -24,7 +24,7 @@ const counts = (polls: Polls, seatId = "nobody") => polls.viewFor(seatId)[0]!.op
 describe("creating a poll", () => {
   test("trims the question and options, and starts with no votes", () => {
     const polls = new Polls();
-    const created = polls.create(host, { question: "  Next hour?  ", options: [" 90s ", "Bollywood"], minutes: null });
+    const created = polls.create(host, { question: "  Next hour?  ", options: [" 90s ", "Bollywood"], minutes: null, answer: null });
     expect(created.ok && created.poll).toMatchObject({
       question: "Next hour?",
       options: [{ text: "90s", votes: 0 }, { text: "Bollywood", votes: 0 }],
@@ -67,10 +67,10 @@ describe("creating a poll", () => {
 describe("voting", () => {
   test("counts one vote per person, and lets them change it", () => {
     const { polls, id } = started();
-    expect(polls.vote(id, emma.seatId, 0)).toBe(true);
-    expect(polls.vote(id, jack.seatId, 0)).toBe(true);
+    expect(polls.vote(id, emma.seatId, 0)).toBe("counted");
+    expect(polls.vote(id, jack.seatId, 0)).toBe("counted");
     expect(counts(polls)).toEqual([2, 0, 0]);
-    expect(polls.vote(id, emma.seatId, 2)).toBe(true);
+    expect(polls.vote(id, emma.seatId, 2)).toBe("counted");
     expect(counts(polls)).toEqual([1, 0, 1]);
     expect(polls.viewFor(emma.seatId)[0]!.totalVotes).toBe(2);
   });
@@ -84,12 +84,12 @@ describe("voting", () => {
 
   test("refuses an option that doesn't exist, an unknown poll and a closed one", () => {
     const { polls, id } = started();
-    expect(polls.vote(id, emma.seatId, 3)).toBe(false);
-    expect(polls.vote(id, emma.seatId, -1)).toBe(false);
-    expect(polls.vote(id, emma.seatId, 0.5)).toBe(false);
-    expect(polls.vote("nope", emma.seatId, 0)).toBe(false);
+    expect(polls.vote(id, emma.seatId, 3)).toBe("unavailable");
+    expect(polls.vote(id, emma.seatId, -1)).toBe("unavailable");
+    expect(polls.vote(id, emma.seatId, 0.5)).toBe("unavailable");
+    expect(polls.vote("nope", emma.seatId, 0)).toBe("unavailable");
     polls.close(id);
-    expect(polls.vote(id, emma.seatId, 0)).toBe(false);
+    expect(polls.vote(id, emma.seatId, 0)).toBe("unavailable");
   });
 
   test("a banned person's votes stop counting", () => {
@@ -160,7 +160,7 @@ describe("snapshot", () => {
     const restored = new Polls();
     restored.restore(JSON.parse(JSON.stringify(polls.toSnapshot())));
     expect(restored.viewFor(emma.seatId)).toEqual(polls.viewFor(emma.seatId));
-    expect(restored.vote(id, emma.seatId, 0)).toBe(true);
+    expect(restored.vote(id, emma.seatId, 0)).toBe("counted");
     expect(counts(restored)).toEqual([1, 0, 0]);
   });
 
@@ -172,5 +172,77 @@ describe("snapshot", () => {
     const restored = new Polls();
     restored.restore(snapshot);
     expect(counts(restored)).toEqual([1, 0, 0]);
+  });
+});
+
+describe("questions", () => {
+  const quiz: PollInput = {
+    question: "Which gas depletes the ozone layer?",
+    options: ["Carbon dioxide", "Methane", "CFCs"],
+    minutes: 5,
+    answer: { option: 2, explanation: "  They release chlorine.  " },
+  };
+  const answer = { option: 2, explanation: "They release chlorine." };
+
+  function asked() {
+    const polls = new Polls();
+    const created = polls.create(host, quiz);
+    if (!created.ok) throw new Error(created.reason);
+    return { polls, id: created.poll.id, viewOf: (seatId: string) => polls.viewFor(seatId)[0]! };
+  }
+
+  test("keeps the answer back until a person has answered", () => {
+    const { polls, id, viewOf } = asked();
+    expect(viewOf(emma.seatId)).toMatchObject({ kind: "question", answer: null, canVote: true });
+    expect(polls.vote(id, emma.seatId, 0)).toBe("counted");
+    expect(viewOf(emma.seatId)).toMatchObject({ answer, myVote: 0, canVote: false });
+    expect(viewOf(jack.seatId)).toMatchObject({ answer: null, canVote: true });
+  });
+
+  test("hides how many chose each option until it closes, but not how many answered", () => {
+    const { polls, id, viewOf } = asked();
+    polls.vote(id, emma.seatId, 2);
+    expect(viewOf(emma.seatId).options.map((option) => option.votes)).toEqual([null, null, null]);
+    expect(viewOf(jack.seatId).totalVotes).toBe(1);
+    polls.close(id);
+    expect(viewOf(jack.seatId)).toMatchObject({ answer, options: [{ votes: 0 }, { votes: 0 }, { votes: 1 }] });
+  });
+
+  test("takes only the first answer, and none from whoever asked", () => {
+    const { polls, id, viewOf } = asked();
+    polls.vote(id, emma.seatId, 0);
+    expect(polls.vote(id, emma.seatId, 2)).toBe("already-answered");
+    expect(viewOf(emma.seatId).myVote).toBe(0);
+    expect(polls.vote(id, host.seatId, 2)).toBe("own-question");
+    expect(viewOf(host.seatId)).toMatchObject({ answer: null, canVote: false });
+  });
+
+  test("needs the answer to be one of the options, and a short explanation", () => {
+    const polls = new Polls();
+    const refused = { ok: false, reason: "invalid-answer" } as const;
+    for (const option of [3, -1, 0.5]) expect(polls.create(host, { ...quiz, answer: { option, explanation: "" } })).toEqual(refused);
+    expect(polls.create(host, { ...quiz, answer: { option: 0, explanation: "x".repeat(MAX_EXPLANATION_LENGTH + 1) } })).toEqual(refused);
+  });
+
+  test("the closing line gives the answer and how many got it", () => {
+    const { polls, id } = asked();
+    polls.vote(id, emma.seatId, 2);
+    polls.vote(id, jack.seatId, 1);
+    expect(describeResult(polls.close(id)!)).toBe("Question closed: the answer to “Which gas depletes the ozone layer?” is CFCs. 1 of 2 got it right.");
+    const unanswered = asked();
+    expect(describeResult(unanswered.polls.close(unanswered.id)!)).toEndWith("is CFCs. Nobody answered.");
+  });
+
+  test("survives a restart, and polls saved before questions existed stay polls", () => {
+    const { polls, id, viewOf } = asked();
+    polls.vote(id, emma.seatId, 1);
+    const restored = new Polls();
+    restored.restore(JSON.parse(JSON.stringify(polls.toSnapshot())));
+    expect(restored.viewFor(emma.seatId)[0]!).toEqual(viewOf(emma.seatId));
+
+    const older = started().polls.toSnapshot();
+    delete older[0]!.answer;
+    restored.restore(older);
+    expect(restored.viewFor(emma.seatId)[0]).toMatchObject({ kind: "poll", answer: null });
   });
 });

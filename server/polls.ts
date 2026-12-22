@@ -1,10 +1,13 @@
 // Polls: the room deciding something together ("90s or Bollywood next?"). One is open at a time.
 // Who voted for what stays on the server, so people can change their vote; everyone else sees
 // only the counts. Closed polls are kept for a while so their chat message still shows a result.
+// A question is a poll with a right answer: the first answer is final, and what's right stays on
+// the server until a person has answered or the question closes.
 import { randomUUID } from "node:crypto";
 
 export const MAX_QUESTION_LENGTH = 120;
 export const MAX_OPTION_LENGTH = 60;
+export const MAX_EXPLANATION_LENGTH = 200;
 export const MIN_OPTIONS = 2;
 export const MAX_OPTIONS = 4;
 export const POLL_DURATIONS_MINUTES = [2, 5, 10] as const;
@@ -13,11 +16,19 @@ export const MAX_KEPT_POLLS = 20;
 
 export type PollDuration = (typeof POLL_DURATIONS_MINUTES)[number] | null;
 
+/** What makes a poll a question: the right option, and why. The explanation may be empty. */
+export interface Answer {
+  option: number;
+  explanation: string;
+}
+
 export interface PollInput {
   question: string;
   options: string[];
   // null: open until the host closes it.
   minutes: PollDuration;
+  // null for a poll, where no option is right.
+  answer: Answer | null;
 }
 
 interface Poll {
@@ -28,6 +39,7 @@ interface Poll {
   createdAt: number;
   closesAt: number | null;
   closedAt: number | null;
+  answer: Answer | null;
   // seatId → index of the option they chose.
   votes: Map<string, number>;
 }
@@ -35,21 +47,31 @@ interface Poll {
 export interface PollView {
   id: string;
   question: string;
-  options: { text: string; votes: number }[];
+  kind: "poll" | "question";
+  // votes is null while a question is open: the counts would give the answer away.
+  options: { text: string; votes: number | null }[];
   totalVotes: number;
   createdBy: string;
   closesAt: number | null;
   closed: boolean;
   // This person's choice, or null; never anyone else's.
   myVote: number | null;
+  // Whoever asked a question knows the answer, so they can't answer it.
+  canVote: boolean;
+  // A question's answer, once this person has answered or it has closed.
+  answer: Answer | null;
 }
 
-export interface PollSnapshot extends Omit<Poll, "votes"> {
+export interface PollSnapshot extends Omit<Poll, "votes" | "answer"> {
   votes: Record<string, number>;
+  // Missing in sessions saved before questions existed.
+  answer?: Answer | null;
 }
 
-export type CreateFailure = "invalid-question" | "invalid-options" | "invalid-duration" | "one-open";
+export type CreateFailure = "invalid-question" | "invalid-options" | "invalid-duration" | "invalid-answer" | "one-open";
 export type CreateResult = { ok: true; poll: PollView } | { ok: false; reason: CreateFailure };
+
+export type VoteResult = "counted" | "unavailable" | "already-answered" | "own-question";
 
 export function isPollDuration(value: unknown): value is PollDuration {
   return value === null || POLL_DURATIONS_MINUTES.includes(value as (typeof POLL_DURATIONS_MINUTES)[number]);
@@ -74,6 +96,8 @@ export class Polls {
     const options = input.options.map((option) => option.trim());
     if (!validOptions(options)) return { ok: false, reason: "invalid-options" };
     if (!isPollDuration(input.minutes)) return { ok: false, reason: "invalid-duration" };
+    const answer = input.answer && { option: input.answer.option, explanation: input.answer.explanation.trim() };
+    if (answer && !validAnswer(answer, options)) return { ok: false, reason: "invalid-answer" };
     if (this.#openPoll()) return { ok: false, reason: "one-open" };
 
     const now = this.#now();
@@ -85,18 +109,21 @@ export class Polls {
       createdAt: now,
       closesAt: input.minutes === null ? null : now + input.minutes * 60_000,
       closedAt: null,
+      answer,
       votes: new Map(),
     };
     this.#polls = [...this.#polls, poll].slice(-MAX_KEPT_POLLS);
     return { ok: true, poll: toView(poll, author.seatId) };
   }
 
-  /** Records or changes a vote. False if the poll is closed or gone, or the option doesn't exist. */
-  vote(pollId: string, seatId: string, option: number): boolean {
+  /** Records a vote. Poll votes can change until it closes; a question takes one answer per person. */
+  vote(pollId: string, seatId: string, option: number): VoteResult {
     const poll = this.#polls.find((candidate) => candidate.id === pollId);
-    if (!poll || poll.closedAt !== null || !Number.isInteger(option) || option < 0 || option >= poll.options.length) return false;
+    if (!poll || poll.closedAt !== null || !Number.isInteger(option) || option < 0 || option >= poll.options.length) return "unavailable";
+    if (poll.answer && poll.createdBy.seatId === seatId) return "own-question";
+    if (poll.answer && poll.votes.has(seatId)) return "already-answered";
     poll.votes.set(seatId, option);
-    return true;
+    return "counted";
   }
 
   /** Closes an open poll now. Returns it, for the result announcement, or null if it wasn't open. */
@@ -138,6 +165,7 @@ export class Polls {
   restore(snapshot: readonly PollSnapshot[] = []): void {
     this.#polls = snapshot.slice(-MAX_KEPT_POLLS).map((poll) => ({
       ...poll,
+      answer: poll.answer ?? null,
       // A vote for an option that isn't there (a damaged file) would break the counts.
       votes: new Map(Object.entries(poll.votes).filter(([, option]) => Number.isInteger(option) && option >= 0 && option < poll.options.length)),
     }));
@@ -148,14 +176,25 @@ export class Polls {
   }
 }
 
-/** The chat line when a poll closes: the winner, a tie, or nobody voting. */
+/** The chat line when a poll closes: the winner, a tie, or nobody voting; for a question, the answer. */
 export function describeResult(poll: PollView): string {
+  if (poll.answer) return describeAnswer(poll, poll.answer);
   if (poll.totalVotes === 0) return `Poll closed: “${poll.question}” got no votes.`;
-  const top = Math.max(...poll.options.map((option) => option.votes));
+  const top = Math.max(...poll.options.map((option) => option.votes ?? 0));
   const winners = poll.options.filter((option) => option.votes === top).map((option) => option.text);
   const votes = top === 1 ? "1 vote" : `${top} votes`;
   if (winners.length === 1) return `Poll closed: ${winners[0]} won (${votes}).`;
   return `Poll closed: a tie between ${winners.join(" and ")} (${votes} each).`;
+}
+
+function describeAnswer(poll: PollView, answer: Answer): string {
+  const { text, votes } = poll.options[answer.option]!;
+  const score = poll.totalVotes === 0 ? "Nobody answered." : `${votes ?? 0} of ${poll.totalVotes} got it right.`;
+  return `Question closed: the answer to “${poll.question}” is ${text}. ${score}`;
+}
+
+function validAnswer(answer: Answer, options: string[]): boolean {
+  return Number.isInteger(answer.option) && answer.option >= 0 && answer.option < options.length && answer.explanation.length <= MAX_EXPLANATION_LENGTH;
 }
 
 function validOptions(options: string[]): boolean {
@@ -168,14 +207,20 @@ function validOptions(options: string[]): boolean {
 function toView(poll: Poll, seatId: string | null): PollView {
   const counts = poll.options.map(() => 0);
   for (const option of poll.votes.values()) counts[option]!++;
+  const closed = poll.closedAt !== null;
+  const myVote = seatId === null ? null : (poll.votes.get(seatId) ?? null);
+  const hideCounts = poll.answer !== null && !closed;
   return {
     id: poll.id,
+    kind: poll.answer ? "question" : "poll",
     question: poll.question,
-    options: poll.options.map((text, index) => ({ text, votes: counts[index]! })),
+    options: poll.options.map((text, index) => ({ text, votes: hideCounts ? null : counts[index]! })),
     totalVotes: poll.votes.size,
     createdBy: poll.createdBy.name,
     closesAt: poll.closesAt,
-    closed: poll.closedAt !== null,
-    myVote: seatId === null ? null : (poll.votes.get(seatId) ?? null),
+    closed,
+    myVote,
+    canVote: !closed && (poll.answer === null || (myVote === null && poll.createdBy.seatId !== seatId)),
+    answer: closed || myVote !== null ? poll.answer : null,
   };
 }

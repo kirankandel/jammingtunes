@@ -311,7 +311,7 @@ const phoneCounts = () => ph.ev(`[...document.querySelectorAll("#chat-list .chat
 check("a guest can't start a poll while guest polls are off", (await K("POST", "/api/poll", { question: "Q?", options: ["a", "b"], minutes: 2 })).status === 403);
 check("the phone hides the poll button from guests", (await ph.ev(`document.getElementById("poll-start").hidden`)) === true);
 await deck.ev(`document.getElementById("poll-start").click()`); await Bun.sleep(300);
-await deck.ev(`(()=>{const f=document.querySelectorAll(".poll-dialog input"); f[0].value="Next hour?"; f[1].value="90s"; f[2].value="Bollywood"; f[3].value="Afrobeats"; document.querySelector(".poll-dialog form").requestSubmit();})()`); await Bun.sleep(1000);
+await deck.ev(`(()=>{const f=document.querySelectorAll(".poll-dialog input[type=text]"); f[0].value="Next hour?"; f[1].value="90s"; f[2].value="Bollywood"; f[3].value="Afrobeats"; document.querySelector(".poll-dialog form").requestSubmit();})()`); await Bun.sleep(1000);
 const pollId = await deck.ev(`document.querySelector("#poll-pinned button[data-poll-vote]")?.dataset.pollVote`);
 check("the deck starts a poll and pins it above the chat", Boolean(pollId) && (await deck.ev(`document.getElementById("poll-start").hidden && !document.querySelector(".poll-dialog").open`)) === true);
 check("the open poll shows on the video", /Next hour\?.*Vote on your phone/s.test(await deck.ev(`document.getElementById("poll-screen").innerText`)));
@@ -342,7 +342,7 @@ await ph.cdp("Network.deleteCookies", { name: "jt_seat", url: GUEST + "/" });
 await followLink(pollLink);
 check("someone who has to come back in still lands on the poll", (await litPoll()) === `${pollId} in view`, await ph.ev("location.pathname"));
 await followLink(`${GUEST}/#poll=gone`);
-check("a link to a cleared poll says so", (await ph.ev(`document.getElementById("chat-status").textContent`)) === "That poll has been cleared.");
+check("a link to a cleared poll says so", (await ph.ev(`document.getElementById("chat-status").textContent`)) === "That poll or question has been cleared.");
 await deck.ev(`document.querySelector("#poll-pinned button[data-poll-close]").click()`); await Bun.sleep(1000);
 check("closing posts the result in chat", /Poll closed: Bollywood won \(2 votes\)\./.test(await ph.ev(`document.getElementById("chat-list").textContent`)));
 check("a closed poll takes no more votes", (await K("POST", `/api/poll/${pollId}/vote`, { option: 0 })).status === 409 && (await ph.ev(`[...document.querySelectorAll("#chat-list .poll-option")].every(o=>o.disabled)`)) === true);
@@ -353,6 +353,24 @@ const guestPoll = await K("POST", "/api/poll", { question: "Pizza or momos?", op
 check("with guest polls on, a guest can start one", guestPoll.status === 201, `→ ${guestPoll.status}`);
 await host("POST", `/api/host/poll/${(await guestPoll.json()).poll.id}/close`);
 await deck.ev(`document.getElementById("guest-polls-toggle").click()`); await Bun.sleep(400);
+
+// --- Questions -----------------------------------------------------------------------------------
+await deck.ev(`(()=>{document.getElementById("poll-start").click(); document.querySelector('.poll-kinds [data-kind="question"]').click(); const f=document.querySelectorAll(".poll-dialog input[type=text]"); f[0].value="Who recorded Thriller?"; f[1].value="Prince"; f[3].value="Michael Jackson"; f[5].value="Released in 1982."; document.querySelector(".poll-dialog form").requestSubmit();})()`); await Bun.sleep(400);
+check("a question needs its right option marked", (await deck.ev(`document.querySelector(".poll-dialog .add-message").textContent`)) === "Mark which option is right.");
+// Option 2 is left blank, so the right one is the form's third but the question's second.
+await deck.ev(`(()=>{document.querySelectorAll(".poll-dialog input[type=radio]")[2].click(); document.querySelector(".poll-dialog form").requestSubmit();})()`); await Bun.sleep(1000);
+const quizCard = (page: typeof ph, where = "#chat-list .chat-item.is-poll:last-of-type") => page.ev(`document.querySelector(${JSON.stringify(where)} + " .poll.is-question")?.innerText ?? ""`);
+check("the question reaches the phone with lettered options", /A\. Prince[\s\S]*B\. Michael Jackson/.test(await quizCard(ph)));
+check("whoever asked can't answer it", /You asked this/.test(await quizCard(deck, "#poll-pinned")) && (await deck.ev(`[...document.querySelectorAll("#poll-pinned .poll-option")].every(o=>o.disabled)`)) === true);
+await ph.ev(`document.querySelector('#chat-list .is-question button[data-option="0"]').click()`); await Bun.sleep(600);
+check("a wrong answer shows the right one and why", /Not quite, it's B\. Michael Jackson\. Released in 1982\./.test(await quizCard(ph)));
+check("the answer is final", (await ph.ev(`[...document.querySelectorAll("#chat-list .is-question .poll-option")].every(o=>o.disabled)`)) === true);
+const quizId = await ph.ev(`document.querySelector("#chat-list .is-question button[data-poll-vote]").dataset.pollVote`);
+check("the video shows only how many answered while it's open", (await deck.ev(`document.getElementById("poll-screen").innerText.includes("1 answered") && !document.querySelector("#poll-screen .is-right, #poll-screen .poll-screen-count")`)) === true);
+await K("POST", `/api/poll/${quizId}/vote`, { option: 1 }); await Bun.sleep(300);
+await deck.ev(`document.querySelector("#poll-pinned button[data-poll-close]").click()`); await Bun.sleep(1000);
+check("closing shows the answer on the video", (await deck.ev(`document.querySelector("#poll-screen .is-right")?.innerText.replace(/\\s+/g, " ")`)) === "B. Michael Jackson 1");
+check("closing says in chat how many got it right", /the answer to “Who recorded Thriller\?” is Michael Jackson\. 1 of 2 got it right\./.test(await ph.ev(`document.getElementById("chat-list").textContent`)));
 
 // --- TV mode and tabs --------------------------------------------------------------------------
 await deck.ev(`document.getElementById("tv-toggle").click()`); await Bun.sleep(400);

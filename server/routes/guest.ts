@@ -64,7 +64,7 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
   if (pathname === "/api/poll" && request.method === "POST") {
     if (!session) return JOIN_FIRST();
     if (!app.settings.guestPolls && !app.cohosts.isActive(session.seatId, app.onlineGuestCount())) {
-      return Response.json({ error: "Only the host and co-hosts can start polls right now." }, { status: 403 });
+      return Response.json({ error: "Only the host and co-hosts can start polls and questions right now." }, { status: 403 });
     }
     return handleStartPoll(request, { seatId: session.seatId, name: session.name }, app);
   }

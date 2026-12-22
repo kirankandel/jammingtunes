@@ -1000,8 +1000,70 @@
   color: var(--ink-soft);
 }
 
+/* Questions: a circle to fill in and a letter, then green or red once the answer is known. */
+.poll.is-question .poll-option {
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.poll.is-question .poll-count {
+  margin-left: auto;
+}
+
+.poll-circle {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--ink-faint);
+  border-radius: 50%;
+}
+
+.poll-option.is-chosen .poll-circle {
+  border: 6px solid var(--ink);
+}
+
+.poll-option.is-right,
+.poll.is-closed .poll-option.is-right {
+  border-color: var(--right);
+  color: var(--ink);
+}
+
+.poll-option.is-right.is-chosen .poll-circle {
+  border-color: var(--right);
+}
+
+.poll-option.is-right .poll-option-text {
+  font-weight: 600;
+}
+
+.poll-option.is-right .poll-count {
+  color: var(--right);
+}
+
+.poll-option.is-wrong .poll-circle {
+  border-color: var(--signal);
+}
+
+.poll-verdict {
+  margin: var(--space-3) 0 0;
+  color: var(--ink-soft);
+}
+
+.poll-verdict[data-result="right"] {
+  color: var(--right);
+}
+
+.poll-verdict[data-result="wrong"] {
+  color: var(--signal);
+}
+
 .poll-state {
   margin-right: auto;
+}
+
+/* Text buttons carry their own padding; pull them in line with the card when they wrap. */
+.poll-footer .text-button {
+  margin-left: calc(-1 * var(--space-2));
 }
 
 /* A poll opened from its link: an aurora in the sleeve's reds and ambers travels round the card's
@@ -1096,4 +1158,38 @@
 
 .poll-field .app-dialog-field {
   margin-top: var(--space-1);
+}
+
+.poll-kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.poll-option-field {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-end;
+}
+
+.poll-option-field .poll-field {
+  flex: 1;
+}
+
+.poll-right-mark {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.poll-right-mark:has(:checked) {
+  color: var(--right);
+}
+
+.poll-right-mark input {
+  accent-color: var(--right);
 }

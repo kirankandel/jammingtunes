@@ -102,13 +102,13 @@ function showLinkedPoll() {
   linkedPollId = null;
   history.replaceState(null, "", location.pathname);
   if (found) return;
-  chatStatus.textContent = "That poll has been cleared.";
+  chatStatus.textContent = "That poll or question has been cleared.";
   delete chatStatus.dataset.tone;
   chatStatus.hidden = false;
   chatStatus.scrollIntoView({ block: "center" });
 }
 
-// Guests may start a poll when the host allows it; co-hosts always can. One is open at a time.
+// Guests may start a poll or question when the host allows it; co-hosts always can. One is open at a time.
 function renderPollStart() {
   pollStart.hidden = !(lastRoom?.guestPolls || amCohost) || polls.hasOpenPoll();
 }
