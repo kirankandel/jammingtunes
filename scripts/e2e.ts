@@ -297,6 +297,9 @@ check("co-host's People leaves themselves out", !(await ph.ev(`[...document.quer
 await ph.ev(`document.getElementById("cohost-play").click()`); await Bun.sleep(2500);
 check("co-host pause reaches the deck", jackRoom.nowPlaying?.status === "paused");
 await ph.ev(`document.getElementById("cohost-play").click()`); await Bun.sleep(2000);
+const beforeSkip = jackRoom.nowPlaying?.track.id;
+await ph.ev(`document.getElementById("cohost-skip").click()`); await Bun.sleep(2000);
+check("a co-host's skip moves on and says who skipped it", jackRoom.nowPlaying?.track.id !== beforeSkip && / · Skipped by co-host$/.test(await latestPlayed(deck)), await latestPlayed(deck));
 check("co-host can't start a new session", (await E("POST", "/api/host/new-session")).status === 403);
 check("co-host can't list personal invites", (await E("GET", "/api/host/invites")).status === 403);
 check("co-host can't appoint co-hosts", (await E("POST", `/api/host/cohosts/${jackSeat}`)).status === 403);
@@ -371,6 +374,20 @@ await K("POST", `/api/poll/${quizId}/vote`, { option: 1 }); await Bun.sleep(300)
 await deck.ev(`document.querySelector("#poll-pinned button[data-poll-close]").click()`); await Bun.sleep(1000);
 check("closing shows the answer on the video", (await deck.ev(`document.querySelector("#poll-screen .is-right")?.innerText.replace(/\\s+/g, " ")`)) === "B. Michael Jackson 1");
 check("closing says in chat how many got it right", /the answer to “Who recorded Thriller\?” is Michael Jackson\. 1 of 2 got it right\./.test(await ph.ev(`document.getElementById("chat-list").textContent`)));
+
+const guestQuiz = await (async () => {
+  await deck.ev(`document.getElementById("guest-polls-toggle").click()`); await Bun.sleep(400);
+  const started = await K("POST", "/api/poll", { question: "Largest planet?", options: ["Mars", "Jupiter"], minutes: 2, answer: { option: 1, explanation: "By far." } });
+  await deck.ev(`document.getElementById("guest-polls-toggle").click()`); await Bun.sleep(400);
+  return (await started.json()).poll.id;
+})();
+await deck.ev(`document.querySelector('#poll-pinned button[data-option="0"]').click()`); await Bun.sleep(600);
+const pinnedAfterAnswer = await quizCard(deck, "#poll-pinned");
+check("the host's own answer doesn't give a guest's question away on the deck", /Answered\. The result shows here when it closes\./.test(pinnedAfterAnswer) && !/By far|Not quite/.test(pinnedAfterAnswer) && (await deck.ev(`document.querySelector("#poll-pinned .is-right, #poll-pinned .is-wrong")`)) === null, pinnedAfterAnswer.replace(/\s+/g, " "));
+await deck.cdp("Page.reload"); await Bun.sleep(2500);
+check("an open question stays behind the start screen after a reload", (await deck.ev(`(()=>{const p=document.getElementById("poll-screen"); if(p.hidden) return "hidden"; p.style.pointerEvents="auto"; const r=p.getBoundingClientRect(); const top=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); p.style.pointerEvents=""; return String(Boolean(top?.closest("#start")))})()`)) === "true");
+await deck.ev(`document.getElementById("start-button").click()`); await Bun.sleep(3000);
+await host("POST", `/api/host/poll/${guestQuiz}/close`); await Bun.sleep(600);
 
 // --- TV mode and tabs --------------------------------------------------------------------------
 await deck.ev(`document.getElementById("tv-toggle").click()`); await Bun.sleep(400);
