@@ -1,8 +1,8 @@
-// The guest page's Quiz & polls: the open poll or question on top, earlier ones folded below.
+// Quiz & polls, on the guest page and the deck: the open poll or question on top, earlier ones folded below.
 // Every vote in the room re-sends the polls, so cards that haven't changed are kept, and an
 // expanded result, keyboard focus and a link's glow all survive the ones that have.
 import { renderKeyed } from "./keyed-list.js";
-import { guestPollCard } from "./poll-card.js";
+import { pollCard } from "./poll-card.js";
 import { summarisePoll } from "./poll-summary.js";
 
 // Matches the poll-aurora animations in components.css.
@@ -15,9 +15,11 @@ const SPOTLIGHT_MS = 5000;
  *   earlierList: HTMLElement,
  *   empty: HTMLElement,
  *   canClose: () => boolean,
- * }} parts  earlier: wraps earlierList and its heading, hidden while there are none
+ *   sharedScreen?: boolean,
+ * }} parts  earlier: wraps earlierList and its heading, hidden while there are none.
+ *   sharedScreen: the whole room may be looking, so an open question's answer stays hidden even once it's been answered here
  */
-export function attachPollSection({ openList, earlier, earlierList, empty, canClose }) {
+export function attachPollSection({ openList, earlier, earlierList, empty, canClose, sharedScreen = false }) {
   const expanded = new Set();
   let lit = null;
 
@@ -59,7 +61,7 @@ export function attachPollSection({ openList, earlier, earlierList, empty, canCl
   }
 
   function card(poll) {
-    const element = guestPollCard(poll, { canClose: canClose() });
+    const element = pollCard(sharedScreen && !poll.closed ? { ...poll, answer: null } : poll, { canClose: canClose() });
     if (lit?.pollId === poll.id) light(element);
     return element;
   }

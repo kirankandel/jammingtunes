@@ -4,9 +4,10 @@
 /**
  * @param {HTMLElement} tablist  holds buttons with role="tab" and aria-controls
  * @param {string} storageKey
+ * @param {(tabId: string) => void} [onSelect]  called after a tab's panel comes on screen
  * @returns {(tabId: string) => void} selects a tab, e.g. to bring People forward
  */
-export function attachTabs(tablist, storageKey) {
+export function attachTabs(tablist, storageKey, onSelect = () => {}) {
   const tabs = [...tablist.querySelectorAll('[role="tab"]')];
 
   function select(tab, { focus = false } = {}) {
@@ -18,6 +19,7 @@ export function attachTabs(tablist, storageKey) {
     }
     if (focus) tab.focus();
     remember(storageKey, tab.id);
+    onSelect(tab.id);
   }
 
   tablist.addEventListener("click", (event) => {

@@ -1,4 +1,4 @@
-// A guest's card for a poll or question: tap an option, see how the room voted or whether you were
+// The card for a poll or question: tap an option, see how the room voted or whether you were
 // right. The clicks are handled in polls.js, which the data attributes here are for.
 import { lettered, optionLetter, sharePercent, summarisePoll } from "./poll-summary.js";
 
@@ -7,9 +7,9 @@ const ICONS = { right: "M4 10.5l4 4 8-9", wrong: "M5 5l10 10M15 5L5 15" };
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 /** @param {{ canClose: boolean }} viewer */
-export function guestPollCard(poll, { canClose }) {
+export function pollCard(poll, { canClose }) {
   const isQuestion = poll.kind === "question";
-  const card = element("div", ["poll guest-poll", isQuestion && "is-question", poll.closed && "is-closed"]);
+  const card = element("div", ["poll", isQuestion && "is-question", poll.closed && "is-closed"]);
   const options = element("ol", ["poll-options"]);
   const top = Math.max(...poll.options.map((option) => option.votes ?? 0));
   options.append(...poll.options.map((option, index) => optionRow(poll, option, index, top)));
@@ -55,9 +55,14 @@ function pollNotes(poll) {
 }
 
 function questionNotes(poll) {
-  if (!poll.answer) return [note(poll.canVote ? "Your first answer is final." : "You asked this. The answer shows here when it closes.")];
+  if (!poll.answer) return [note(waitingNote(poll))];
   const { option, explanation } = poll.answer;
   return [verdict(poll, option), ...(explanation ? [note(explanation)] : [])];
+}
+
+function waitingNote(poll) {
+  if (poll.canVote) return "Your first answer is final.";
+  return poll.myVote === null ? "You asked this. The answer shows here when it closes." : "Answered. The result shows here when it closes.";
 }
 
 function verdict(poll, right) {

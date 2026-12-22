@@ -904,6 +904,7 @@
    row's number, and only shows a box on hover or focus. */
 .move-position {
   width: 4ch;
+  min-height: 44px;
   padding: 4px 2px;
   border: 1px solid transparent;
   border-radius: var(--radius);
@@ -934,29 +935,25 @@
   visibility: hidden;
 }
 
-/* Polls in chat: a ruled card inside the chat item. Each option is one button whose background
-   fills to its share of the votes, so the bars and the tap targets are the same thing. */
+/* A poll's line in chat, with a button that opens it under Quiz & polls. */
 .chat-item.is-poll {
   margin: var(--space-2) 0;
 }
 
-.poll-label {
-  color: var(--ink-faint);
-  font-size: 13px;
-}
-
+/* A poll or question. Each option is one button whose background fills to its share of the votes,
+   so the bars and the tap targets are the same thing. */
 .poll {
-  flex-basis: 100%;
-  margin-top: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
+  --bar: color-mix(in srgb, var(--ink) 20%, var(--paper-deep));
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--paper-deep);
+  overflow-wrap: anywhere;
 }
 
 .poll-question {
   margin: 0 0 var(--space-3);
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 20px;
   line-height: 1.25;
 }
 
@@ -970,47 +967,104 @@
 
 .poll-option {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--space-3);
   width: 100%;
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--rule);
+  min-height: 48px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--outline);
   border-radius: var(--radius);
-  background: linear-gradient(to right, var(--paper-deep) var(--share, 0%), transparent var(--share, 0%));
+  background: linear-gradient(to right, var(--bar) var(--share, 0%), transparent var(--share, 0%));
   color: var(--ink);
   font: inherit;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
   transition: border-color 120ms;
 }
 
-.poll-option:hover:not(:disabled),
-.poll-option:focus-visible {
+.poll-option:hover:not(:disabled) {
   border-color: var(--ink);
-  outline: none;
 }
 
-.poll-option.is-chosen {
-  border-color: var(--signal);
-}
-
-.poll-option.is-chosen .poll-count {
-  color: var(--signal);
+.poll-option:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
 }
 
 .poll-option:disabled {
   cursor: default;
 }
 
-.poll-option.is-winner .poll-option-text {
+.poll-option:is(.is-chosen, .is-right) {
+  --edge: var(--ink);
+  border-color: var(--edge);
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+
+.poll-option.is-right {
+  --edge: var(--right);
+}
+
+.poll-option-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.poll-option:is(.is-winner, .is-right) .poll-option-text {
   font-weight: 600;
 }
 
 .poll-count {
-  font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.poll-letter {
+  flex: none;
+  width: 1em;
+  font-family: var(--font-display);
+}
+
+.poll-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.poll-option.is-right .poll-icon {
+  color: var(--right);
+}
+
+.poll-verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  font-weight: 600;
+}
+
+.poll-verdict .poll-icon {
+  margin-top: 2px;
+}
+
+.poll-verdict[data-result="right"] {
+  color: var(--right);
+}
+
+.poll-note {
+  margin: var(--space-3) 0 0;
   color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.poll-verdict + .poll-note {
+  margin-top: var(--space-1);
 }
 
 .poll-footer {
@@ -1019,81 +1073,129 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  margin: var(--space-2) 0 0;
-  font-family: inherit;
-  font-size: 12px;
-  letter-spacing: 0;
+  margin: var(--space-3) 0 0;
+  font-size: 14px;
   color: var(--ink-soft);
 }
 
-.poll.is-closed .poll-option:not(.is-winner) {
-  color: var(--ink-soft);
+.poll-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin: var(--space-1) calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
 }
 
-/* Questions: a circle to fill in and a letter, then green or red once the answer is known. */
-.poll.is-question .poll-option {
-  justify-content: flex-start;
-  align-items: center;
+.poll-actions .text-button {
+  min-height: 44px;
 }
 
-.poll.is-question .poll-count {
-  margin-left: auto;
-}
-
-.poll-circle {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--ink-faint);
-  border-radius: 50%;
-}
-
-.poll-option.is-chosen .poll-circle {
-  border: 6px solid var(--ink);
-}
-
-.poll-option.is-right,
-.poll.is-closed .poll-option.is-right {
-  border-color: var(--right);
+/* Pulled in by its own padding, so the word lines up with the message and the tap area stays big. */
+.poll-open {
+  min-width: 0;
+  margin: calc(-1 * var(--space-2));
+  font-weight: 600;
   color: var(--ink);
 }
 
-.poll-option.is-right.is-chosen .poll-circle {
-  border-color: var(--right);
+.poll-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.poll-option.is-right .poll-option-text {
+.quiz-earlier-title {
+  margin: 0;
+  font-size: 16px;
   font-weight: 600;
 }
 
-.poll-option.is-right .poll-count {
-  color: var(--right);
+.quiz-scroll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-5);
 }
 
-.poll-option.is-wrong .poll-circle {
-  border-color: var(--signal);
+.quiz-scroll > :is(.add-message, .empty) {
+  margin: 0;
 }
 
-.poll-verdict {
-  margin: var(--space-3) 0 0;
+#quiz-open:empty {
+  display: none;
+}
+
+.quiz-earlier .poll-entry {
+  border-bottom: 1px solid var(--rule);
+}
+
+.poll-earlier > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-3) var(--space-1);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  list-style: none;
+  cursor: pointer;
+}
+
+.poll-earlier > summary::-webkit-details-marker {
+  display: none;
+}
+
+.poll-earlier > summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--space-1);
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.poll-earlier[open] > summary::after {
+  transform: rotate(45deg);
+}
+
+.poll-earlier > summary:focus-visible {
+  outline-offset: -2px;
+}
+
+.poll-earlier-question,
+.poll-earlier-result {
+  display: block;
+}
+
+.poll-earlier-question {
+  font-weight: 600;
+}
+
+.poll-earlier-result {
+  font-size: 14px;
   color: var(--ink-soft);
 }
 
-.poll-verdict[data-result="right"] {
-  color: var(--right);
+.poll-earlier .poll {
+  margin-bottom: var(--space-4);
 }
 
-.poll-verdict[data-result="wrong"] {
-  color: var(--signal);
+/* The line above it already asks the question. */
+.poll-earlier .poll-question {
+  display: none;
 }
 
-.poll-state {
-  margin-right: auto;
-}
-
-/* Text buttons carry their own padding; pull them in line with the card when they wrap. */
-.poll-footer .text-button {
-  margin-left: calc(-1 * var(--space-2));
+/* On a switch between chat and polls: there's one to answer. */
+.side-badge {
+  margin-left: var(--space-2);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--signal);
+  color: var(--signal-ink);
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 /* A poll opened from its link: an aurora in the sleeve's reds and ambers travels round the card's
@@ -1159,13 +1261,6 @@
     border-color: var(--signal);
     box-shadow: inset 0 0 0 1px var(--signal);
   }
-}
-
-.poll-gone {
-  flex-basis: 100%;
-  margin: var(--space-1) 0 0;
-  color: var(--ink-faint);
-  font-style: italic;
 }
 
 .poll-start {

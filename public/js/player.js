@@ -9,10 +9,12 @@ import { attachTvMode } from "./tv-mode.js";
 import { attachChat, isEmojiOnly, knownPeople, nameTone, shoutOutParts } from "./chat.js";
 import { attachPolls } from "./polls.js";
 import { attachPollScreen } from "./poll-screen.js";
+import { attachPollSection } from "./poll-section.js";
 import { badgeMarks } from "./badges.js";
 import { mentionParts, renderMentionParts } from "./mentions.js";
 import { attachCopyLinkButton, downloadInviteCard, fetchInvite } from "./invite.js";
 import { initPeople, renderPeople, setBadges, setCohosts } from "./people.js";
+import { groupByRound } from "./rounds.js";
 import { displayTitle } from "./titles.js";
 import { formatTime } from "./format-time.js";
 import { createUndoableRemoval } from "./undo.js";
@@ -289,12 +291,24 @@ function refreshUpNext() {
   if (room) renderUpNext(room.queue.filter((track) => !hostRemoval.isPending(track.id)));
 }
 
+function roundHeading(title) {
+  const item = Object.assign(document.createElement("li"), { className: "round-heading" });
+  item.append(Object.assign(document.createElement("h3"), { textContent: title }));
+  return item;
+}
+
 function renderUpNext(queue) {
   ui.queueCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
-  renderKeyed(ui.upnext, queue, {
-    key: (track) => track.id,
-    signature: (track, index) => [track, index, queue.length, room.badges?.[track.addedBy.seatId], room.queueOrder, hasSaved(track.addedBy.seatId)],
-    render: (track, index) => {
+  const positions = new Map(queue.map((track, index) => [track.id, index]));
+  const rows = groupByRound(queue, room.nowPlaying?.track.addedBy.seatId ?? null, room.queueOrder ?? "fair").flatMap(({ title, tracks }) => [
+    ...(title ? [{ heading: title }] : []),
+    ...tracks.map((track) => ({ track, index: positions.get(track.id) })),
+  ]);
+  renderKeyed(ui.upnext, rows, {
+    key: ({ heading, track }) => heading ?? track.id,
+    signature: ({ heading, track, index }) => heading ?? [track, index, queue.length, room.badges?.[track.addedBy.seatId], room.queueOrder, hasSaved(track.addedBy.seatId)],
+    render: ({ heading, track, index }) => {
+      if (heading) return roundHeading(heading);
       const item = document.createElement("li");
       const art = Object.assign(document.createElement("img"), {
         className: "upnext-art",
@@ -1021,18 +1035,39 @@ const polls = attachPolls({
   voteUrl: (id) => `/api/host/poll/${encodeURIComponent(id)}/vote`,
   closeUrl: (id) => `/api/host/poll/${encodeURIComponent(id)}/close`,
   linkBase: () => guestAddress,
-  canClose: () => true,
   mySeatId: () => HOST_SEAT_ID,
-  onError: (message) => showMessage("chat-status", message, "error"),
-  pinned: $("poll-pinned"),
+  onError: (message) => showMessage("quiz-status", message, "error"),
+  onOpen: openPoll,
 });
+const pollSection = attachPollSection({
+  openList: $("quiz-open"),
+  earlier: $("quiz-earlier"),
+  earlierList: $("quiz-earlier-list"),
+  empty: $("quiz-empty"),
+  canClose: () => true,
+  sharedScreen: true,
+});
+const showTalk = attachTabs($("talk-tabs"), "jammingtunes.deck-talk", (tabId) => {
+  // A hidden list can't be scrolled, so catch up with the newest message now.
+  if (tabId === "tab-chat") $("chat-list").scrollTop = $("chat-list").scrollHeight;
+});
+// The last thing that went wrong is old news once they try again.
+$("panel-quiz").addEventListener("click", () => ($("quiz-status").hidden = true));
+
+function openPoll(pollId) {
+  showTalk("tab-quiz");
+  if (!pollSection.reveal(pollId)) showMessage("quiz-status", "That poll or question has been cleared.");
+}
+
 $("poll-start").addEventListener("click", () => polls.openForm());
 
 const renderPollScreen = attachPollScreen($("poll-screen"));
 
 function applyPolls(list) {
   polls.update(list);
+  pollSection.update(list);
   renderPollScreen(list);
+  $("quiz-open-badge").hidden = !polls.hasOpenPoll();
   // One poll at a time: the button comes back once it closes.
   $("poll-start").hidden = polls.hasOpenPoll();
 }

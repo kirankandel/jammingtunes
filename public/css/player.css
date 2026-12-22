@@ -571,41 +571,53 @@ a.button-primary:hover,
   margin: 0;
   padding: 0;
   list-style: none;
-  counter-reset: upnext;
 }
 
 /* Up next lives under the player, so the deck reads as a sleeve: now spinning, then the side. */
 .stage-upnext {
   margin-top: var(--space-6);
+  container-type: inline-size;
 }
 
-.upnext li {
+.round-heading {
+  padding: var(--space-5) 0 var(--space-2);
+}
+
+.upnext-note + .upnext {
+  margin-top: var(--space-3);
+}
+
+.round-heading:first-child {
+  padding-top: 0;
+}
+
+.round-heading h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* A card per song. The controls take a line of their own until the column has room beside the title. */
+.upnext li:not(.round-heading) {
   display: grid;
-  grid-template-columns: 28px 64px minmax(0, 1fr) auto;
-  gap: 0 var(--space-3);
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
   align-items: center;
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--rule);
-  counter-increment: upnext;
-}
-
-.upnext li::before {
-  content: counter(upnext);
-  font-size: 14px;
-  color: var(--ink-faint);
-  padding-top: 3px;
+  margin-bottom: var(--space-2);
+  padding: var(--space-3);
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--paper-deep);
 }
 
 .upnext-art {
-  width: 64px;
+  width: 72px;
   aspect-ratio: 16 / 9;
   object-fit: cover;
-  border-radius: 2px;
+  border-radius: 8px;
   background: var(--rule);
 }
 
-/* Two lines before cutting off: next to the chat the column is narrow, and one line left only
-   the artist's first word. */
 .upnext-title {
   display: -webkit-box;
   overflow: hidden;
@@ -630,15 +642,14 @@ a.button-primary:hover,
   display: none;
 }
 
-/* Saved for later: the rest of the host's side, not pressed yet. Same rows as Up next, quieter:
-   dashed rules and dimmed art; only the song that goes in next keeps the signal colour. */
+/* Saved for later: not in the queue yet. Dashed and dimmed, except the song that goes in next. */
 .deck-saved {
   margin-top: var(--space-6);
 }
 
-.deck-saved .section-label,
-.deck-saved-list li {
-  border-bottom-style: dashed;
+.upnext.deck-saved-list li {
+  border: 2px dashed var(--rule);
+  background: none;
 }
 
 .deck-saved-list .upnext-art {
@@ -651,8 +662,8 @@ a.button-primary:hover,
   color: var(--ink-soft);
 }
 
-.deck-saved-list li[data-next="true"]::before {
-  content: "Next";
+.deck-saved-list li[data-next="true"] .upnext-meta::before {
+  content: "Next · ";
   font-weight: 600;
   color: var(--signal);
 }
@@ -674,10 +685,6 @@ a.button-primary:hover,
 .everyone-saved-person > summary {
   padding-left: var(--space-3);
   font-weight: 600;
-}
-
-.everyone-saved-person .deck-saved-list li {
-  padding-left: var(--space-3);
 }
 
 /* Four labels don't fit on one line of the sidebar. */
@@ -842,9 +849,27 @@ a.button-primary:hover,
 }
 
 .upnext-actions {
+  grid-column: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  flex: none;
+  margin-left: calc(-1 * var(--space-2));
+}
+
+.upnext-actions .move-position {
+  min-width: 44px;
+}
+
+@container (min-width: 640px) {
+  .upnext li:not(.round-heading) {
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+  }
+
+  .upnext-actions {
+    grid-column: auto;
+    flex-wrap: nowrap;
+    margin-left: 0;
+  }
 }
 
 .move-button {
@@ -997,6 +1022,30 @@ a.button-primary:hover,
   }
 }
 
+/* Chat and Quiz & polls take turns in one place, as on the guest page. */
+.talk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.talk .rail-tab {
+  flex-basis: auto;
+  white-space: nowrap;
+}
+
+.rail-tab[aria-selected="true"] .side-badge {
+  display: none;
+}
+
+.talk .quiz-scroll {
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
 /* The chat is a card in the sidebar; its log takes a fixed share so the box under it stays put. */
 .chat-panel {
   margin-block: 0;
@@ -1056,13 +1105,6 @@ a.button-primary:hover,
   font-size: 40px;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
-}
-
-/* The open poll stays above the chat on the deck, so a busy chat can't scroll it away. */
-.poll-pinned {
-  margin-bottom: var(--space-3);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--rule);
 }
 
 /* The open poll on the video: top right, clear of the chat floats (bottom left) and lyrics

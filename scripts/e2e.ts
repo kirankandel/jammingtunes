@@ -324,6 +324,14 @@ await deck.ev(`document.querySelector('[data-queue-order="fair"]').click()`); aw
 check("the host switches back to taking turns", jackRoom.queueOrder === "fair" && (await ph.ev(`document.getElementById("queue-order-chip").textContent`)) === "Taking turns");
 await deck.ev(`document.getElementById("tab-join").click()`); await Bun.sleep(200);
 
+// --- Rounds on the deck ---------------------------------------------------------------------------
+const roundsOn = (page: typeof ph, list: string) => page.ev(`[...document.querySelectorAll("${list} .round-heading")].map(h=>h.textContent).join()`);
+const deckRounds = await roundsOn(deck, "#upnext");
+check("the deck groups Up next into the same rounds as phones", deckRounds.includes("round") && deckRounds === (await roundsOn(ph, "#tracks")), deckRounds);
+await deck.ev(`document.querySelector('[data-queue-order="top"]').click()`); await Bun.sleep(500);
+check("Most votes has no rounds on the deck", (await roundsOn(deck, "#upnext")) === "" && Number(await deck.ev(`document.querySelectorAll("#upnext li").length`)) > 0);
+await deck.ev(`document.querySelector('[data-queue-order="fair"]').click()`); await Bun.sleep(500);
+
 // --- Co-hosts ---------------------------------------------------------------------------------
 const people = await (await host("GET", "/api/host/people")).json();
 const emmaSeat = people.people.find((p: any) => p.name === "Emma").seatId;
@@ -332,6 +340,8 @@ check("guest can't use host controls before being a co-host", (await E("POST", "
 await deck.ev(`document.getElementById("tab-people").click()`); await Bun.sleep(200);
 await deck.ev(`[...document.querySelectorAll("#people-list .person-row")].find(r=>r.querySelector(".invite-row-name").textContent==="Emma").querySelector('.person-cohost button').click()`); await Bun.sleep(1500);
 check("deck appoints Emma co-host from People", /Co-host 1/.test(await deck.ev(`document.getElementById("people-list").textContent`)));
+const canSwitchColours = (page: typeof ph) => page.ev(`document.getElementById("theme-toggle")?.checkVisibility() ?? false`);
+check("the host and a co-host can both switch colours", (await canSwitchColours(deck)) === true && (await canSwitchColours(ph)) === true);
 check("Emma's phone shows the co-host panel", (await ph.ev(`!document.getElementById("cohost").hidden && !document.getElementById("cohost-powers").hidden`)) === true);
 check("co-host phone hides guests' IPs", !(await ph.ev(`document.getElementById("people-list").textContent`)).includes("127.0.0.1"));
 // Both of this computer's addresses are seated, so nobody new can ask to join: the page gets the server's message instead.
@@ -380,6 +390,7 @@ check("co-host can move anyone's song", moveOther.status === 204, `→ ${moveOth
 await openView("people");
 await host("DELETE", `/api/host/cohosts/${emmaSeat}`); await Bun.sleep(800);
 check("losing the role on the People tab leads back to My turn", (await shownViews()) === "turn" && (await pageShows('#room-nav [data-view="people"]')) === false, await shownViews());
+check("a guest can switch colours", (await canSwitchColours(ph)) === true);
 check("removing the co-host takes the panel away", (await ph.ev(`document.getElementById("cohost").hidden`)) === true);
 
 // --- Polls ---------------------------------------------------------------------------------------
@@ -390,8 +401,11 @@ check("the phone hides the poll button from guests", (await ph.ev(`document.getE
 await openView("chat"); await openView("turn");
 await deck.ev(`document.getElementById("poll-start").click()`); await Bun.sleep(300);
 await deck.ev(`(()=>{const f=document.querySelectorAll(".poll-dialog input[type=text]"); f[0].value="Next hour?"; f[1].value="90s"; f[2].value="Bollywood"; f[3].value="Afrobeats"; document.querySelector(".poll-dialog form").requestSubmit();})()`); await Bun.sleep(1000);
-const pollId = await deck.ev(`document.querySelector("#poll-pinned button[data-poll-vote]")?.dataset.pollVote`);
-check("the deck starts a poll and pins it above the chat", Boolean(pollId) && (await deck.ev(`document.getElementById("poll-start").hidden && !document.querySelector(".poll-dialog").open`)) === true);
+const pollId = await deck.ev(`document.querySelector("#quiz-open button[data-poll-vote]")?.dataset.pollVote`);
+check("the deck starts a poll and shows it under Quiz & polls", Boolean(pollId) && (await deck.ev(`document.getElementById("poll-start").hidden && !document.querySelector(".poll-dialog").open`)) === true);
+check("the deck's chat points to the poll and its switch says one is open", (await deck.ev(`(()=>{document.getElementById("tab-chat").click(); return document.getElementById("quiz-open-badge").checkVisibility() && !document.getElementById("quiz-open").checkVisibility()})()`)) === true);
+await deck.ev(`document.querySelector("#chat-list button[data-poll-open]").click()`);
+check("Open in the deck's chat goes to the poll", (await deck.ev(`document.querySelector("#quiz-open .poll.is-lit")?.checkVisibility()`)) === true);
 check("the open poll shows on the video", /Next hour\?.*Vote on your phone/s.test(await deck.ev(`document.getElementById("poll-screen").innerText`)));
 check("a new poll puts a dot on Quiz, not Chat, and leaves the tab alone", (await hasDot("quiz")) === true && (await hasDot("chat")) === false && (await shownViews()) === "turn", await shownViews());
 await openView("chat");
@@ -407,7 +421,7 @@ await ph.ev(`document.querySelector('#quiz-open button[data-option="0"]').click(
 check("votes count live on the phone", (await phoneCounts()) === "50%,50%,0%", await phoneCounts());
 await ph.ev(`document.querySelector('#quiz-open button[data-poll-vote][data-option="1"]').click()`); await Bun.sleep(600);
 check("changing a vote moves it, and the phone marks only Emma's own choice", (await phoneCounts()) === "0%,100%,0%" && (await ph.ev(`[...document.querySelectorAll("#quiz-open .poll-option")].map(o=>o.getAttribute("aria-pressed")).join()`)) === "false,true,false");
-check("the deck's pinned poll keeps up", (await deck.ev(`[...document.querySelectorAll("#poll-pinned .poll-count")].map(c=>c.textContent).join()`)) === "0,2,0");
+check("the deck's poll keeps up", (await deck.ev(`[...document.querySelectorAll("#quiz-open .poll-count")].map(c=>c.textContent).join()`)) === "0%,100%,0%");
 // Copying needs a real click in a focused window, so the deck's link is read as it's handed over.
 const copiedLink = (page: typeof ph) => page.ev(`(async()=>{let text=""; if(navigator.clipboard) navigator.clipboard.writeText=async(t)=>{text=t}; document.execCommand=()=>{text=document.activeElement.value; return true}; document.querySelector("button[data-poll-copy]").click(); await new Promise(r=>setTimeout(r,200)); return text})()`);
 const pollLink = `${GUEST}/#poll=${pollId}`;
@@ -430,12 +444,12 @@ await followLink(pollLink);
 check("someone who has to come back in still lands on the poll", (await litPoll()) === `${pollId} in view`, await ph.ev("location.pathname"));
 await followLink(`${GUEST}/#poll=gone`);
 check("a link to a cleared poll says so", (await ph.ev(`document.getElementById("quiz-status").textContent`)) === "That poll or question has been cleared.");
-await deck.ev(`document.querySelector("#poll-pinned button[data-poll-close]").click()`); await Bun.sleep(1000);
+await deck.ev(`document.querySelector("#quiz-open button[data-poll-close]").click()`); await Bun.sleep(1000);
 check("closing posts the result in chat", /Poll closed: Bollywood won \(2 votes\)\./.test(await ph.ev(`document.getElementById("chat-list").textContent`)));
 check("a closed poll moves to Earlier tonight with its result", (await ph.ev(`document.querySelector("#quiz-open").childElementCount + " " + document.querySelector("#quiz-earlier-list .poll-earlier-result")?.textContent`)) === "0 Bollywood won with 100%");
 await ph.ev(`document.querySelector("#quiz-earlier-list summary")?.click()`);
 check("a closed poll takes no more votes", (await K("POST", `/api/poll/${pollId}/vote`, { option: 0 })).status === 409 && (await ph.ev(`[...document.querySelectorAll("#quiz-earlier-list .poll-option")].every(o=>o.disabled)`)) === true);
-check("the video shows the result, and the pin and button reset", /Poll closed/.test(await deck.ev(`document.getElementById("poll-screen").innerText`)) && (await deck.ev(`document.getElementById("poll-pinned").hidden && !document.getElementById("poll-start").hidden`)) === true);
+check("the video shows the result, and the deck can ask again", /Poll closed/.test(await deck.ev(`document.getElementById("poll-screen").innerText`)) && (await deck.ev(`document.getElementById("quiz-open").childElementCount === 0 && !document.getElementById("poll-start").hidden`)) === true);
 await deck.ev(`document.getElementById("guest-polls-toggle").click()`); await Bun.sleep(800);
 check("with guest polls on, the phone offers the poll button", (await ph.ev(`document.getElementById("poll-start").hidden`)) === false);
 await ph.ev(`document.getElementById("poll-start").click(); document.querySelector('.poll-kinds [data-kind="question"]').click(); document.querySelectorAll(".poll-dialog input[type=radio]")[1].click()`);
@@ -461,14 +475,14 @@ check("a question needs its right option marked", (await deck.ev(`document.query
 await deck.ev(`(()=>{document.querySelectorAll(".poll-dialog input[type=radio]")[2].click(); document.querySelector(".poll-dialog form").requestSubmit();})()`); await Bun.sleep(1000);
 const quizCard = (page: typeof ph, where = "#quiz-open") => page.ev(`document.querySelector(${JSON.stringify(where)} + " .poll.is-question")?.innerText ?? ""`);
 check("the question reaches the phone with lettered options", /A\s+Prince[\s\S]*B\s+Michael Jackson/.test(await quizCard(ph)));
-check("whoever asked can't answer it", /You asked this/.test(await quizCard(deck, "#poll-pinned")) && (await deck.ev(`[...document.querySelectorAll("#poll-pinned .poll-option")].every(o=>o.disabled)`)) === true);
+check("whoever asked can't answer it", /You asked this/.test(await quizCard(deck, "#quiz-open")) && (await deck.ev(`[...document.querySelectorAll("#quiz-open .poll-option")].every(o=>o.disabled)`)) === true);
 await ph.ev(`document.querySelector('#quiz-open .is-question button[data-option="0"]').click()`); await Bun.sleep(600);
 check("a wrong answer shows the right one and why", /Not quite, it's B\. Michael Jackson\s+Released in 1982\./.test(await quizCard(ph)));
 check("the answer is final", (await ph.ev(`[...document.querySelectorAll("#quiz-open .is-question .poll-option")].every(o=>o.disabled)`)) === true);
 const quizId = await ph.ev(`document.querySelector("#quiz-open .is-question button[data-poll-vote]").dataset.pollVote`);
 check("the video shows only how many answered while it's open", (await deck.ev(`document.getElementById("poll-screen").innerText.includes("1 answered") && !document.querySelector("#poll-screen .is-right, #poll-screen .poll-screen-count")`)) === true);
 await K("POST", `/api/poll/${quizId}/vote`, { option: 1 }); await Bun.sleep(300);
-await deck.ev(`document.querySelector("#poll-pinned button[data-poll-close]").click()`); await Bun.sleep(1000);
+await deck.ev(`document.querySelector("#quiz-open button[data-poll-close]").click()`); await Bun.sleep(1000);
 check("closing shows the answer on the video", (await deck.ev(`document.querySelector("#poll-screen .is-right")?.innerText.replace(/\\s+/g, " ")`)) === "B. Michael Jackson 1");
 check("closing says in chat how many got it right", /the answer to “Who recorded Thriller\?” is Michael Jackson\. 1 of 2 got it right\./.test(await ph.ev(`document.getElementById("chat-list").textContent`)));
 
@@ -478,9 +492,9 @@ const guestQuiz = await (async () => {
   await deck.ev(`document.getElementById("guest-polls-toggle").click()`); await Bun.sleep(400);
   return (await started.json()).poll.id;
 })();
-await deck.ev(`document.querySelector('#poll-pinned button[data-option="0"]').click()`); await Bun.sleep(600);
-const pinnedAfterAnswer = await quizCard(deck, "#poll-pinned");
-check("the host's own answer doesn't give a guest's question away on the deck", /Answered\. The result shows here when it closes\./.test(pinnedAfterAnswer) && !/By far|Not quite/.test(pinnedAfterAnswer) && (await deck.ev(`document.querySelector("#poll-pinned .is-right, #poll-pinned .is-wrong")`)) === null, pinnedAfterAnswer.replace(/\s+/g, " "));
+await deck.ev(`document.querySelector('#quiz-open button[data-option="0"]').click()`); await Bun.sleep(600);
+const deckAfterAnswer = await quizCard(deck, "#quiz-open");
+check("the host's own answer doesn't give a guest's question away on the deck", /Answered\. The result shows here when it closes\./.test(deckAfterAnswer) && !/By far|Not quite/.test(deckAfterAnswer) && (await deck.ev(`document.querySelector("#quiz-open .is-right, #quiz-open .is-wrong")`)) === null, deckAfterAnswer.replace(/\s+/g, " "));
 await deck.cdp("Page.reload"); await Bun.sleep(2500);
 check("an open question stays behind the start screen after a reload", (await deck.ev(`(()=>{const p=document.getElementById("poll-screen"); if(p.hidden) return "hidden"; p.style.pointerEvents="auto"; const r=p.getBoundingClientRect(); const top=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); p.style.pointerEvents=""; return String(Boolean(top?.closest("#start")))})()`)) === "true");
 await deck.ev(`document.getElementById("start-button").click()`); await Bun.sleep(3000);
@@ -517,6 +531,7 @@ await fresh.cdp("Page.navigate", { url: "about:blank" }); await Bun.sleep(300);
 await fresh.cdp("Page.navigate", { url: leo.link }); await Bun.sleep(2500);
 check("a phone already seated asks before switching to another invite", (await fresh.ev(`location.pathname + " " + /switch to Leo/.test(document.querySelector(".lede").textContent)`)) === "/ true");
 const joinButton = () => fresh.ev(`document.querySelector(".submit").textContent + ", " + (document.getElementById("approval-note").checkVisibility() ? "host approves" : "no approval")`);
+check("someone joining can switch colours", (await canSwitchColours(fresh)) === true);
 check("a personal invite says Join, with no mention of approval", (await joinButton()) === "Join, no approval", await joinButton());
 // Overnight the seat cookie expires but the remembered device stays; rescanning the room's QR rejoins.
 await fresh.cdp("Network.deleteCookies", { name: "jt_seat", url: GUEST + "/" });

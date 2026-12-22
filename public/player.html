@@ -222,7 +222,7 @@
             <p class="upnext-note" id="shout-outs-note">Who's on fire, the crowd favourite, and each 5th, 10th and 25th song.</p>
           </details>
           <details class="fold" data-fold="polls" open>
-            <summary class="section-label"><span>Polls and questions</span><span class="side">in chat</span></summary>
+            <summary class="section-label"><span>Polls and questions</span><span class="side">under Quiz &amp; polls</span></summary>
             <button class="switch" id="guest-polls-toggle" type="button" role="switch" aria-checked="false" aria-describedby="guest-polls-note">
               <span class="switch-label">Guests can start them</span>
               <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
@@ -250,22 +250,38 @@
           </details>
         </div>
 
-        <section class="chat chat-panel" aria-labelledby="chat-label">
-          <p class="section-label" id="chat-label"><span class="chat-live">Live chat</span><span class="side">clears after 8 hours</span></p>
-          <div class="poll-pinned" id="poll-pinned" hidden></div>
-          <ol class="chat-list" id="chat-list" aria-live="polite" hidden></ol>
-          <p class="chat-empty" id="chat-empty">Quiet so far. Guests' messages land here and float over the video.</p>
-          <form class="chat-form" id="chat-form" novalidate>
-            <div class="chat-quick" role="group" aria-label="Quick reactions">
-              <button type="button" data-emoji="🔥">🔥</button><button type="button" data-emoji="🙌">🙌</button><button type="button" data-emoji="💃">💃</button><button type="button" data-emoji="🎉">🎉</button><button type="button" data-emoji="😂">😂</button><button type="button" data-emoji="❤️">❤️</button>
+        <section class="talk" aria-label="Chat and polls">
+          <div class="rail-tabs" id="talk-tabs" role="tablist" aria-label="Chat and polls">
+            <button class="rail-tab" type="button" role="tab" id="tab-chat" aria-controls="panel-chat" aria-selected="true">Chat</button>
+            <button class="rail-tab" type="button" role="tab" id="tab-quiz" aria-controls="panel-quiz" aria-selected="false" tabindex="-1">Quiz &amp; polls<span class="side-badge" id="quiz-open-badge" hidden>1 open</span></button>
+          </div>
+          <div class="chat chat-panel" role="tabpanel" id="panel-chat" aria-labelledby="tab-chat">
+            <p class="section-label"><span class="chat-live">Live chat</span><span class="side">clears after 8 hours</span></p>
+            <ol class="chat-list" id="chat-list" aria-live="polite" hidden></ol>
+            <p class="chat-empty" id="chat-empty">Quiet so far. Guests' messages land here and float over the video.</p>
+            <form class="chat-form" id="chat-form" novalidate>
+              <div class="chat-quick" role="group" aria-label="Quick reactions">
+                <button type="button" data-emoji="🔥">🔥</button><button type="button" data-emoji="🙌">🙌</button><button type="button" data-emoji="💃">💃</button><button type="button" data-emoji="🎉">🎉</button><button type="button" data-emoji="😂">😂</button><button type="button" data-emoji="❤️">❤️</button>
+              </div>
+              <div class="add-row">
+                <input class="add-input" id="chat-input" type="text" maxlength="300" enterkeyhint="send" autocomplete="off" placeholder="Say something" aria-label="Message" />
+                <button class="add-button" type="submit">Send</button>
+              </div>
+              <p class="add-message" id="chat-status" role="status" hidden></p>
+            </form>
+          </div>
+          <div class="quiz" role="tabpanel" id="panel-quiz" aria-labelledby="tab-quiz" hidden>
+            <div class="quiz-scroll">
+              <ul class="poll-entries" id="quiz-open"></ul>
+              <p class="add-message" id="quiz-status" role="status" hidden></p>
+              <p class="upnext-note" id="quiz-empty">Nothing asked yet. Ask the room something, and it shows here and on the video.</p>
+              <div class="quiz-earlier" id="quiz-earlier" hidden>
+                <h3 class="quiz-earlier-title">Earlier tonight</h3>
+                <ul class="poll-entries" id="quiz-earlier-list"></ul>
+              </div>
             </div>
-            <div class="add-row">
-              <input class="add-input" id="chat-input" type="text" maxlength="300" enterkeyhint="send" autocomplete="off" placeholder="Say something" aria-label="Message" />
-              <button class="add-button" type="submit">Send</button>
-            </div>
-            <p class="add-message" id="chat-status" role="status" hidden></p>
             <button class="text-button poll-start" id="poll-start" type="button">Ask the room</button>
-          </form>
+          </div>
         </section>
       </aside>
     </main>
