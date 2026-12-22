@@ -8,6 +8,7 @@ import { attachTabs } from "./tabs.js";
 import { attachTvMode } from "./tv-mode.js";
 import { attachChat, isEmojiOnly, knownPeople, nameTone, shoutOutParts } from "./chat.js";
 import { attachPolls } from "./polls.js";
+import { attachPollScreen } from "./poll-screen.js";
 import { badgeMarks } from "./badges.js";
 import { mentionParts, renderMentionParts } from "./mentions.js";
 import { attachCopyLinkButton, downloadInviteCard, fetchInvite } from "./invite.js";
@@ -1017,8 +1018,11 @@ const polls = attachPolls({
 });
 $("poll-start").addEventListener("click", () => polls.openForm());
 
+const renderPollScreen = attachPollScreen($("poll-screen"));
+
 function applyPolls(list) {
   polls.update(list);
+  renderPollScreen(list);
   // One poll at a time: the button comes back once it closes.
   $("poll-start").hidden = polls.hasOpenPoll();
 }
@@ -1044,7 +1048,8 @@ function applyChat(messages, { announce }) {
   renderChat(messages);
   if (announce) {
     for (const message of messages) {
-      if (!seenMessageIds.has(message.id) && message.seatId !== HOST_SEAT_ID) showChatFloat(message);
+      // A poll shows on the video in its own panel, so its chat line doesn't float as well.
+      if (!seenMessageIds.has(message.id) && message.seatId !== HOST_SEAT_ID && message.kind !== "poll") showChatFloat(message);
     }
   }
   seenMessageIds = new Set(messages.map((message) => message.id));

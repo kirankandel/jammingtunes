@@ -1041,3 +1041,74 @@ a.button-primary:hover,
   padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--rule);
 }
+
+/* The open poll on the video: top right, clear of the chat floats (bottom left) and lyrics
+   (bottom). Same dark backing as the floats so it reads over any video, sized for the far wall. */
+.poll-screen {
+  position: absolute;
+  top: var(--space-5);
+  right: var(--space-5);
+  z-index: 3;
+  width: min(40%, 420px);
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 70%);
+  color: #fff;
+  pointer-events: none;
+  animation: poll-screen-in 300ms var(--ease-out);
+}
+
+.poll-screen-question {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.poll-screen-options {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.poll-screen-option {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: linear-gradient(to right, rgb(255 255 255 / 22%) var(--share, 0%), rgb(255 255 255 / 6%) var(--share, 0%));
+  font-size: 18px;
+}
+
+.poll-screen-option.is-winner {
+  background: linear-gradient(to right, var(--signal) var(--share, 0%), rgb(255 255 255 / 6%) var(--share, 0%));
+  font-weight: 700;
+}
+
+.poll-screen-count {
+  font-family: var(--font-mono);
+}
+
+.poll-screen-note {
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgb(255 255 255 / 75%);
+}
+
+@keyframes poll-screen-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poll-screen {
+    animation: none;
+  }
+}
