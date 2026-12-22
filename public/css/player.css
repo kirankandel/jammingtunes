@@ -61,7 +61,9 @@
 }
 
 /* Screen */
+/* Isolated, so layers over the video never rise above the start screen or dialogs. */
 .screen {
+  isolation: isolate;
   position: relative;
   aspect-ratio: 16 / 9;
   border: 1px solid var(--ink);
