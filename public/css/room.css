@@ -946,6 +946,11 @@ button.track-vote:focus-visible {
   margin-right: var(--space-3);
 }
 
+/* Invite pushes the switch to the right; without it, the switch has to do that itself. */
+.masthead-action[hidden] + .theme-toggle {
+  margin-left: auto;
+}
+
 /* The song's own title is the headline of the card, so its label stays small. */
 .now-card .section-label {
   font-family: var(--font-text);

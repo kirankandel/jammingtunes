@@ -464,6 +464,12 @@ await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, d
 check("Quiz stays open when the screen gets wider", (await shownViews()) === "turn,up-next,quiz-label", await shownViews());
 await ph.ev(`document.querySelector('#side-switch [data-view="chat"]')?.click()`);
 check("a laptop's switch swaps to chat and says a poll is open", (await shownViews()) === "turn,up-next,chat-label" && (await ph.ev(`document.getElementById("quiz-open-badge").checkVisibility()`)) === true, await shownViews());
+// With the shared QR off there's no Invite button beside it, and the add box sits over the middle of the bar.
+const switchOnTop = () => ph.ev(`(()=>{scrollTo(0,0); const b=document.getElementById("theme-toggle"), r=b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2))})()`);
+const withInvite = await switchOnTop();
+await deck.ev(`document.getElementById("qr-toggle").click()`); await Bun.sleep(600);
+check("a guest on a laptop can reach the colour switch with and without Invite", withInvite === true && (await ph.ev(`document.getElementById("invite-open").hidden`)) === true && (await switchOnTop()) === true);
+await deck.ev(`document.getElementById("qr-toggle").click()`); await Bun.sleep(600);
 await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await openView("quiz"); await Bun.sleep(300);
 await host("POST", `/api/host/poll/${(await guestPoll.json()).poll.id}/close`);
 await deck.ev(`document.getElementById("guest-polls-toggle").click()`); await Bun.sleep(400);
