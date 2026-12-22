@@ -161,6 +161,20 @@
 }
 
 /* Tracklist — numbered like the back of a sleeve */
+.round-heading {
+  padding: var(--space-5) 0 var(--space-1);
+}
+
+.round-heading:first-child {
+  padding-top: var(--space-3);
+}
+
+.round-heading h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .track {
   display: grid;
   grid-template-columns: 28px 72px minmax(0, 1fr) auto;

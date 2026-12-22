@@ -7,6 +7,7 @@ import { displayTitle } from "./titles.js";
 import { formatTime } from "./format-time.js";
 import { createUndoableRemoval } from "./undo.js";
 import { renderKeyed } from "./keyed-list.js";
+import { groupByRound } from "./rounds.js";
 import { attachPositionMoves, positionInput } from "./move-position.js";
 import { attachSwapButtons, swapButton } from "./swap-button.js";
 import { attachHistory } from "./history.js";
@@ -156,7 +157,7 @@ function renderRoom(serverRoom) {
   queuedVideoIds = new Set([...room.queue.map((track) => track.videoId), ...(room.nowPlaying ? [room.nowPlaying.track.videoId] : [])]);
   renderHistory(room.history ?? [], queuedVideoIds, room.nowPlaying?.track.videoId ?? null);
   renderQueueOrderChip(room.queueOrder ?? "fair");
-  renderQueue(room.queue, room.badges ?? {}, room.queueOrder ?? "fair");
+  renderQueue(room.queue, room.badges ?? {}, room.queueOrder ?? "fair", room.nowPlaying?.track.addedBy.seatId ?? null);
   renderNowPlaying(room.nowPlaying, room.badges ?? {});
   renderLyrics(room.lyrics ?? null);
   renderYourTurn(room);
@@ -233,18 +234,30 @@ function renderQueueOrderChip(order) {
   chip.hidden = false;
 }
 
-function renderQueue(queue, badges, order) {
+function renderQueue(queue, badges, order, playingSeatId) {
   // The songs this person can move, in order: a rearranging co-host's is the whole queue, otherwise
   // their own, except while voting, when the room's votes set the order.
   const movable = queue
     .filter((track) => rearranging || (!VOTE_ORDERS.has(order) && track.addedBy.seatId === mySeatId))
     .map((track) => track.id);
-  renderKeyed(tracksEl, queue, {
-    key: (track) => track.id,
-    signature: (track, index) => [track, index, movable.indexOf(track.id), movable.length, rearranging, mySeatId, badges[track.addedBy.seatId], order, mySavedSongs > 0],
-    render: (track, index) => renderTrack(track, index, movable, badges[track.addedBy.seatId], order),
+  const positions = new Map(queue.map((track, index) => [track.id, index]));
+  const rows = groupByRound(queue, playingSeatId, order).flatMap(({ title, tracks }) => [
+    ...(title ? [{ heading: title }] : []),
+    ...tracks.map((track) => ({ track, index: positions.get(track.id) })),
+  ]);
+  renderKeyed(tracksEl, rows, {
+    key: ({ heading, track }) => heading ?? track.id,
+    signature: ({ heading, track, index }) => heading ?? [track, index, movable.indexOf(track.id), movable.length, rearranging, mySeatId, badges[track.addedBy.seatId], order, mySavedSongs > 0],
+    render: ({ heading, track, index }) =>
+      heading ? renderRoundHeading(heading) : renderTrack(track, index, movable, badges[track.addedBy.seatId], order),
   });
   trackCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
+}
+
+function renderRoundHeading(title) {
+  const item = element("li", "round-heading");
+  item.append(element("h3", "", title));
+  return item;
 }
 
 function renderTrack(track, index, movable, ownerBadges, order) {
