@@ -3,13 +3,18 @@
 const ROUND_TITLES = ["This round", "Next round", "Later"];
 const ROUND_ORDERS = new Set(["fair", "vote"]);
 
+/** Whether people take turns in this order, one song each per round. */
+export function hasRounds(order) {
+  return ROUND_ORDERS.has(order);
+}
+
 /**
  * Counts rounds the way server/queue.ts does: the playing song is its owner's turn for this round.
  * The groups always follow play order, so a song the host moved never sits under an earlier heading.
  */
 export function groupByRound(queue, playingSeatId, order) {
   if (queue.length === 0) return [];
-  if (!ROUND_ORDERS.has(order)) return [{ title: null, tracks: [...queue] }];
+  if (!hasRounds(order)) return [{ title: null, tracks: [...queue] }];
 
   const songsSoFar = new Map(playingSeatId ? [[playingSeatId, 1]] : []);
   const groups = [];

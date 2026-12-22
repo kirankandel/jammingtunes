@@ -7,7 +7,8 @@ import { displayTitle } from "./titles.js";
 import { formatTime } from "./format-time.js";
 import { createUndoableRemoval } from "./undo.js";
 import { renderKeyed } from "./keyed-list.js";
-import { groupByRound } from "./rounds.js";
+import { groupByRound, hasRounds } from "./rounds.js";
+import { describeTurn } from "./turn.js";
 import { attachPositionMoves, positionInput } from "./move-position.js";
 import { attachSwapButtons, swapButton } from "./swap-button.js";
 import { attachHistory } from "./history.js";
@@ -22,6 +23,9 @@ const RECONNECT_MAX_MS = 8000;
 const statusEl = document.getElementById("status");
 const statusLabel = document.getElementById("status-label");
 const guestName = document.getElementById("guest-name");
+const turnBanner = document.getElementById("turn");
+const turnTitle = document.getElementById("turn-title");
+const turnDetail = document.getElementById("turn-detail");
 const movedOverlay = document.getElementById("moved");
 const tracksEl = document.getElementById("tracks");
 const trackCount = document.getElementById("track-count");
@@ -160,7 +164,7 @@ function renderRoom(serverRoom) {
   renderQueue(room.queue, room.badges ?? {}, room.queueOrder ?? "fair", room.nowPlaying?.track.addedBy.seatId ?? null);
   renderNowPlaying(room.nowPlaying, room.badges ?? {});
   renderLyrics(room.lyrics ?? null);
-  renderYourTurn(room);
+  renderTurn(room);
   renderSkipVote(room);
   renderAskHost(room);
   renderOnline(room.online ?? [], room.badges ?? {});
@@ -232,6 +236,7 @@ function renderQueueOrderChip(order) {
   const chip = document.getElementById("queue-order-chip");
   chip.textContent = QUEUE_ORDER_CHIPS[order] ?? QUEUE_ORDER_CHIPS.fair;
   chip.hidden = false;
+  document.getElementById("fair-note").hidden = !hasRounds(order);
 }
 
 function renderQueue(queue, badges, order, playingSeatId) {
@@ -770,28 +775,18 @@ setInterval(tickProgress, 1000);
 checkIn();
 connect();
 
-// Where the guest's next song stands. The fair queue is the point of the room, so each guest
-// should see it working for them: "plays after 2 tracks", then "up next", then "now playing".
-function yourTurnText(room) {
-  if (!mySeatId) return null;
-  if (room.nowPlaying?.track.addedBy.seatId === mySeatId) return "Now playing your pick.";
-  const ahead = room.queue.findIndex((track) => track.addedBy.seatId === mySeatId);
-  if (ahead === -1) return null;
-  if (ahead === 0) return "Your song is up next.";
-  return `Your next song plays after ${ahead} ${ahead === 1 ? "track" : "tracks"}.`;
-}
-
-function renderYourTurn(room) {
-  const line = document.getElementById("your-turn");
-  const text = yourTurnText(room);
-  line.hidden = !text;
-  if (!text || line.textContent === text) return;
-  line.textContent = text;
-  line.dataset.playing = String(text.startsWith("Now playing"));
+// The fair queue is the point of the room, so each guest should see it working for them.
+// Announced to screen readers, so it is only touched when the words change.
+function renderTurn(room) {
+  const turn = describeTurn(room, mySeatId);
+  if (turnTitle.textContent === turn.title && turnDetail.textContent === turn.detail) return;
+  turnBanner.dataset.state = turn.state;
+  turnTitle.textContent = turn.title;
+  turnDetail.textContent = turn.detail;
   // Restart the arrival animation so each change is noticed.
-  line.classList.remove("is-new");
-  void line.offsetWidth;
-  line.classList.add("is-new");
+  turnBanner.classList.remove("is-new");
+  void turnBanner.offsetWidth;
+  turnBanner.classList.add("is-new");
 }
 
 // Matches the reaction-burst animation in room.css.

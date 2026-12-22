@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { groupByRound } from "../public/js/rounds.js";
+import { groupByRound, hasRounds } from "../public/js/rounds.js";
 
 const song = (id: string, seatId: string) => ({ id, addedBy: { seatId } });
 const titlesAndIds = (groups: ReturnType<typeof groupByRound<ReturnType<typeof song>>>) =>
@@ -49,4 +49,13 @@ describe("groupByRound", () => {
   test.each(["fair", "open"] as const)("an empty queue has no groups in %s order", (order) => {
     expect(groupByRound([], "emma", order)).toEqual([]);
   });
+});
+
+test.each([
+  ["fair", true],
+  ["vote", true],
+  ["top", false],
+  ["open", false],
+] as const)("%s order has rounds: %p", (order, expected) => {
+  expect(hasRounds(order)).toBe(expected);
 });
