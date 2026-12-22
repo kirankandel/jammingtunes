@@ -151,6 +151,12 @@ export class SessionStore {
     this.#dropExpired();
   }
 
+  /** Whether the seat this token was given for is still held with it. */
+  isSeated(tokenHash: string): boolean {
+    const session = this.#byTokenHash.get(tokenHash);
+    return session !== undefined && !this.#isExpired(session);
+  }
+
   // Marks the seat as active, extending its lifetime. Returns false if it had already expired.
   touch(session: Session): boolean {
     if (this.#isExpired(session)) return false;

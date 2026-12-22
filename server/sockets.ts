@@ -16,7 +16,7 @@ import type { Badge } from "./shout-outs";
 
 export type SocketData = { role: "guest"; tokenHash: string; seatId: string; name: string } | { role: "player" }
   // The deck open on another device by someone acting as host: every control, but no music.
-  | { role: "remote-deck"; seatId: string };
+  | { role: "remote-deck"; seatId: string; tokenHash: string };
 
 export interface RoomState {
   queue: readonly QueuedTrack[];
@@ -128,6 +128,15 @@ export class SocketRegistry {
       if (socket.data.role !== "remote-deck" || socket.data.seatId !== seatId) continue;
       this.#remoteDecks.delete(socket);
       kick(socket, "hosting-ended");
+    }
+  }
+
+  /** Hangs up on decks whose seat was taken over or expired; their page then asks again who it is. */
+  closeUnseatedDecks(isSeated: (tokenHash: string) => boolean): void {
+    for (const socket of this.#remoteDecks) {
+      if (socket.data.role !== "remote-deck" || isSeated(socket.data.tokenHash)) continue;
+      this.#remoteDecks.delete(socket);
+      socket.close();
     }
   }
 

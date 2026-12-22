@@ -45,7 +45,7 @@ export function serveOn(app: App, port: number) {
 
       if (pathname === "/ws/player") {
         if (!actsAsHost(context)) return new Response("Only the host can open the deck", { status: 403 });
-        const data: SocketData = isHostRequest(request, ip) ? { role: "player" } : { role: "remote-deck", seatId: session!.seatId };
+        const data: SocketData = isHostRequest(request, ip) ? { role: "player" } : { role: "remote-deck", seatId: session!.seatId, tokenHash: session!.tokenHash };
         return server.upgrade(request, { data }) ? undefined : new Response("Expected a WebSocket", { status: 426 });
       }
 
@@ -73,7 +73,7 @@ export function serveOn(app: App, port: number) {
       message(socket, raw) {
         const { data } = socket;
         if (data.role === "guest") return;
-        if (data.role === "player" ? !app.sockets.isActivePlayer(socket) : !app.hosts.has(data.seatId)) return;
+        if (data.role === "player" ? !app.sockets.isActivePlayer(socket) : !app.isHostDeck(data)) return;
 
         const command = parsePlayerCommand(raw);
         if (!command) {

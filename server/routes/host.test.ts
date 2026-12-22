@@ -313,6 +313,21 @@ describe("people made hosts", () => {
     expect(app.roomState().hosts).toEqual([]);
   });
 
+  test("an open deck is closed once someone else has the seat's address", async () => {
+    const olivia = await joinWithNewInvite("Olivia", "192.168.1.60");
+    await makeHost(olivia.session);
+    const deck = { seatId: olivia.session.seatId, tokenHash: olivia.session.tokenHash };
+    let isClosed = false;
+    const socket = { data: { role: "remote-deck", ...deck }, send: () => {}, close: () => (isClosed = true) };
+    app.sockets.attachRemoteDeck(socket as never, { accessCode: "", joinUrls: [] }, app.roomState(), []);
+    expect(app.isHostDeck(deck)).toBe(true);
+
+    await joinWithNewInvite("Noah", "192.168.1.60");
+    expect(isClosed).toBe(true);
+    expect(app.isHostDeck(deck)).toBe(false);
+    expect(app.sockets.remoteDeckSeats().size).toBe(0);
+  });
+
   test("hosts last through a restart", async () => {
     await makeHost(emma);
     app.saver.flush();

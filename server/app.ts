@@ -192,6 +192,15 @@ export class App {
     else this.removeHost(session.seatId);
   }
 
+  /** Whether an open deck on another device still belongs to a seated host. */
+  isHostDeck(deck: { seatId: string; tokenHash: string }): boolean {
+    return this.hosts.includes(deck) && this.sessions.isSeated(deck.tokenHash);
+  }
+
+  #closeUnseatedDecks(): void {
+    this.sockets.closeUnseatedDecks((tokenHash) => this.sessions.isSeated(tokenHash));
+  }
+
   /** Tells every deck who has one open on another device. */
   pushActingHosts = (): void => {
     const open = this.sockets.remoteDeckSeats();
@@ -264,6 +273,7 @@ export class App {
   // Seats or invites changed: the deck's invite list needs refreshing and the session saving.
   onSessionsChanged = (): void => {
     this.#lastListSizes = this.#listSizes();
+    this.#closeUnseatedDecks();
     this.sockets.sendToDecks({ type: "invites", invites: listInviteViews(this.sessions, this.hostInviteBaseUrl()) });
     this.pushPeople();
     this.saver.schedule();
@@ -497,6 +507,7 @@ export class App {
   startExpiryCheck(): void {
     setInterval(() => {
       if (this.#listSizes() !== this.#lastListSizes) this.onSessionsChanged();
+      this.#closeUnseatedDecks();
       if (this.chat.prune()) this.publishChat();
       if (this.asks.prune()) this.pushAsks();
       this.#closeExpiredPolls();
