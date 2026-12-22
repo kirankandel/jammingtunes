@@ -14,6 +14,7 @@ const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute:
  * @param {{
  *   startUrl: string,
  *   voteUrl: (pollId: string) => string,
+ *   nextUrl: (quizId: string) => string,
  *   closeUrl: (pollId: string) => string,
  *   linkBase: () => string,
  *   mySeatId: () => string | null,
@@ -21,7 +22,7 @@ const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute:
  *   onOpen: (pollId: string) => void,
  * }} options  linkBase: this app's address as other people's phones can open it. onOpen: brings the poll into view in the section.
  */
-export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, mySeatId, onError, onOpen }) {
+export function attachPolls({ startUrl, voteUrl, nextUrl, closeUrl, linkBase, mySeatId, onError, onOpen }) {
   /** @type {Map<string, any>} */
   let polls = new Map();
   const openForm = attachAskForm(startUrl);
@@ -29,6 +30,8 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, mySeatId, o
   document.addEventListener("click", (event) => {
     const vote = event.target.closest("button[data-poll-vote]");
     if (vote) return send(voteUrl(vote.dataset.pollVote), { option: Number(vote.dataset.option), ...(vote.dataset.question && { question: Number(vote.dataset.question) }) }, vote);
+    const next = event.target.closest("button[data-poll-next]");
+    if (next) return send(nextUrl(next.dataset.pollNext), { question: Number(next.dataset.question) }, next);
     const close = event.target.closest("button[data-poll-close]");
     if (close) return send(closeUrl(close.dataset.pollClose), null, close);
     const copy = event.target.closest("button[data-poll-copy]");
@@ -108,5 +111,10 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, mySeatId, o
     return [...polls.values()].some((poll) => !poll.closed);
   }
 
-  return { renderPollMessage, update, openForm, hasOpenPoll };
+  /** An open quiz runs for hours, so it doesn't stop anything else being asked. */
+  function canAsk() {
+    return [...polls.values()].every((poll) => poll.closed || poll.kind === "open-quiz");
+  }
+
+  return { renderPollMessage, update, openForm, hasOpenPoll, canAsk };
 }

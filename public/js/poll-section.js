@@ -2,6 +2,7 @@
 // Every vote in the room re-sends the polls, so cards that haven't changed are kept, and an
 // expanded result, keyboard focus and a link's glow all survive the ones that have.
 import { renderKeyed } from "./keyed-list.js";
+import { openQuizCard } from "./open-quiz-card.js";
 import { pollCard } from "./poll-card.js";
 import { summarisePoll } from "./poll-summary.js";
 import { quizCard } from "./quiz-card.js";
@@ -30,7 +31,7 @@ export function attachPollSection({ openList, earlier, earlierList, empty, canCl
     const open = polls.filter((poll) => !poll.closed);
     const closed = polls.filter((poll) => poll.closed).reverse();
     // Whoever was watching a quiz wants to see who won, not go looking for it.
-    for (const poll of closed) if (poll.kind === "quiz" && openList.querySelector(`[data-key="${poll.id}"]`)) expanded.add(poll.id);
+    for (const poll of closed) if (poll.kind.endsWith("quiz") && openList.querySelector(`[data-key="${poll.id}"]`)) expanded.add(poll.id);
     const key = (poll) => poll.id;
     renderKeyed(openList, open, { key, signature: (poll) => [poll, canClose()], render: openEntry });
     renderKeyed(earlierList, closed, { key, signature: (poll) => poll, render: earlierEntry });
@@ -64,9 +65,15 @@ export function attachPollSection({ openList, earlier, earlierList, empty, canCl
   }
 
   function card(poll) {
-    const element = poll.kind === "quiz" ? quizCard(poll, { canClose: canClose() }) : pollCard(sharedScreen && !poll.closed ? { ...poll, answer: null } : poll, { canClose: canClose() });
+    const element = cardFor(poll);
     if (lit?.pollId === poll.id) light(element);
     return element;
+  }
+
+  function cardFor(poll) {
+    if (poll.kind === "open-quiz") return openQuizCard(poll, { canClose: canClose(), sharedScreen });
+    if (poll.kind === "quiz") return quizCard(poll, { canClose: canClose() });
+    return pollCard(sharedScreen && !poll.closed ? { ...poll, answer: null } : poll, { canClose: canClose() });
   }
 
   function light(element) {

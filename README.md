@@ -108,21 +108,28 @@ highlighted.
 ## Quiz & polls
 
 **Ask the room** starts one of three things. The host and co-hosts always can, and guests can too if
-the host allows it. Only one is open at a time. It shows over the host's video and in everyone's
+the host allows it. Only one is open at a time, apart from an open quiz (below). It shows over the host's video and in everyone's
 **Quiz & polls** section, with the earlier ones listed below it.
 
 - **Poll:** people can change their vote until it closes.
 - **Question:** one option is right, with an optional explanation. Each person's first answer is
   final, and they see straight away whether it was right. The video shows the answer when the
   question closes.
-- **Quiz:** 2 to 10 questions in a row, with 10, 20 or 30 seconds for each.
+- **Quiz:** 2 to 10 questions in a row, with 10, 15, 20 or 30 seconds for each. Play it live, everyone
+  together, or leave it open for people to play when they like.
 
 <p align="center"><img src="docs/screenshots/quiz.png" alt="A quiz on a guest's phone: the right answer marked, how the room answered, and the points so far" width="280"></p>
 
-In a quiz, a right answer is worth one point, and a tie goes to whoever answered faster. The answer
+In a live quiz, a right answer is worth one point, and a tie goes to whoever answered faster. The answer
 shows to everyone at once when the time is up, or as soon as everyone online has answered. Whoever
 wrote the quiz can't play it. The host or a co-host can end it early, and the points so far count.
-A quiz that's still running when the app closes isn't kept.
+A live quiz that's still running when the app closes isn't kept.
+
+An **open quiz** stays open for 30 minutes, 1 hour, 2 hours, or until someone closes it. Each person
+starts when they like and gets one try. Their clock starts when a question shows on their screen, and
+they can take a break between questions. They see their score at the end, but who won and the right
+answers stay hidden until the quiz closes. Polls, questions and a live quiz can run alongside it, and
+it's kept if the app restarts.
 
 **Copy link** on any of them gives a link that opens the room there. It doesn't include the session
 code, so people who aren't in yet still join the usual way first.

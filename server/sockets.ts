@@ -1,6 +1,7 @@
 import type { BackgroundView } from "./background";
 import type { ChatMessage } from "./chat";
 import type { PollView } from "./polls";
+import type { OpenQuizView } from "./open-quiz";
 import type { QuizView } from "./quiz";
 import type { Reaction, ReactionTallyView } from "./reactions";
 import type { SkipVoteView } from "./skip-votes";
@@ -84,7 +85,7 @@ export type ServerMessage =
   | { type: "everyone-saved"; lists: SavedList[] }
   // Per person, because each view carries only that person's own vote. now: for counting down a quiz
   // on phones whose clocks differ.
-  | { type: "polls"; polls: (PollView | QuizView)[]; now: number };
+  | { type: "polls"; polls: (PollView | QuizView | OpenQuizView)[]; now: number };
 
 // "removed" covers both kick and ban: the guest isn't told which, so a ban isn't advertised.
 export type KickReason = "taken-over" | "revoked" | "session-ended" | "removed" | "hosting-ended";

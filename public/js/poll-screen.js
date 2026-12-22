@@ -1,7 +1,8 @@
 // The open poll on the video, for the room to read from across it: the question, live bars, and a
 // nudge to vote from a phone. When it closes, the result stays up briefly, then the panel goes.
 // A question shows only how many have answered until it closes, even if the host has answered it:
-// this is the whole room's screen.
+// this is the whole room's screen. An open quiz is there for hours, so it's a small card, shown when
+// nothing else is, and never its questions.
 
 import { lettered, quizHeadline } from "./poll-summary.js";
 import { countdown } from "./quiz-clock.js";
@@ -11,29 +12,48 @@ const RESULT_SHOWN_MS = 12_000;
 const QUIZ_RESULT_SHOWN_MS = 25_000;
 const PLACES_SHOWN = 5;
 
+const line = (className, text = "") => Object.assign(document.createElement("p"), { className, textContent: text });
+
 /** @param {HTMLElement} layer */
 export function attachPollScreen(layer) {
   let shownId = null;
   let hideTimer = null;
+  let latest = [];
+  // The open quiz still running, so its scores show once it closes, even if a poll was up at the time.
+  let runningQuizId = null;
 
   /** @param {Array<any>} polls  the deck's poll views, oldest first */
   return function renderPollScreen(polls) {
-    const open = polls.find((poll) => !poll.closed);
+    latest = polls;
+    runningQuizId = polls.find((poll) => poll.kind === "open-quiz" && !poll.closed)?.id ?? runningQuizId;
+    const open = polls.find((poll) => !poll.closed && poll.kind !== "open-quiz");
     if (open) return show(open);
     const justClosed = shownId && polls.find((poll) => poll.id === shownId && poll.closed);
-    if (!justClosed) return hide();
+    if (!justClosed) return showOpenQuiz();
     // Votes can't change once closed, so a later update leaves the result and its timer alone.
-    if (layer.dataset.state === "closed") return;
-    show(justClosed);
-    hideTimer = setTimeout(hide, justClosed.kind === "quiz" ? QUIZ_RESULT_SHOWN_MS : RESULT_SHOWN_MS);
+    if (layer.dataset.state !== "closed") showResult(justClosed);
   };
+
+  function showResult(poll) {
+    show(poll);
+    if (poll.id === runningQuizId) runningQuizId = null;
+    hideTimer = setTimeout(showOpenQuiz, poll.kind === "poll" || poll.kind === "question" ? RESULT_SHOWN_MS : QUIZ_RESULT_SHOWN_MS);
+  }
+
+  function showOpenQuiz() {
+    const quiz = latest.find((poll) => poll.id === runningQuizId);
+    if (!quiz) return hide();
+    return quiz.closed ? showResult(quiz) : show(quiz);
+  }
 
   function show(poll) {
     clearTimeout(hideTimer);
     shownId = poll.id;
     layer.dataset.state = poll.closed ? "closed" : "open";
+    layer.classList.toggle("is-small", poll.kind === "open-quiz" && !poll.closed);
     layer.hidden = false;
-    if (poll.kind === "quiz") return layer.replaceChildren(...quizParts(poll));
+    if (poll.kind === "open-quiz" && !poll.closed) return layer.replaceChildren(...openQuizParts(poll));
+    if (poll.kind.endsWith("quiz")) return layer.replaceChildren(...quizParts(poll));
     const top = Math.max(...poll.options.map((option) => option.votes));
     const question = Object.assign(document.createElement("p"), { className: "poll-screen-question", textContent: poll.question });
     const options = document.createElement("ol");
@@ -47,8 +67,13 @@ export function attachPollScreen(layer) {
     layer.replaceChildren(question, options, ...(why ? [Object.assign(document.createElement("p"), { className: "poll-screen-why", textContent: why })] : []), note);
   }
 
+  function openQuizParts(quiz) {
+    const note = line("poll-screen-note", `${quiz.finished} finished`);
+    if (quiz.closesAt !== null) note.append(" · ", countdown({ phase: "closing", endsAt: quiz.closesAt }));
+    return [line("poll-screen-question", quiz.question), note];
+  }
+
   function quizParts(quiz) {
-    const line = (className, text = "") => Object.assign(document.createElement("p"), { className, textContent: text });
     const list = Object.assign(document.createElement("ol"), { className: "poll-screen-options" });
     if (quiz.closed) {
       list.append(...quiz.standings.slice(0, PLACES_SHOWN).map((entry, index) => standingRow(entry, index)));

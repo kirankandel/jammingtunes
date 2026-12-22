@@ -1,5 +1,5 @@
 import { handlePostMessage, handleRemoveMessage } from "../chat-api";
-import { handleClosePoll, handleStartPoll, handleVote } from "../poll-api";
+import { handleClosePoll, handleNextQuestion, handleStartPoll, handleVote } from "../poll-api";
 import { handleCreateInvite, handleRevokeInvite, listInviteViews } from "../host-api";
 import { actsAsHost, cohostRefusal } from "../host-access";
 import { withoutDeviceDetails } from "../people-api";
@@ -26,6 +26,7 @@ const HOST_TRACK_MOVE_PATH = /^\/api\/host\/queue\/([\w-]+)\/move$/;
 const HOST_TRACK_UNPIN_PATH = /^\/api\/host\/queue\/([\w-]+)\/unpin$/;
 // The host's own saved list; co-hosts have their own, through the guest routes.
 const HOST_POLL_VOTE_PATH = /^\/api\/host\/poll\/([\w-]+)\/vote$/;
+const HOST_POLL_NEXT_PATH = /^\/api\/host\/poll\/([\w-]+)\/next$/;
 const HOST_POLL_CLOSE_PATH = /^\/api\/host\/poll\/([\w-]+)\/close$/;
 const HOST_SAVED_PATH = /^\/api\/host\/saved\/([\w-]+)$/;
 const HOST_SAVED_MOVE_PATH = /^\/api\/host\/saved\/([\w-]+)\/move$/;
@@ -110,6 +111,8 @@ export function hostRoutes(context: RequestContext): Promise<Response> | Respons
   if (pathname === "/api/host/poll" && method === "POST") return handleStartPoll(request, HOST_IDENTITY, app);
   const pollVoteId = HOST_POLL_VOTE_PATH.exec(pathname)?.[1];
   if (pollVoteId && method === "POST") return handleVote(request, pollVoteId, HOST_IDENTITY, app);
+  const pollNextId = HOST_POLL_NEXT_PATH.exec(pathname)?.[1];
+  if (pollNextId && method === "POST") return handleNextQuestion(request, pollNextId, HOST_IDENTITY, app);
   const pollCloseId = HOST_POLL_CLOSE_PATH.exec(pathname)?.[1];
   if (pollCloseId && method === "POST") return handleClosePoll(pollCloseId, app);
 

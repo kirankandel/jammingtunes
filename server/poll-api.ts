@@ -11,7 +11,8 @@ import {
   type PollInput,
   type VoteResult,
 } from "./polls";
-import { MAX_QUIZ_QUESTIONS, MIN_QUIZ_QUESTIONS, type QuizFailure, type QuizInput } from "./quiz";
+import type { OpenQuizCreateResult } from "./open-quiz";
+import { MAX_QUIZ_QUESTIONS, MIN_QUIZ_QUESTIONS, type QuizAnswerResult, type QuizCreateResult, type QuizFailure, type QuizInput } from "./quiz";
 
 const CREATE_FAILURES: Record<CreateFailure, { status: number; message: string }> = {
   "invalid-question": { status: 400, message: `Ask a question of up to ${MAX_QUESTION_LENGTH} characters.` },
@@ -48,10 +49,11 @@ function readPollInput(body: unknown): PollInput | null {
   return { question, options, minutes, answer };
 }
 
-const QUIZ_FAILURES: Record<QuizFailure, (index?: number) => { status: number; message: string }> = {
+const QUIZ_FAILURES: Record<QuizFailure | "invalid-minutes", (index?: number) => { status: number; message: string }> = {
   "invalid-count": () => ({ status: 400, message: `A quiz has ${MIN_QUIZ_QUESTIONS} to ${MAX_QUIZ_QUESTIONS} questions.` }),
   "invalid-seconds": () => ({ status: 400, message: "Choose how long each question gets." }),
   "invalid-quiz-question": (index = 0) => ({ status: 400, message: `Question ${index + 1} needs its text, ${MIN_OPTIONS} to ${MAX_OPTIONS} different options, and the right one marked.` }),
+  "invalid-minutes": () => ({ status: 400, message: "Choose how long the quiz stays open." }),
   "one-open": () => CREATE_FAILURES["one-open"],
 };
 
@@ -65,9 +67,16 @@ function readQuizInput(body: { questions: unknown; seconds?: unknown }): QuizInp
   return questions.every((question) => question !== null) ? { questions, seconds: body.seconds } : null;
 }
 
-function startQuiz(input: QuizInput | null, author: { seatId: string; name: string }, app: App): Response {
+// With "minutes" it's an open quiz, played whenever people like; without, everyone plays together now.
+function startQuiz(body: { questions: unknown; minutes?: unknown }, author: { seatId: string; name: string }, app: App): Response {
+  const input = readQuizInput(body);
   if (!input) return Response.json({ error: "Send the questions, each with its options and right answer, and the seconds for each." }, { status: 400 });
-  const result = app.startQuiz(author, input);
+  const { minutes } = body;
+  if (minutes === undefined) return quizResponse(app.startQuiz(author, input));
+  return quizResponse(minutes === null || typeof minutes === "number" ? app.startOpenQuiz(author, { ...input, minutes }) : { ok: false, reason: "invalid-minutes" });
+}
+
+function quizResponse(result: QuizCreateResult | OpenQuizCreateResult): Response {
   if (!result.ok) {
     const { status, message } = QUIZ_FAILURES[result.reason](result.index);
     return Response.json({ error: message, reason: result.reason, index: result.index }, { status });
@@ -77,7 +86,7 @@ function startQuiz(input: QuizInput | null, author: { seatId: string; name: stri
 
 export async function handleStartPoll(request: Request, author: { seatId: string; name: string }, app: App): Promise<Response> {
   const body: unknown = await request.json().catch(() => null);
-  if (body && typeof body === "object" && "questions" in body) return startQuiz(readQuizInput(body), author, app);
+  if (body && typeof body === "object" && "questions" in body) return startQuiz(body, author, app);
   const input = readPollInput(body);
   if (!input) return Response.json({ error: "Send a question, its options and how long it stays open." }, { status: 400 });
   const result = app.startPoll(author, input);
@@ -90,7 +99,7 @@ export async function handleStartPoll(request: Request, author: { seatId: string
 
 export async function handleVote(request: Request, pollId: string, person: { seatId: string; name: string }, app: App): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { option?: unknown; question?: unknown } | null;
-  if (app.quizzes.has(pollId)) return answerQuiz(body, pollId, person, app);
+  if (app.quizzes.has(pollId) || app.openQuizzes.has(pollId)) return answerQuiz(body, pollId, person, app);
   const result = typeof body?.option === "number" ? app.polls.vote(pollId, person.seatId, body.option) : "unavailable";
   if (result !== "counted") return Response.json({ error: VOTE_FAILURES[result], reason: result }, { status: 409 });
   app.publishPolls();
@@ -99,10 +108,25 @@ export async function handleVote(request: Request, pollId: string, person: { sea
 
 function answerQuiz(body: { option?: unknown; question?: unknown } | null, quizId: string, person: { seatId: string; name: string }, app: App): Response {
   const { option, question } = body ?? {};
-  const result = typeof option === "number" && typeof question === "number" ? app.quizzes.answer(quizId, person, question, option) : "unavailable";
+  const quizzes = app.openQuizzes.has(quizId) ? app.openQuizzes : app.quizzes;
+  const result = typeof option === "number" && typeof question === "number" ? quizzes.answer(quizId, person, question, option) : "unavailable";
+  if (result === "counted" && quizzes === app.openQuizzes) app.updateOpenQuiz();
+  else if (result === "counted") app.updateQuiz();
+  return answerResponse(result);
+}
+
+/** Shows this person the next question of an open quiz. question: which one, so a double tap can't skip one. */
+export async function handleNextQuestion(request: Request, quizId: string, person: { seatId: string; name: string }, app: App): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { question?: unknown } | null;
+  const result = typeof body?.question === "number" ? app.openQuizzes.showNext(quizId, person, body.question) : "unavailable";
+  if (result === "unavailable") return Response.json({ error: "That question isn't available any more.", reason: result }, { status: 409 });
+  if (result === "counted") app.updateOpenQuiz();
+  return answerResponse(result);
+}
+
+function answerResponse(result: QuizAnswerResult): Response {
   if (result === "unavailable") return Response.json({ error: "Time's up for that question.", reason: result }, { status: 409 });
   if (result !== "counted") return Response.json({ error: VOTE_FAILURES[result], reason: result }, { status: 409 });
-  app.updateQuiz();
   return new Response(null, { status: 204 });
 }
 

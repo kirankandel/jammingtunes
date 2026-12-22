@@ -1174,7 +1174,7 @@
 }
 
 /* The line above it already asks the question. */
-.poll-earlier .poll-question {
+.poll-earlier .poll > .poll-question {
   display: none;
 }
 
@@ -1256,6 +1256,15 @@
 .quiz-points {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.quiz-next {
+  width: 100%;
+  margin-top: var(--space-3);
+}
+
+.quiz-review {
+  padding-top: var(--space-4);
 }
 
 .quiz-more > summary {

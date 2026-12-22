@@ -45,14 +45,14 @@ function notes(quiz, asked) {
   return quiz.myVote === null ? [] : [note("Answered. You'll see if it's right when time's up.")];
 }
 
-function progress(quiz) {
+export function progress(quiz) {
   const dots = element("div", ["quiz-dots"]);
   dots.setAttribute("aria-hidden", "true");
   dots.append(...Array.from({ length: quiz.count }, (_, index) => element("i", [index < quiz.index && "is-done", index === quiz.index && "is-now"])));
   return dots;
 }
 
-function results(quiz) {
+export function results(quiz) {
   const rows = quiz.standings.map(standingRow);
   const list = element("ol", ["quiz-standings"]);
   list.append(...rows.slice(0, TOP_PLACES));

@@ -18,10 +18,22 @@ const DURATIONS = [
 const DEFAULT_DURATION = "5";
 const QUESTION_TIMES = [
   { label: "10 seconds", value: "10" },
+  { label: "15 seconds", value: "15" },
   { label: "20 seconds", value: "20" },
   { label: "30 seconds", value: "30" },
 ];
 const DEFAULT_QUESTION_TIME = "20";
+// Nobody is watching someone who plays alone, so there's less time to look the answer up.
+const DEFAULT_OPEN_QUESTION_TIME = "15";
+const LIVE = "live";
+const UNTIL_CLOSED = "until-closed";
+const QUIZ_TIMINGS = [
+  { label: "Live, all together", value: LIVE },
+  { label: "Within 30 minutes", value: "30" },
+  { label: "Within 1 hour", value: "60" },
+  { label: "Within 2 hours", value: "120" },
+  { label: "Until it's closed", value: UNTIL_CLOSED },
+];
 
 const KINDS = {
   poll: { submit: "Start poll", placeholder: "What should we play next?" },
@@ -60,6 +72,7 @@ function buildForm(startUrl) {
   const options = Array.from({ length: MAX_OPTIONS }, (_, i) => optionField(i));
   const explanation = field("Why it's right (optional)", { maxLength: MAX_EXPLANATION_LENGTH, placeholder: "Shown with the answer" });
   const duration = choice("Open for", DURATIONS, DEFAULT_DURATION);
+  const timing = choice("When people play", QUIZ_TIMINGS, LIVE);
   const questionTime = choice("Time for each question", QUESTION_TIMES, DEFAULT_QUESTION_TIME);
   const status = Object.assign(document.createElement("p"), { className: "add-message", hidden: true });
   status.setAttribute("role", "status");
@@ -69,7 +82,7 @@ function buildForm(startUrl) {
   const cancel = Object.assign(document.createElement("button"), { type: "button", className: "invite-button", textContent: "Cancel" });
   const submit = Object.assign(document.createElement("button"), { type: "submit", className: "invite-button invite-button-primary" });
   actions.append(cancel, submit);
-  element.append(title, kinds.group, steps.heading, question.label, ...options.map((option) => option.row), explanation.label, steps.buttons, duration.label, questionTime.label, status, actions);
+  element.append(title, kinds.group, steps.heading, question.label, ...options.map((option) => option.row), explanation.label, steps.buttons, duration.label, timing.label, questionTime.label, status, actions);
   dialog.append(element);
   document.body.append(dialog);
 
@@ -87,6 +100,7 @@ function buildForm(startUrl) {
     for (const option of options) option.mark.hidden = kind === "poll";
     explanation.label.hidden = kind === "poll";
     duration.label.hidden = kind === "quiz";
+    timing.label.hidden = kind !== "quiz";
     questionTime.label.hidden = kind !== "quiz";
     steps.show(kind === "quiz", at, drafts.length);
     status.hidden = true;
@@ -150,18 +164,22 @@ function buildForm(startUrl) {
     }
     for (const [index, draft] of drafts.entries()) checkDraft(draft, index);
     if (drafts.length < MIN_QUIZ_QUESTIONS) throw new Error("A quiz needs at least 2 questions. Add another.");
-    return { questions: drafts.map((draft) => toQuestion(draft, true)), seconds: Number(questionTime.select.value) };
+    return { questions: drafts.map((draft) => toQuestion(draft, true)), seconds: Number(questionTime.select.value), ...openFor(timing.select.value) };
   }
 
   function reset() {
     element.reset();
     duration.select.value = DEFAULT_DURATION;
+    timing.select.value = LIVE;
     questionTime.select.value = DEFAULT_QUESTION_TIME;
     drafts = [blankDraft()];
     at = 0;
     showKind(element.dataset.kind);
   }
 
+  timing.select.addEventListener("change", () => {
+    questionTime.select.value = timing.select.value === LIVE ? DEFAULT_QUESTION_TIME : DEFAULT_OPEN_QUESTION_TIME;
+  });
   cancel.addEventListener("click", () => dialog.close());
   // Enter would start the quiz while it's still being written.
   element.addEventListener("keydown", (event) => {
@@ -193,6 +211,12 @@ function buildForm(startUrl) {
     }
   });
   return { dialog, question: question.input };
+}
+
+// A live quiz sends no minutes; null keeps an open one going until it's closed.
+function openFor(timing) {
+  if (timing === LIVE) return {};
+  return { minutes: timing === UNTIL_CLOSED ? null : Number(timing) };
 }
 
 const blankDraft = () => ({ question: "", options: Array(MAX_OPTIONS).fill(""), right: null, explanation: "" });

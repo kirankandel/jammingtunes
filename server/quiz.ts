@@ -6,7 +6,7 @@ import { isValidQuestion, type Answer } from "./polls";
 
 export const MIN_QUIZ_QUESTIONS = 2;
 export const MAX_QUIZ_QUESTIONS = 10;
-export const QUIZ_SECONDS = [10, 20, 30] as const;
+export const QUIZ_SECONDS = [10, 15, 20, 30] as const;
 export const MAX_KEPT_QUIZZES = 10;
 // Long enough to unlock a phone and open the quiz.
 export const STARTING_MS = 8_000;
@@ -105,15 +105,8 @@ export class Quizzes {
   }
 
   create(author: { seatId: string; name: string }, input: QuizInput): QuizCreateResult {
-    if (input.questions.length < MIN_QUIZ_QUESTIONS || input.questions.length > MAX_QUIZ_QUESTIONS) return { ok: false, reason: "invalid-count" };
-    if (!QUIZ_SECONDS.includes(input.seconds as (typeof QUIZ_SECONDS)[number])) return { ok: false, reason: "invalid-seconds" };
-    const questions = input.questions.map(({ question, options, answer }) => ({
-      question: question.trim(),
-      options: options.map((option) => option.trim()),
-      answer: { option: answer.option, explanation: answer.explanation.trim() },
-    }));
-    const invalid = questions.findIndex((question) => !isValidQuestion(question));
-    if (invalid !== -1) return { ok: false, reason: "invalid-quiz-question", index: invalid };
+    const checked = checkQuiz(input);
+    if (!checked.ok) return checked;
     if (this.hasOpen) return { ok: false, reason: "one-open" };
 
     const now = this.#now();
@@ -121,7 +114,7 @@ export class Quizzes {
       id: randomUUID(),
       createdBy: { ...author },
       createdAt: now,
-      questions,
+      questions: checked.questions,
       seconds: input.seconds,
       phase: "starting",
       index: 0,
@@ -211,8 +204,26 @@ export class Quizzes {
   }
 }
 
+/** The questions trimmed and ready to ask, or what's wrong with them. Open quizzes follow the same rules. */
+export function checkQuiz(input: QuizInput): { ok: true; questions: QuizQuestion[] } | { ok: false; reason: QuizFailure; index?: number } {
+  if (input.questions.length < MIN_QUIZ_QUESTIONS || input.questions.length > MAX_QUIZ_QUESTIONS) return { ok: false, reason: "invalid-count" };
+  if (!QUIZ_SECONDS.includes(input.seconds as (typeof QUIZ_SECONDS)[number])) return { ok: false, reason: "invalid-seconds" };
+  const questions = input.questions.map(({ question, options, answer }) => ({
+    question: question.trim(),
+    options: options.map((option) => option.trim()),
+    answer: { option: answer.option, explanation: answer.explanation.trim() },
+  }));
+  const invalid = questions.findIndex((question) => !isValidQuestion(question));
+  return invalid === -1 ? { ok: true, questions } : { ok: false, reason: "invalid-quiz-question", index: invalid };
+}
+
+/** Most points first; a tie goes to whoever took less time over their right answers. */
+export function rank(players: { id: string; name: string; points: number; ms: number }[], seatId: string | null): Standing[] {
+  return [...players].sort((a, b) => b.points - a.points || a.ms - b.ms).map(({ id, name, points }) => ({ name, points, isMe: id === seatId }));
+}
+
 /** The chat line when a quiz ends. */
-export function describeWinner(quiz: QuizView): string {
+export function describeWinner(quiz: Pick<QuizView, "standings" | "count">): string {
   const [winner, second] = quiz.standings;
   if (!winner || winner.points === 0) return "Quiz finished: nobody scored.";
   const onTime = second?.points === winner.points ? ", the fastest" : "";
@@ -243,10 +254,7 @@ function score(quiz: Quiz, player: Player): { points: number; ms: number } {
 }
 
 function standings(quiz: Quiz, seatId: string | null): Standing[] {
-  return [...quiz.players]
-    .map(([id, player]) => ({ id, name: player.name, ...score(quiz, player) }))
-    .sort((a, b) => b.points - a.points || a.ms - b.ms)
-    .map(({ id, name, points }) => ({ name, points, isMe: id === seatId }));
+  return rank([...quiz.players].map(([id, player]) => ({ id, name: player.name, ...score(quiz, player) })), seatId);
 }
 
 function toView(quiz: Quiz, seatId: string | null): QuizView {

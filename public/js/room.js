@@ -94,6 +94,7 @@ const pollStart = document.getElementById("poll-start");
 const polls = attachPolls({
   startUrl: "/api/poll",
   voteUrl: (id) => `/api/poll/${encodeURIComponent(id)}/vote`,
+  nextUrl: (id) => `/api/poll/${encodeURIComponent(id)}/next`,
   closeUrl: (id) => `/api/host/poll/${encodeURIComponent(id)}/close`,
   linkBase: () => location.origin,
   mySeatId: () => mySeatId,
@@ -124,20 +125,24 @@ function openPoll(pollId) {
 }
 
 let lastPolls = [];
-// The open poll this person has had on screen, so the dot doesn't come back with every vote.
-let seenPollId = null;
+// The open polls this person has had on screen, so the dot doesn't come back with every vote.
+const seenPollIds = new Set();
 function showPolls(list) {
   const openBefore = new Set(lastPolls.filter((poll) => !poll.closed).map((poll) => poll.id));
   lastPolls = list;
   polls.update(list);
   pollSection.update(list);
-  const open = list.find((poll) => !poll.closed);
-  quizOpenBadge.hidden = !open;
+  const open = list.filter((poll) => !poll.closed);
+  quizOpenBadge.hidden = open.length === 0;
   // What went wrong with the last poll says nothing about a new one.
-  if (open && !openBefore.has(open.id)) quizStatus.hidden = true;
-  if (open && views.isShown("quiz")) seenPollId = open.id;
-  views.setUnread("quiz", Boolean(open) && open.canVote && open.myVote === null && open.id !== seenPollId);
+  if (open.some((poll) => !openBefore.has(poll.id))) quizStatus.hidden = true;
+  if (views.isShown("quiz")) markPollsSeen();
+  views.setUnread("quiz", open.some((poll) => poll.canVote && poll.myVote === null && !seenPollIds.has(poll.id)));
   renderPollStart();
+}
+
+function markPollsSeen() {
+  for (const poll of lastPolls) if (!poll.closed) seenPollIds.add(poll.id);
 }
 
 // Opened from a link to a poll: shown once, as soon as the polls have arrived.
@@ -150,9 +155,9 @@ function showLinkedPoll() {
   history.replaceState(null, "", location.pathname);
 }
 
-// Guests may start a poll or question when the host allows it; co-hosts always can. One is open at a time.
+// Guests may start a poll or question when the host allows it; co-hosts always can. One is open at a time, apart from an open quiz.
 function renderPollStart() {
-  pollStart.hidden = !(lastRoom?.guestPolls || amCohost) || polls.hasOpenPoll();
+  pollStart.hidden = !(lastRoom?.guestPolls || amCohost) || !polls.canAsk();
 }
 
 const chatList = document.getElementById("chat-list");
@@ -161,7 +166,7 @@ const views = attachRoomViews(document.getElementById("room-nav"), document.getE
   addMessage.hidden = true;
   queueMessage.hidden = true;
   quizStatus.hidden = true;
-  if (view === "quiz") seenPollId = lastPolls.find((poll) => !poll.closed)?.id ?? seenPollId;
+  if (view === "quiz") markPollsSeen();
   if (view !== "chat") return;
   // A hidden list can't be scrolled, so catch up with the newest message now.
   chatList.scrollTop = chatList.scrollHeight;

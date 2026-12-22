@@ -1119,6 +1119,7 @@ $("deck-reactions").addEventListener("click", reactAsHost);
 const polls = attachPolls({
   startUrl: "/api/host/poll",
   voteUrl: (id) => `/api/host/poll/${encodeURIComponent(id)}/vote`,
+  nextUrl: (id) => `/api/host/poll/${encodeURIComponent(id)}/next`,
   closeUrl: (id) => `/api/host/poll/${encodeURIComponent(id)}/close`,
   linkBase: () => guestAddress,
   mySeatId: () => HOST_SEAT_ID,
@@ -1154,8 +1155,8 @@ function applyPolls(list) {
   pollSection.update(list);
   renderPollScreen(list);
   $("quiz-open-badge").hidden = !polls.hasOpenPoll();
-  // One poll at a time: the button comes back once it closes.
-  $("poll-start").hidden = polls.hasOpenPoll();
+  // One at a time, apart from an open quiz: the button comes back once it closes.
+  $("poll-start").hidden = !polls.canAsk();
 }
 
 const renderChat = attachChat({

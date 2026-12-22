@@ -1,5 +1,6 @@
 import { BackgroundList } from "./background";
 import { describeResult, Polls, type CreateResult, type PollInput } from "./polls";
+import { OpenQuizzes, type OpenQuizCreateResult, type OpenQuizInput } from "./open-quiz";
 import { describeWinner, Quizzes, type QuizCreateResult, type QuizInput, type QuizView } from "./quiz";
 import { queueToSaved, savedToQueue, type SwapResult } from "./swap";
 import { ChatLog } from "./chat";
@@ -62,6 +63,7 @@ export class App {
   readonly shoutOuts = new ShoutOuts();
   readonly polls = new Polls();
   readonly quizzes = new Quizzes();
+  readonly openQuizzes = new OpenQuizzes();
   readonly lyricsFinder = new LyricsFinder();
   readonly asks = new PlaybackAsks();
   readonly cohosts = new CoHosts();
@@ -107,6 +109,8 @@ export class App {
     this.polls.clear();
     this.quizzes.clear();
     this.#scheduleQuiz();
+    this.openQuizzes.clear();
+    this.#scheduleOpenQuiz();
     this.sockets.broadcastChat([]);
     this.asks.clear();
     this.pushAsks();
@@ -321,7 +325,7 @@ export class App {
 
   // Polls, questions and quizzes in the order they were started, as this person sees them.
   #asked(seatId: string) {
-    return [...this.polls.viewFor(seatId), ...this.quizzes.viewFor(seatId)].sort((a, b) => a.createdAt - b.createdAt);
+    return [...this.polls.viewFor(seatId), ...this.quizzes.viewFor(seatId), ...this.openQuizzes.viewFor(seatId)].sort((a, b) => a.createdAt - b.createdAt);
   }
 
   startPoll(author: { seatId: string; name: string }, input: PollInput): CreateResult {
@@ -338,7 +342,7 @@ export class App {
     if (this.polls.open) return { ok: false, reason: "one-open" };
     const result = this.quizzes.create(author, input);
     if (!result.ok) return result;
-    this.chat.postQuiz(author, result.quiz.id, result.quiz.count);
+    this.chat.postQuiz(author, result.quiz.id, `${result.quiz.count} questions`);
     this.publishChat();
     this.publishPolls();
     this.#scheduleQuiz();
@@ -353,7 +357,33 @@ export class App {
     this.#scheduleQuiz();
   }
 
-  #announceQuizResult(quiz: QuizView): void {
+  /** Runs alongside a poll or a live quiz: open for hours, it would otherwise block them all. */
+  startOpenQuiz(author: { seatId: string; name: string }, input: OpenQuizInput): OpenQuizCreateResult {
+    const result = this.openQuizzes.create(author, input);
+    if (!result.ok) return result;
+    this.chat.postQuiz(author, result.quiz.id, `${result.quiz.count} questions, ${describeOpenFor(input.minutes)}`);
+    this.publishChat();
+    this.updateOpenQuiz();
+    return result;
+  }
+
+  /** Call after someone plays or when time may be up: closes the quiz if it's due, and tells everyone. */
+  updateOpenQuiz(): void {
+    const closed = this.openQuizzes.closeExpired();
+    if (closed) this.#announceQuizResult(closed);
+    this.publishPolls();
+    this.#scheduleOpenQuiz();
+  }
+
+  #openQuizTimer: ReturnType<typeof setTimeout> | null = null;
+
+  #scheduleOpenQuiz(): void {
+    if (this.#openQuizTimer) clearTimeout(this.#openQuizTimer);
+    const at = this.openQuizzes.nextChangeAt;
+    this.#openQuizTimer = at === null ? null : setTimeout(() => this.updateOpenQuiz(), Math.max(0, at - Date.now()));
+  }
+
+  #announceQuizResult(quiz: Pick<QuizView, "id" | "standings" | "count">): void {
     this.chat.postPollResult(quiz.id, describeWinner(quiz));
     this.publishChat();
   }
@@ -368,11 +398,12 @@ export class App {
 
   /** Closes a poll or ends a quiz now, and announces its result. False if it wasn't open. */
   closePoll(pollId: string): boolean {
-    const ended = this.quizzes.end(pollId);
+    const ended = this.quizzes.end(pollId) ?? this.openQuizzes.end(pollId);
     if (ended) {
       this.#announceQuizResult(ended);
       this.publishPolls();
       this.#scheduleQuiz();
+      this.#scheduleOpenQuiz();
       return true;
     }
     const closed = this.polls.close(pollId);
@@ -484,8 +515,8 @@ export class App {
       this.saved.removeAllBy(person.seatId);
       this.shoutOuts.forget(person.seatId);
       if (this.chat.removeAllBy(person.seatId)) this.publishChat();
-      const hadVotes = this.polls.removeVotesBy(person.seatId);
-      if (this.quizzes.removePlayer(person.seatId) || hadVotes) this.publishPolls();
+      const removed = [this.polls.removeVotesBy(person.seatId), this.quizzes.removePlayer(person.seatId), this.openQuizzes.removePlayer(person.seatId)];
+      if (removed.includes(true)) this.publishPolls();
     }
     this.onSessionsChanged();
     this.publishRoom();
@@ -544,6 +575,7 @@ export class App {
       shoutOuts: this.shoutOuts.toSnapshot(),
       polls: this.polls.toSnapshot(),
       quizzes: this.quizzes.toSnapshot(),
+      openQuizzes: this.openQuizzes.toSnapshot(),
       cohosts: this.cohosts.toSnapshot(),
       hosts: this.hosts.toSnapshot(),
       rememberedDevices: this.rememberedDevices.toSnapshot(),
@@ -563,9 +595,17 @@ export class App {
     this.shoutOuts.restore(snapshot.shoutOuts);
     this.polls.restore(snapshot.polls);
     this.quizzes.restore(snapshot.quizzes);
+    this.openQuizzes.restore(snapshot.openQuizzes);
+    this.#scheduleOpenQuiz();
     this.cohosts.restore(snapshot.cohosts);
     this.hosts.restore(snapshot.hosts);
     this.rememberedDevices.restore(snapshot.rememberedDevices);
     return true;
   }
+}
+
+function describeOpenFor(minutes: number | null): string {
+  if (minutes === null) return "open until the host closes it";
+  if (minutes < 60) return `open for ${minutes} minutes`;
+  return minutes === 60 ? "open for 1 hour" : `open for ${minutes / 60} hours`;
 }

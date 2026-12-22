@@ -11,7 +11,7 @@ export function sharePercent(votes, total) {
 }
 
 export function summarisePoll(poll) {
-  if (poll.kind === "quiz") return summariseQuiz(poll);
+  if (poll.kind === "quiz" || poll.kind === "open-quiz") return summariseQuiz(poll);
   if (poll.answer) return summariseQuestion(poll, poll.answer.option);
   if (poll.totalVotes === 0) return "No votes";
   const top = Math.max(...poll.options.map((option) => option.votes));

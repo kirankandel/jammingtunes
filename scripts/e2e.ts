@@ -521,7 +521,7 @@ check("a quiz needs at least two questions", /at least 2 questions/.test(await d
 await formButton("Add another question"); await writeQuestion("Who sang Halo?", "Adele", "Beyoncé", 1);
 await formButton("Back");
 check("going back keeps what was written", (await formState()) === "Question 1 of 2 / Who sang Waterloo?", await formState());
-await deck.ev(`document.querySelectorAll(".poll-dialog select")[1].value="10"`);
+await deck.ev(`document.querySelectorAll(".poll-dialog select")[2].value="10"`);
 await formButton("Start quiz"); await Bun.sleep(600);
 const quizPhase = () => ph.ev(`document.querySelector("#quiz-open .quiz-card")?.innerText.replace(/\\s+/g," ") ?? ""`);
 check("the phone and the video count down to the quiz", /Starts in \d/.test(await quizPhase()) && /Starts in \d/.test(await deck.ev(`document.getElementById("poll-screen").innerText`)), await quizPhase());
@@ -539,6 +539,36 @@ await ph.ev(`document.querySelector('#quiz-open button[data-option="1"]').click(
 await K("POST", `/api/poll/${runningQuiz}/vote`, { option: 1, question: 1 });
 check("the quiz ends with the standings open on the phone", (await waitFor(ph, `document.querySelector("#quiz-earlier-list .quiz-standings")?.checkVisibility() ?? false`)) && (await ph.ev(`[...document.querySelectorAll("#quiz-earlier-list .quiz-standing")].map(r=>r.innerText.replace(/\\s+/g," ")).join()`)) === "1 You 2,2 Jack 1", await ph.ev(`document.getElementById("quiz-earlier-list").innerText.slice(0,200)`));
 check("the video and chat say who won", /Emma wins with 2 of 2/.test(await deck.ev(`document.getElementById("poll-screen").innerText`)) && /Quiz finished: Emma won with 2 of 2\./.test(await ph.ev(`document.getElementById("chat-list").textContent`)));
+
+// --- Open quiz -----------------------------------------------------------------------------------
+await deck.ev(`document.getElementById("poll-start").click(); document.querySelector('.poll-kinds [data-kind="quiz"]').click()`);
+await writeQuestion("Who sang Waterloo?", "ABBA", "Queen", 0);
+await formButton("Add another question"); await writeQuestion("Who sang Halo?", "Adele", "Beyoncé", 1);
+check("choosing an open quiz suggests 15 seconds a question", (await deck.ev(`(()=>{const [, timing, seconds]=document.querySelectorAll(".poll-dialog select"); timing.value="60"; timing.dispatchEvent(new Event("change")); return seconds.value})()`)) === "15");
+await formButton("Start quiz"); await Bun.sleep(600);
+const openQuizId = await ph.ev(`document.querySelector("#quiz-open button[data-poll-next]")?.dataset.pollNext`);
+check("an open quiz waits for each person to start it", Boolean(openQuizId) && /Closes in 1 h/.test(await quizPhase()) && !/Waterloo/.test(await quizPhase()), await quizPhase());
+check("its link and chat line say how long it's open", /started a quiz, 2 questions, open for 1 hour/.test(await ph.ev(`document.getElementById("chat-list").textContent`)));
+const nextQuestion = () => ph.ev(`document.querySelector("#quiz-open button[data-poll-next]").click()`);
+await nextQuestion(); await Bun.sleep(500);
+check("starting shows the first question on that phone only", /Waterloo/.test(await quizPhase()) && /1\d seconds left/.test(await quizPhase()) && !/Waterloo/.test(await deck.ev(`document.getElementById("poll-screen").innerText + document.getElementById("quiz-open").innerText`)), await quizPhase());
+await ph.ev(`document.querySelector('#quiz-open button[data-option="0"]').click()`); await Bun.sleep(500);
+check("an answer isn't marked, and the next question waits", /Answered/.test(await quizPhase()) && (await ph.ev(`document.querySelector("#quiz-open .is-right, #quiz-open .is-wrong")`)) === null && !/Halo/.test(await quizPhase()), await quizPhase());
+// Long enough that a clock restarted by the reload would show clearly more.
+await nextQuestion(); await Bun.sleep(3400);
+await ph.cdp("Page.reload"); await Bun.sleep(2500); await openView("quiz");
+check("reloading doesn't restart the question's clock", /Halo/.test(await quizPhase()) && /(^|\D)(\d|10) seconds left/.test(await quizPhase()), await quizPhase());
+await ph.ev(`document.querySelector('#quiz-open button[data-option="1"]').click()`); await Bun.sleep(500);
+check("finishing shows the score but not the answers", /You got 2 of 2/.test(await quizPhase()) && (await ph.ev(`document.querySelector("#quiz-open .is-right")`)) === null, await quizPhase());
+check("nobody gets a second try", (await K("POST", `/api/poll/${openQuizId}/next`, { question: 1 })).status === 409);
+await deck.ev(`document.getElementById("poll-start").checkVisibility() || document.getElementById("tab-quiz").click()`);
+const alongside = await host("POST", "/api/host/poll", { question: "Next up?", options: ["Pop", "Rock"], minutes: 2 });
+await Bun.sleep(500);
+check("a poll can run alongside an open quiz, and takes the video", alongside.status === 201 && /Next up\?/.test(await deck.ev(`document.getElementById("poll-screen").innerText`)));
+await host("POST", `/api/host/poll/${(await alongside.json()).poll.id}/close`);
+check("then the video goes back to a small card with how many have finished", await waitFor(deck, `document.querySelector("#poll-screen.is-small")?.innerText.includes("1 finished") ?? false`), await deck.ev(`document.getElementById("poll-screen").innerText`));
+await host("POST", `/api/host/poll/${openQuizId}/close`); await Bun.sleep(600);
+check("closing it shows who won, and the answers", /Emma wins with 2 of 2/.test(await deck.ev(`document.getElementById("poll-screen").innerText`)) && (await ph.ev(`document.querySelectorAll("#quiz-earlier-list .quiz-review .is-right").length`)) === 2);
 
 // --- TV mode and tabs --------------------------------------------------------------------------
 await deck.ev(`document.getElementById("tv-toggle").click()`); await Bun.sleep(400);

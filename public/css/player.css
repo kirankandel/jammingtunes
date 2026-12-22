@@ -1391,6 +1391,24 @@ a.button-primary:hover,
   --bar: rgb(255 255 255 / 40%);
 }
 
+/* An open quiz stays up for hours, so it covers as little of the video as it can. */
+.poll-screen.is-small {
+  width: auto;
+  max-width: 40cqw;
+  padding: clamp(8px, 1.1cqw, 28px) clamp(12px, 1.5cqw, 38px);
+  font-size: clamp(12px, 1.2cqw, 30px);
+}
+
+.poll-screen.is-small .poll-screen-question {
+  margin: 0;
+  font-size: 1.2em;
+}
+
+.poll-screen.is-small .poll-screen-note {
+  margin: 0;
+  font-size: 1em;
+}
+
 .screen:has(.poll-screen:not([hidden])) .chat-layer {
   max-width: 50%;
 }
