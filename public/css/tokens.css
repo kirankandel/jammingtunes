@@ -281,6 +281,15 @@ textarea {
   background: var(--symbiote);
 }
 
+/* The hole and its cover stay above both pages. */
+:root[data-symbiote] .manhole {
+  view-transition-name: manhole;
+}
+
+:root[data-symbiote]::view-transition-group(manhole) {
+  z-index: 2;
+}
+
 /* Solid black that covers the change in browsers without view transitions. */
 .symbiote {
   position: fixed;
@@ -288,4 +297,106 @@ textarea {
   inset: 0;
   background: var(--symbiote);
   pointer-events: none;
+}
+
+/* The switch as a manhole, while it's open (manhole.js). Placed by its centre; big enough to hold the
+   cover beside the hole, since only what's inside the box is sure to be in the transition's picture. */
+.manhole {
+  position: fixed;
+  z-index: 101;
+  width: 120px;
+  height: 120px;
+  margin: -40px 0 0 -65px;
+  pointer-events: none;
+}
+
+.manhole > * {
+  position: absolute;
+  top: 18px;
+  left: 43px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+/* The wall gets darker with depth, and the deeper it is the lower it sits. */
+.manhole-hole {
+  overflow: hidden;
+  background: radial-gradient(
+    circle at 50% 60%,
+    var(--symbiote) 0 20%,
+    #1c1712 21% 29%,
+    #2f2720 30% 39%,
+    #4b4035 40% 49%,
+    #6d6051 50% 59%,
+    #93846f 60%
+  );
+}
+
+.manhole-rim {
+  box-shadow: 0 0 0 2px #b3a48f;
+}
+
+.manhole-level,
+.manhole-wet {
+  position: absolute;
+  inset: 0;
+  background: var(--symbiote);
+}
+
+/* A lighter copy just above the liquid, for a wet edge. */
+.manhole-wet {
+  top: -1px;
+  height: 46px;
+  background: #a3947f;
+}
+
+.manhole-glint {
+  position: absolute;
+  top: 13px;
+  left: 14px;
+  width: 7px;
+  height: 3px;
+  border-radius: 50%;
+  background: #efe6d8;
+  rotate: -28deg;
+}
+
+/* Both faces are there at once, so each has its own mode's colours rather than the page's. */
+.manhole-face {
+  --metal: #e8e1d3;
+  --mark: #1b1a17;
+  position: absolute;
+  inset: -1px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--metal);
+  box-shadow:
+    inset 0 0 0 2px var(--mark),
+    inset 0 0 0 4px var(--metal),
+    inset 0 0 0 5px color-mix(in srgb, var(--mark) 45%, transparent);
+  color: var(--mark);
+}
+
+.manhole-face[data-face="dark"] {
+  --metal: #3a332b;
+  --mark: #fff6e9;
+}
+
+.manhole-face > svg {
+  grid-area: 1 / 1;
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.manhole-face > .manhole-notches {
+  width: 100%;
+  height: 100%;
+  stroke-width: 3;
 }

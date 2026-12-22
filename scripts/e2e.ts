@@ -626,11 +626,20 @@ const colourMode = () => fresh.ev(`document.documentElement.dataset.theme + " " 
 const LIGHT = "light rgb(243, 238, 228) false", DARK = "dark rgb(23, 20, 16) true";
 check("a page starts in the device's own colours", (await colourMode()) === LIGHT, await colourMode());
 await fresh.ev(`document.getElementById("theme-toggle").click()`); await Bun.sleep(1500);
-check("the switch turns the page dark and cleans up its effect", (await colourMode()) === DARK && (await fresh.ev(`document.querySelectorAll(".symbiote").length + document.getAnimations().filter(a => a.effect?.pseudoElement?.includes("view-transition")).length`)) === 0, await colourMode());
+check("the switch turns the page dark and cleans up its effect", (await colourMode()) === DARK && (await fresh.ev(`document.querySelectorAll(".symbiote, .manhole").length + document.getAnimations().filter(a => a.effect?.pseudoElement?.includes("view-transition")).length`)) === 0, await colourMode());
 await fresh.cdp("Page.reload"); await Bun.sleep(2000);
 check("the chosen mode is remembered", (await colourMode()) === DARK, await colourMode());
 await fresh.ev(`document.getElementById("theme-toggle").click(); document.getElementById("theme-toggle").click()`); await Bun.sleep(1500);
 check("a double tap changes the mode once", (await colourMode()) === LIGHT, await colourMode());
+// A real tap, since during the effect it lands on the page's root rather than the switch. The effect is held still, so only the tap can end it.
+const tapPage = async () => { for (const type of ["mousePressed", "mouseReleased"]) await fresh.cdp("Input.dispatchMouseEvent", { type, x: 200, y: 600, button: "left", clickCount: 1 }); };
+const holdEffect = () => fresh.ev(`document.getAnimations().filter(a => a.effect.getTiming().duration === 1100).map(a => a.pause()).length`);
+await fresh.ev(`document.getElementById("theme-toggle").click()`); await Bun.sleep(300);
+const held = await holdEffect(); await Bun.sleep(1500);
+const stillRunning = await fresh.ev(`document.querySelectorAll(".manhole").length`);
+await tapPage(); await Bun.sleep(300);
+check("a tap during the effect skips to the end", held > 0 && stillRunning === 1 && (await colourMode()) === DARK && (await fresh.ev(`document.querySelectorAll(".manhole").length`)) === 0, `${held} ${stillRunning} ${await colourMode()}`);
+await fresh.ev(`document.getElementById("theme-toggle").click()`); await Bun.sleep(1500);
 await fresh.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }, { name: "prefers-reduced-motion", value: "reduce" }] }); await Bun.sleep(300);
 check("back on the device's mode, the page follows the device", (await colourMode()) === DARK, await colourMode());
 await fresh.ev(`document.getElementById("theme-toggle").click()`);
@@ -639,7 +648,7 @@ await fresh.ev(`document.getElementById("theme-toggle").click()`);
 await fresh.ev(`document.startViewTransition = undefined`);
 await fresh.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] }); await Bun.sleep(300);
 await fresh.ev(`document.getElementById("theme-toggle").click()`); await Bun.sleep(1500);
-check("a browser without view transitions still switches", (await colourMode()) === LIGHT && (await fresh.ev(`document.querySelectorAll(".symbiote").length`)) === 0, await colourMode());
+check("a browser without view transitions still switches", (await colourMode()) === LIGHT && (await fresh.ev(`document.querySelectorAll(".symbiote, .manhole").length`)) === 0, await colourMode());
 const ana = await inviteFor("Ana");
 await host("DELETE", `/api/host/invites/${ana.accessCode}`);
 // Already on the join page, so following the link only changes the #part.
