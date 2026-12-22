@@ -18,6 +18,7 @@ import { formatTime } from "./format-time.js";
 import { createUndoableRemoval } from "./undo.js";
 import { attachHistory } from "./history.js";
 import { attachThemeToggle } from "./theme-toggle.js";
+import { describeWhosHere } from "./whos-here.js";
 
 // The host deck. The server owns "what is playing"; this page owns the actual YouTube player
 // and reports back what happened (ended, failed, progress). It never advances the queue itself.
@@ -254,6 +255,7 @@ function queuedVideoIds(state) {
 function applyRoom(next) {
   room = next;
   renderModeSwitch(room.mode);
+  $("deck-here").textContent = describeWhosHere((room.online ?? []).filter((person) => person.seatId !== HOST_SEAT_ID).map((person) => person.name));
   renderSharing(room.sharedQr);
   applyVolume(room.volume);
   if (document.activeElement !== $("song-limit")) $("song-limit").value = String(room.maxSongMinutes);
@@ -698,6 +700,7 @@ function renderProgress(position, duration) {
   ui.progressFill.style.width = `${ratio * 100}%`;
   ui.timePosition.textContent = formatTime(position);
   ui.timeDuration.textContent = formatTime(duration);
+  $("now-times").hidden = duration === 0;
 }
 
 // --- YouTube player --------------------------------------------------------
@@ -743,7 +746,9 @@ function onPlayerStateChange(event) {
     send({ type: "ended", trackId });
   } else if (event.data === YT_STATE.PLAYING || event.data === YT_STATE.PAUSED) {
     if (event.data === YT_STATE.PLAYING) refusalsInARow = 0;
-    ui.playPause.textContent = event.data === YT_STATE.PLAYING ? "Pause" : "Play";
+    const paused = event.data === YT_STATE.PAUSED;
+    ui.playPause.dataset.paused = String(paused);
+    ui.playPause.setAttribute("aria-label", paused ? "Play" : "Pause");
     reportProgress();
   }
 }

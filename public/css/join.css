@@ -1,10 +1,3 @@
-:root {
-  --radius: 14px;
-  --radius-card: 20px;
-  --radius-pill: 999px;
-  --outline: color-mix(in srgb, var(--ink) 45%, transparent);
-}
-
 .sleeve {
   --record-size: min(500px, 115vw);
   /* The page is full width so the record reaches its corner; the padding keeps the form narrow. */
@@ -28,14 +21,7 @@
   width: var(--record-size);
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(
-    circle closest-side,
-    var(--paper) 0 8%,
-    var(--signal) 8.3% 33%,
-    color-mix(in srgb, var(--rule), var(--ink-faint) 35%) 33.3% 56%,
-    var(--rule) 56.3% 78%,
-    color-mix(in srgb, var(--rule), var(--paper) 45%) 78.3%
-  );
+  background: var(--record);
 }
 
 /* All ink here: the red half would sink into the record behind it. */

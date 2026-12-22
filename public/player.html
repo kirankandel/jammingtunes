@@ -17,10 +17,7 @@
     <main class="deck-console">
       <header class="masthead">
         <span class="masthead-brand"><img class="brand-mark" src="/favicon.svg" alt="" width="18" height="18" /><span class="wordmark">Jamming<em>Tunes</em></span><span class="brand-note">Host deck</span></span>
-        <div class="mode-switch" role="radiogroup" aria-label="Where songs play">
-          <button type="button" role="radio" class="mode-option" data-mode="embedded" aria-checked="true">Built-in player</button>
-          <button type="button" role="radio" class="mode-option" data-mode="youtube-music" aria-checked="false">YouTube Music</button>
-        </div>
+        <p class="deck-here" id="deck-here"></p>
         <button class="chip tv-toggle" id="tv-toggle" type="button" aria-pressed="false" aria-keyshortcuts="T" title="Clean view for the shared screen (T)">TV mode</button>
         <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark mode">
           <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7" /></svg>
@@ -33,61 +30,70 @@
       </header>
 
       <section class="stage">
-        <div class="screen">
-          <div class="reaction-layer" id="reaction-layer" aria-hidden="true"></div>
-          <div class="chat-layer" id="chat-layer" aria-hidden="true"></div>
-          <div class="poll-screen" id="poll-screen" aria-hidden="true" hidden></div>
-          <div class="lyrics-layer" id="lyrics-layer" aria-live="off" hidden>
-            <p class="lyrics-line" id="lyrics-current"></p>
-            <p class="lyrics-line is-next" id="lyrics-next"></p>
-          </div>
-          <div id="yt-player" class="yt-frame"></div>
-
-          <div class="screen-card" id="idle-card">
-            <p class="screen-title">The needle is waiting.</p>
-            <p class="screen-body">Anything added from a phone, laptop or this deck starts here automatically.</p>
-          </div>
-
-          <div class="screen-card" id="handoff-card" hidden>
-            <p class="screen-eyebrow" id="handoff-eyebrow">Plays on YouTube</p>
-            <p class="screen-title" id="handoff-title">Open it, then come back.</p>
-            <p class="screen-body" id="handoff-body">Press Done when the song finishes and the deck moves on.</p>
-            <div class="handoff-actions">
-              <a class="button button-primary" id="handoff-open" target="jt-external" rel="noopener">Open ↗</a>
-              <button class="button" id="handoff-done" type="button">Done — next track</button>
+        <div class="player-card">
+          <div class="screen">
+            <div class="reaction-layer" id="reaction-layer" aria-hidden="true"></div>
+            <div class="chat-layer" id="chat-layer" aria-hidden="true"></div>
+            <div class="poll-screen" id="poll-screen" aria-hidden="true" hidden></div>
+            <div class="lyrics-layer" id="lyrics-layer" aria-live="off" hidden>
+              <p class="lyrics-line" id="lyrics-current"></p>
+              <p class="lyrics-line is-next" id="lyrics-next"></p>
             </div>
-          </div>
-        </div>
+            <div id="yt-player" class="yt-frame"></div>
 
-        <div class="now">
-          <p class="section-label"><span>Now playing</span><span class="side" id="now-added-by"></span></p>
-          <h1 class="now-title" id="now-title">Nothing yet</h1>
-          <p class="now-meta" id="now-meta">Waiting for the first track</p>
-          <div class="deck-reactions" id="deck-reactions" role="group" aria-label="React to this song" hidden>
-            <button class="deck-reaction" type="button" data-reaction="love" data-label="Love" aria-pressed="false" title="Love">❤️ <span class="deck-reaction-count"></span></button>
-            <button class="deck-reaction" type="button" data-reaction="dislike" data-label="Dislike" aria-pressed="false" title="Dislike">👎 <span class="deck-reaction-count"></span></button>
-            <button class="deck-reaction" type="button" data-reaction="angry" data-label="Angry" aria-pressed="false" title="Angry">😠 <span class="deck-reaction-count"></span></button>
-            <button class="deck-reaction" type="button" data-reaction="laugh" data-label="Laughing" aria-pressed="false" title="Laughing">😂 <span class="deck-reaction-count"></span></button>
+            <div class="screen-card" id="idle-card">
+              <p class="screen-title">The needle is waiting.</p>
+              <p class="screen-body">Anything added from a phone, laptop or this deck starts here automatically.</p>
+            </div>
+
+            <div class="screen-card" id="handoff-card" hidden>
+              <p class="screen-eyebrow" id="handoff-eyebrow">Plays on YouTube</p>
+              <p class="screen-title" id="handoff-title">Open it, then come back.</p>
+              <p class="screen-body" id="handoff-body">Press Done when the song finishes and the deck moves on.</p>
+              <div class="handoff-actions">
+                <a class="button button-primary" id="handoff-open" target="jt-external" rel="noopener">Open ↗</a>
+                <button class="button" id="handoff-done" type="button">Done — next track</button>
+              </div>
+            </div>
           </div>
 
           <div class="progress" aria-hidden="true"><span class="progress-fill" id="progress-fill"></span></div>
-          <div class="progress-times"><span id="time-position">0:00</span><span id="time-duration">0:00</span></div>
-
-          <div class="controls">
-            <button class="button" id="play-pause" type="button" title="Pause or play (Space)" aria-keyshortcuts="Space" disabled>Pause</button>
-            <button class="button" id="skip" type="button" title="Skip (N)" aria-keyshortcuts="N" disabled>Skip</button>
-            <span class="skip-votes" id="skip-votes" role="status" hidden></span>
-            <label class="song-limit" title="Songs move on after this long. 0 means no limit.">
-              <span>Song limit</span>
-              <input class="song-limit-input" id="song-limit" type="number" min="0" max="180" step="1" inputmode="numeric" value="15" aria-describedby="song-limit-unit" />
-              <span id="song-limit-unit">min</span>
-            </label>
-            <label class="volume">
-              <span class="volume-label">Volume</span>
-              <input class="volume-slider" id="volume" type="range" min="0" max="100" step="1" value="80" />
-            </label>
+          <div class="now">
+            <div class="now-text">
+              <h1 class="now-title" id="now-title">Nothing yet</h1>
+              <p class="now-line">
+                <span id="now-meta">Waiting for the first track</span>
+                <span class="now-added-by" id="now-added-by"></span>
+                <span class="now-times" id="now-times" hidden><span id="time-position">0:00</span> / <span id="time-duration">0:00</span></span>
+              </p>
+            </div>
+            <div class="controls">
+              <button class="play-button" id="play-pause" type="button" aria-label="Pause" title="Pause or play (Space)" aria-keyshortcuts="Space" disabled>
+                <svg class="when-playing" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+                <svg class="when-paused" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
+              </button>
+              <button class="button button-primary" id="skip" type="button" title="Skip (N)" aria-keyshortcuts="N" disabled>Skip</button>
+              <label class="volume">
+                <span>Volume</span>
+                <input class="volume-slider" id="volume" type="range" min="0" max="100" step="1" value="80" />
+              </label>
+            </div>
+            <div class="now-extras">
+              <div class="deck-reactions" id="deck-reactions" role="group" aria-label="React to this song" hidden>
+                <button class="chip deck-reaction" type="button" data-reaction="love" data-label="Love" aria-pressed="false">Love <span class="deck-reaction-count"></span></button>
+                <button class="chip deck-reaction" type="button" data-reaction="dislike" data-label="Dislike" aria-pressed="false">Dislike <span class="deck-reaction-count"></span></button>
+                <button class="chip deck-reaction" type="button" data-reaction="angry" data-label="Angry" aria-pressed="false">Angry <span class="deck-reaction-count"></span></button>
+                <button class="chip deck-reaction" type="button" data-reaction="laugh" data-label="Funny" aria-pressed="false">Funny <span class="deck-reaction-count"></span></button>
+              </div>
+              <span class="skip-votes" id="skip-votes" role="status" hidden></span>
+              <label class="song-limit" title="Songs move on after this long. 0 means no limit.">
+                <span>Each song plays up to</span>
+                <input class="song-limit-input" id="song-limit" type="number" min="0" max="180" step="1" inputmode="numeric" value="15" aria-describedby="song-limit-unit" />
+                <span id="song-limit-unit">min</span>
+              </label>
+            </div>
+            <ul class="asks" id="asks" aria-live="polite" aria-label="Requests from guests" hidden></ul>
           </div>
-          <ul class="asks" id="asks" aria-live="polite" aria-label="Requests from guests" hidden></ul>
         </div>
         <aside class="tv-join" id="tv-join" aria-label="How to join">
           <div class="invite-qr tv-join-qr" id="tv-join-qr" aria-hidden="true"></div>
@@ -96,7 +102,6 @@
             <p class="tv-join-code" id="tv-join-code">— — —</p>
           </div>
         </aside>
-        <div class="stage-lower">
         <section class="stage-upnext" aria-label="Up next">
           <p class="section-label"><span>Up next</span><span class="side" id="queue-count">0 tracks</span></p>
           <p class="upnext-note" id="upnext-note">One song per person each round. You can move or remove any song.</p>
@@ -115,24 +120,6 @@
             <div class="everyone-saved-people" id="everyone-saved-people"></div>
           </details>
         </section>
-        <section class="chat chat-panel" aria-labelledby="chat-label">
-          <p class="section-label" id="chat-label"><span class="chat-live">Live chat</span><span class="side">clears after 8 hours</span></p>
-          <div class="poll-pinned" id="poll-pinned" hidden></div>
-          <ol class="chat-list" id="chat-list" aria-live="polite" hidden></ol>
-          <p class="chat-empty" id="chat-empty">Quiet so far. Guests' messages land here and float over the video.</p>
-          <form class="chat-form" id="chat-form" novalidate>
-            <div class="chat-quick" role="group" aria-label="Quick reactions">
-              <button type="button" data-emoji="🔥">🔥</button><button type="button" data-emoji="🙌">🙌</button><button type="button" data-emoji="💃">💃</button><button type="button" data-emoji="🎉">🎉</button><button type="button" data-emoji="😂">😂</button><button type="button" data-emoji="❤️">❤️</button>
-            </div>
-            <div class="add-row">
-              <input class="add-input" id="chat-input" type="text" maxlength="300" enterkeyhint="send" autocomplete="off" placeholder="Say something to the room" aria-label="Message" />
-              <button class="add-button" type="submit">Send</button>
-            </div>
-            <p class="add-message" id="chat-status" role="status" hidden></p>
-            <button class="text-button poll-start" id="poll-start" type="button">Ask the room</button>
-          </form>
-        </section>
-        </div>
         <details class="fold history" id="history" data-fold="history" hidden>
           <summary class="section-label"><span>Recently played</span><span class="side" id="history-count"></span></summary>
           <ol class="history-list" id="history-list"></ol>
@@ -145,7 +132,7 @@
           <ul class="invite-list" id="waiting-list"></ul>
         </section>
         <form class="add" id="add-form" novalidate>
-          <label class="section-label" for="link"><span>Add a track</span><span class="side">as Host</span></label>
+          <label class="section-label" for="link">Add a song</label>
           <div class="add-row">
             <input class="add-input" id="link" name="link" type="text" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Search or paste a link" required />
             <button class="add-button" type="submit">Add</button>
@@ -164,18 +151,19 @@
               <span class="switch-label">Shared QR</span>
               <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
             </button>
-            <section class="join-card" id="join-card" aria-label="How to join">
-              <p class="section-label"><span>Join the session</span><span class="side">same Wi-Fi</span></p>
+            <section class="join-card" id="join-card" aria-labelledby="join-card-title">
+              <h2 class="join-card-title" id="join-card-title">Scan to add a song</h2>
               <div class="invite-qr join-qr" id="join-qr" aria-hidden="true"></div>
               <p class="join-code" id="join-code">— — —</p>
+              <p class="join-where">On the same Wi-Fi, or go to</p>
               <ul class="join-urls" id="join-urls"></ul>
               <div class="join-share">
-                <button class="button" id="join-download" type="button" disabled>Download QR</button>
                 <button class="button" id="join-copy" type="button" disabled>Copy link</button>
+                <button class="button" id="join-download" type="button" disabled>Download QR</button>
               </div>
             </section>
           </div>
-          <details class="fold" data-fold="invites" open>
+          <details class="fold" data-fold="invites">
             <summary class="section-label" id="invites-label"><span>Personal invites</span><span class="side">name locked to the code</span></summary>
             <form class="add" id="invite-form" novalidate>
               <div class="add-row">
@@ -200,6 +188,13 @@
           </section>
         </div>
         <div class="rail-panel" role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" hidden>
+          <details class="fold" data-fold="player-mode" open>
+            <summary class="section-label"><span>Where songs play</span></summary>
+            <div class="mode-switch" role="radiogroup" aria-label="Where songs play">
+              <button type="button" role="radio" class="mode-option" data-mode="embedded" aria-checked="true">Built-in player</button>
+              <button type="button" role="radio" class="mode-option" data-mode="youtube-music" aria-checked="false">YouTube Music</button>
+            </div>
+          </details>
           <details class="fold" data-fold="queue-order" open>
             <summary class="section-label"><span>Queue order</span><span class="side">how Up next is sorted</span></summary>
             <div class="mode-switch queue-order-switch" id="queue-order" role="radiogroup" aria-label="Queue order" aria-describedby="queue-order-note">
@@ -254,6 +249,24 @@
             <button class="button button-danger" id="new-session" type="button">Start a new session</button>
           </details>
         </div>
+
+        <section class="chat chat-panel" aria-labelledby="chat-label">
+          <p class="section-label" id="chat-label"><span class="chat-live">Live chat</span><span class="side">clears after 8 hours</span></p>
+          <div class="poll-pinned" id="poll-pinned" hidden></div>
+          <ol class="chat-list" id="chat-list" aria-live="polite" hidden></ol>
+          <p class="chat-empty" id="chat-empty">Quiet so far. Guests' messages land here and float over the video.</p>
+          <form class="chat-form" id="chat-form" novalidate>
+            <div class="chat-quick" role="group" aria-label="Quick reactions">
+              <button type="button" data-emoji="🔥">🔥</button><button type="button" data-emoji="🙌">🙌</button><button type="button" data-emoji="💃">💃</button><button type="button" data-emoji="🎉">🎉</button><button type="button" data-emoji="😂">😂</button><button type="button" data-emoji="❤️">❤️</button>
+            </div>
+            <div class="add-row">
+              <input class="add-input" id="chat-input" type="text" maxlength="300" enterkeyhint="send" autocomplete="off" placeholder="Say something" aria-label="Message" />
+              <button class="add-button" type="submit">Send</button>
+            </div>
+            <p class="add-message" id="chat-status" role="status" hidden></p>
+            <button class="text-button poll-start" id="poll-start" type="button">Ask the room</button>
+          </form>
+        </section>
       </aside>
     </main>
 

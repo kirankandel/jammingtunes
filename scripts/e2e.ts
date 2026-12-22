@@ -87,8 +87,11 @@ check(
   "when her song plays, Emma's saved song joins Up next",
   jackRoom.nowPlaying?.track.addedBy.name === "Emma" && jackRoom.queue.some((t: any) => t.videoId === savedVid && t.addedBy.name === "Emma"),
 );
+await deck.ev(`document.getElementById("tab-settings").click()`);
 const gap = await deck.ev(`(()=>{const [a,b]=[...document.querySelectorAll(".mode-option")].map(o=>o.getBoundingClientRect()); return Math.round(b.left-a.right)})()`);
 check("mode switch options have a gap between them", gap >= 3, `${gap}px`);
+await deck.ev(`document.getElementById("tab-join").click()`);
+check("the deck says who's here", (await deck.ev(`document.getElementById("deck-here").textContent`)) === "Jack is here", await deck.ev(`document.getElementById("deck-here").textContent`));
 
 // --- Phone in a real browser ---------------------------------------------------------------
 const nt = await (await fetch("http://127.0.0.1:9751/json/new?about:blank", { method: "PUT" })).json();
@@ -485,7 +488,7 @@ await host("POST", `/api/host/poll/${guestQuiz}/close`); await Bun.sleep(600);
 
 // --- TV mode and tabs --------------------------------------------------------------------------
 await deck.ev(`document.getElementById("tv-toggle").click()`); await Bun.sleep(400);
-check("TV mode hides the host controls", (await deck.ev(`[".sidebar",".controls",".chat-panel"].every(s=>getComputedStyle(document.querySelector(s)).display==="none")`)) === true);
+check("TV mode hides the host controls", (await deck.ev(`[".sidebar",".controls",".chat-panel"].every(s=>!document.querySelector(s).checkVisibility())`)) === true);
 check("TV mode shows the join code", (await deck.ev(`getComputedStyle(document.getElementById("tv-join")).display`)) === "flex");
 await deck.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await Bun.sleep(300);
 check("Escape leaves TV mode", (await deck.ev(`document.body.dataset.tv`)) === "false");

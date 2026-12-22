@@ -94,6 +94,16 @@
   --name-4: #5f4090;
   --name-5: #9a2f5c;
 
+  /* A record in flat rings, for a square, round element. */
+  --record: radial-gradient(
+    circle closest-side,
+    var(--paper) 0 8%,
+    var(--signal) 8.3% 33%,
+    color-mix(in srgb, var(--rule), var(--ink-faint) 35%) 33.3% 56%,
+    var(--rule) 56.3% 78%,
+    color-mix(in srgb, var(--rule), var(--paper) 45%) 78.3%
+  );
+
   --font-display: "Righteous", "Poppins", ui-sans-serif, system-ui, sans-serif;
   --font-text: "Poppins", ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
@@ -106,7 +116,10 @@
   --space-6: 32px;
   --space-7: 48px;
 
-  --radius: 3px;
+  --radius: 14px;
+  --radius-card: 20px;
+  --radius-pill: 999px;
+  --outline: color-mix(in srgb, var(--ink) 45%, transparent);
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 

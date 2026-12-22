@@ -3,49 +3,58 @@
   max-width: 1440px;
   min-height: 100dvh;
   margin: 0 auto;
-  padding: 32px 48px 40px;
+  padding: var(--space-5) 40px 40px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 372px);
   grid-template-rows: auto 1fr;
-  column-gap: clamp(32px, 4vw, 64px);
+  column-gap: var(--space-6);
 }
 
 .deck-console > * {
   min-width: 0;
 }
 
-/* Brand left, the mode switch centred in the space that's left, TV mode and status right; the
-   gap keeps them apart when the window is narrow. */
 .masthead {
   grid-column: 1 / -1;
-  gap: var(--space-5);
-  margin-bottom: var(--space-6);
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-5);
 }
 
-.masthead .mode-switch {
-  margin-inline: auto;
+/* Takes the space between the brand and the buttons, and gives way first when it's short. */
+.deck-here {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: right;
+  text-overflow: ellipsis;
 }
 
-/* Mode switch — a segmented control styled like a tape-deck selector */
-/* The options sit apart inside the frame, so the chosen one reads as a separate key. */
+.masthead :is(.tv-toggle, .theme-toggle, .status) {
+  flex: none;
+}
+
+/* One choice out of a few, as pills in a tray. */
 .mode-switch {
-  display: inline-flex;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--ink);
-  border-radius: var(--radius);
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: 26px;
+  background: var(--paper-deep);
 }
 
 .mode-option {
-  min-height: 36px;
-  padding: 0 14px;
+  flex: 1;
+  min-height: 44px;
+  padding: 0 var(--space-2);
   border: 0;
-  border-radius: calc(var(--radius) - 1px);
+  border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--ink-soft);
+  color: var(--ink);
   font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
+  font-size: 15px;
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -60,14 +69,21 @@
   color: var(--paper);
 }
 
-/* Screen */
 /* Isolated, so layers over the video never rise above the start screen or dialogs. */
+/* The video, what's playing and its controls are one object. */
+.player-card {
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--paper-deep);
+}
+
+/* Never so tall that the controls under it leave the window. */
 .screen {
   isolation: isolate;
   position: relative;
   aspect-ratio: 16 / 9;
-  border: 1px solid var(--ink);
-  border-radius: var(--radius);
+  max-height: max(260px, 100dvh - 300px);
+  width: 100%;
   background: #0d0c0a;
   overflow: hidden;
 
@@ -78,6 +94,11 @@
   --name-3: #6ec6ff;
   --name-4: #c39bff;
   --name-5: #ff8fc7;
+}
+
+/* No black behind the cards, or it shows as a hairline round the rounded corners. */
+.screen:has(> .screen-card:not([hidden])) {
+  background: var(--paper-deep);
 }
 
 .yt-frame,
@@ -92,19 +113,32 @@
 .screen-card {
   position: absolute;
   inset: 0;
+  z-index: 0;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   padding: clamp(24px, 4vw, 56px);
-  background: var(--paper);
+  overflow: hidden;
+  background: var(--paper-deep);
+}
+
+/* The join page's record, waiting for its first song here too. */
+.screen-card::before,
+.start::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: -12%;
+  top: -30%;
+  height: 130%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--record);
 }
 
 .screen-eyebrow {
   margin: 0 0 var(--space-2);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-weight: 600;
   color: var(--signal);
 }
 
@@ -112,14 +146,14 @@
   margin: 0 0 var(--space-3);
   font-family: var(--font-display);
   font-size: clamp(32px, 4vw, 60px);
-  line-height: 1;
-  letter-spacing: -0.02em;
+  line-height: 1.05;
+  max-width: 12ch;
 }
 
 .screen-body {
   margin: 0;
-  max-width: 46ch;
-  color: var(--ink-soft);
+  max-width: 38ch;
+  color: var(--ink);
 }
 
 .handoff-actions {
@@ -136,8 +170,8 @@
   justify-content: center;
   height: 48px;
   padding: 0 var(--space-5);
-  border: 1px solid var(--ink);
-  border-radius: var(--radius);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -153,13 +187,8 @@ a.button:hover,
   color: var(--signal);
 }
 
-.button:disabled {
-  border-color: var(--rule);
-  color: var(--ink-faint);
-  cursor: not-allowed;
-}
-
 .button-primary {
+  border-color: transparent;
   background: var(--ink);
   color: var(--paper);
 }
@@ -172,29 +201,52 @@ a.button-primary:hover,
   color: var(--signal-ink);
 }
 
+.button:disabled {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  color: var(--ink-soft);
+  cursor: not-allowed;
+}
+
 /* Now playing */
 .now {
-  margin-top: var(--space-5);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4) var(--space-5);
+  align-items: center;
+  padding: var(--space-5) 28px;
 }
 
 .now-title {
-  margin: var(--space-3) 0 var(--space-1);
+  margin: 0 0 var(--space-1);
+  display: -webkit-box;
+  overflow: hidden;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: clamp(28px, 3vw, 44px);
-  line-height: 1.05;
-  letter-spacing: -0.01em;
+  font-size: clamp(26px, 2.5vw, 40px);
+  line-height: 1.1;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
 }
 
-.now-meta {
-  margin: 0 0 var(--space-5);
+.now-line {
+  margin: 0;
   color: var(--ink-soft);
+}
+
+.now-line > :not(:empty, #now-meta)::before {
+  content: "· ";
+}
+
+.now-times {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* Read from across the room on a TV, so it's thicker than a hairline. */
 .progress {
-  height: 6px;
-  border-radius: 3px;
+  height: 8px;
   overflow: hidden;
   background: var(--rule);
 }
@@ -207,70 +259,64 @@ a.button-primary:hover,
   transition: width 900ms linear;
 }
 
-.progress-times {
-  display: flex;
-  justify-content: space-between;
-  margin-top: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-faint);
-}
-
 .controls {
   display: flex;
   gap: var(--space-3);
-  margin-top: var(--space-5);
-  flex-wrap: wrap;
   align-items: center;
 }
 
-.song-limit {
+.now-extras {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+  align-items: center;
+}
+
+.now .asks {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.now .ask {
+  border-left: 0;
+  border-radius: var(--radius);
+}
+
+.song-limit,
+.volume {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 14px;
   color: var(--ink-soft);
 }
 
+.song-limit {
+  margin-left: auto;
+}
+
+.volume {
+  gap: var(--space-3);
+  margin-left: var(--space-2);
+}
+
 .song-limit-input {
-  width: 4.5em;
-  min-height: 36px;
+  width: 64px;
+  height: 44px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--outline);
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink);
   font: inherit;
-  letter-spacing: 0;
-  text-align: right;
-}
-
-.song-limit-input:focus-visible {
-  border-color: var(--ink);
-  outline: none;
-}
-
-.volume {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-left: var(--space-5);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
+  text-align: center;
 }
 
 .volume-slider {
-  width: 140px;
-  accent-color: var(--signal);
+  width: 120px;
   height: 24px;
+  accent-color: var(--signal);
 }
 
 .session-reset-body {
@@ -290,14 +336,20 @@ a.button-primary:hover,
 .sidebar {
   display: flex;
   flex-direction: column;
-  gap: var(--space-7);
+  gap: var(--space-5);
 }
 
-/* Room management lives in tabs, so the sidebar fits one screen instead of seven stacked sections. */
+.sidebar .section-label {
+  font-size: 18px;
+}
+
+/* Room management lives in tabs, so the sidebar fits one screen instead of eight stacked sections. */
 .rail-tabs {
   display: flex;
-  margin-bottom: calc(-1 * var(--space-4));
-  border-bottom: 1px solid var(--rule);
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--paper-deep);
 }
 
 .rail-tab {
@@ -305,30 +357,26 @@ a.button-primary:hover,
   min-height: 44px;
   padding: 0 var(--space-2);
   border: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  border-radius: var(--radius-pill);
   background: none;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
   cursor: pointer;
 }
 
-.rail-tab:hover,
-.rail-tab:focus-visible {
-  color: var(--ink);
+.rail-tab:hover:not([aria-selected="true"]) {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 
 .rail-tab[aria-selected="true"] {
-  border-bottom-color: var(--signal);
-  color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
 }
 
-.rail-tab-count {
-  margin-left: var(--space-1);
-  color: var(--signal);
+.rail-tab-count:not(:empty) {
+  margin-left: 2px;
 }
 
 .rail-panel {
@@ -350,40 +398,51 @@ a.button-primary:hover,
   margin-top: var(--space-3);
 }
 
+/* The one thing guests look for, so it's the only big block of red on the deck. */
 .join-card {
   padding: var(--space-5);
-  border: 1px solid var(--ink);
-  border-radius: var(--radius);
-  box-shadow: 6px 6px 0 var(--ink);
+  border-radius: var(--radius-card);
+  background: var(--signal);
+  color: var(--signal-ink);
+}
+
+.join-card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.1;
+}
+
+.join-where {
+  margin: 0;
+  font-size: 15px;
 }
 
 /* The switch sits above the card it controls, so it stays reachable when the card is hidden. */
 .join-block {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
   gap: var(--space-3);
-}
-
-.join-block .join-card {
-  align-self: stretch;
 }
 
 /* On/off switch */
 .switch {
-  display: inline-flex;
+  display: flex;
+  justify-content: space-between;
   align-items: center;
   gap: var(--space-3);
+  width: 100%;
+  min-height: 44px;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ink-soft);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
   cursor: pointer;
-  min-height: 32px;
 }
 
 .switch-track {
@@ -407,10 +466,6 @@ a.button-primary:hover,
   transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out);
 }
 
-.switch[aria-checked="true"] {
-  color: var(--ink);
-}
-
 .switch[aria-checked="true"] .switch-track {
   border-color: var(--signal);
   background: var(--signal);
@@ -430,9 +485,17 @@ a.button-primary:hover,
   outline-offset: 3px;
 }
 
+/* The code's own paper, with a margin: scanners need dark on light, whatever the mode. */
 .join-qr {
-  width: min(100%, 260px);
-  margin: var(--space-4) auto 0;
+  margin-top: var(--space-4);
+  padding: 4px;
+  border-radius: var(--radius);
+  background: #f3eee4;
+}
+
+.join-qr svg {
+  max-width: 272px;
+  margin: 0 auto;
 }
 
 .join-share {
@@ -442,12 +505,26 @@ a.button-primary:hover,
   margin-top: var(--space-4);
 }
 
+.join-share .button {
+  padding: 0 var(--space-3);
+  border-color: currentColor;
+  color: inherit;
+}
+
+.join-share .button:is(:first-child, :hover, :focus-visible) {
+  border-color: var(--signal-ink);
+  background: var(--signal-ink);
+  color: var(--signal);
+}
+
+.join-share .button:focus-visible {
+  outline-color: var(--ink);
+}
+
 .join-code {
-  margin: var(--space-3) 0;
-  font-family: var(--font-mono);
-  font-size: clamp(40px, 4vw, 56px);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.08em;
+  margin: var(--space-4) 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: 48px;
   line-height: 1;
 }
 
@@ -455,9 +532,8 @@ a.button-primary:hover,
   margin: 0;
   padding: 0;
   list-style: none;
-  font-family: var(--font-mono);
-  font-size: 14px;
-  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -474,8 +550,7 @@ a.button-primary:hover,
   display: flex;
   gap: var(--space-2);
   align-items: center;
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 14px;
   color: var(--ink-soft);
 }
 
@@ -501,7 +576,7 @@ a.button-primary:hover,
 
 /* Up next lives under the player, so the deck reads as a sleeve: now spinning, then the side. */
 .stage-upnext {
-  margin-top: var(--space-7);
+  margin-top: var(--space-6);
 }
 
 .upnext li {
@@ -515,9 +590,8 @@ a.button-primary:hover,
 }
 
 .upnext li::before {
-  content: counter(upnext, decimal-leading-zero);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  content: counter(upnext);
+  font-size: 14px;
   color: var(--ink-faint);
   padding-top: 3px;
 }
@@ -549,9 +623,7 @@ a.button-primary:hover,
 
 .upnext-empty {
   margin: var(--space-4) 0;
-  font-family: var(--font-display);
-  font-style: italic;
-  color: var(--ink-faint);
+  color: var(--ink-soft);
 }
 
 .upnext:not(:empty) + .upnext-empty {
@@ -581,9 +653,7 @@ a.button-primary:hover,
 
 .deck-saved-list li[data-next="true"]::before {
   content: "Next";
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-weight: 600;
   color: var(--signal);
 }
 
@@ -606,28 +676,20 @@ a.button-primary:hover,
   font-weight: 600;
 }
 
-.everyone-saved-person > summary .side {
-  font-family: var(--font-mono);
-}
-
 .everyone-saved-person .deck-saved-list li {
   padding-left: var(--space-3);
 }
 
-/* Queue order: the tape-deck selector again, full width in the Settings panel. */
+/* Four labels don't fit on one line of the sidebar. */
 .queue-order-switch {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   margin: var(--space-2) 0;
-}
-
-.queue-order-switch .mode-option {
-  flex: 1;
 }
 
 .vote-count {
   padding: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 14px;
   color: var(--ink-faint);
   white-space: nowrap;
 }
@@ -639,10 +701,12 @@ a.button-primary:hover,
 /* Start overlay */
 .start {
   position: fixed;
+  z-index: 30;
   inset: 0;
   display: grid;
-  place-items: center;
-  padding: var(--space-5);
+  align-items: center;
+  padding: clamp(24px, 8vw, 128px);
+  overflow: hidden;
   background: var(--paper);
 }
 
@@ -655,8 +719,7 @@ a.button-primary:hover,
   font-family: var(--font-display);
   font-weight: 400;
   font-size: clamp(48px, 7vw, 88px);
-  line-height: 0.95;
-  letter-spacing: -0.02em;
+  line-height: 1;
 }
 
 .start-button {
@@ -669,18 +732,27 @@ a.button-primary:hover,
   place-items: center;
 }
 
+/* The title gives way to the controls until it's squeezed; then they take a line each. */
+@media (max-width: 1199px) {
+  .now {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Narrow windows (e.g. the deck snapped to half the screen): stack the sidebar below. */
-@media (max-width: 899px) {
+@media (max-width: 1023px) {
   .deck-console {
     grid-template-columns: minmax(0, 1fr);
     padding: var(--space-5);
-    row-gap: var(--space-6);
+    row-gap: var(--space-5);
   }
 
   .masthead {
-    flex-wrap: wrap;
-    gap: var(--space-3);
     margin-bottom: 0;
+  }
+
+  .brand-note {
+    display: none;
   }
 }
 
@@ -751,9 +823,7 @@ a.button-primary:hover,
 
 .skip-votes {
   align-self: center;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.06em;
+  font-size: 14px;
   color: var(--signal);
 }
 
@@ -788,42 +858,16 @@ a.button-primary:hover,
 
 .deck-reactions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  margin: var(--space-3) 0 var(--space-4);
 }
 
-.deck-reactions[hidden] {
-  display: none;
-}
-
-.deck-reaction {
-  display: inline-flex;
-  gap: var(--space-2);
-  align-items: center;
-  min-height: 36px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--ink);
-  font-size: 16px;
-  cursor: pointer;
-}
-
-.deck-reaction:hover,
-.deck-reaction:focus-visible {
-  border-color: var(--ink);
-}
-
+/* Used on this song: filled in, as on guests' phones. */
 .deck-reaction[aria-pressed="true"] {
-  border-color: var(--signal);
-  background: color-mix(in srgb, var(--signal) 14%, transparent);
-}
-
-.deck-reaction-count {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  color: var(--ink-soft);
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
 }
 
 .deck-reaction-count:empty {
@@ -953,44 +997,17 @@ a.button-primary:hover,
   }
 }
 
-/* Up next and the live chat share the space under the video; chat stacks below on narrow screens. */
-.stage-lower {
-  display: grid;
-  gap: var(--space-7);
-  margin-top: var(--space-7);
-}
-
-.stage-lower .stage-upnext {
-  margin-top: 0;
-}
-
-/* Side by side only once each half has room: below this the queue's titles and the chat's
-   emoji row both get squeezed. */
-@media (min-width: 1440px) {
-  .stage-lower {
-    grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
-    align-items: start;
-  }
-}
-
+/* The chat is a card in the sidebar; its log takes a fixed share so the box under it stays put. */
 .chat-panel {
-  margin-bottom: 0;
+  margin-block: 0;
 }
 
 .chat-panel .chat-list {
-  height: 380px;
+  height: 280px;
   max-height: none;
 }
 
-.chat-panel .chat-list[hidden] {
-  display: none;
-}
-
-
 /* TV mode: the deck on the shared screen. Admin parts go; the room's view stays and grows. */
-.tv-toggle {
-  margin-right: calc(var(--space-4) - var(--space-5));
-}
 
 .tv-join {
   display: none;
@@ -1001,12 +1018,8 @@ a.button-primary:hover,
   grid-template-columns: minmax(0, 1fr);
 }
 
-[data-tv="true"] :is(.sidebar, .mode-switch, .controls, .asks, .deck-reactions, .chat-panel, .upnext-actions, .upnext-note, .history, .deck-saved, .everyone-saved) {
+[data-tv="true"] :is(.sidebar, .controls, .now-extras, .asks, .upnext-actions, .upnext-note, .history, .deck-saved, .everyone-saved) {
   display: none;
-}
-
-[data-tv="true"] .stage-lower {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 [data-tv="true"] .tv-join[data-shared="true"] {

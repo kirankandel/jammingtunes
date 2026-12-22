@@ -1,9 +1,4 @@
-/* The guest page alone loads this file, so these reshape the shared pieces here and leave the deck as it is. */
 :root {
-  --radius: 14px;
-  --radius-card: 20px;
-  --radius-pill: 999px;
-  --outline: color-mix(in srgb, var(--ink) 45%, transparent);
   --nav-height: 60px;
 }
 
@@ -566,9 +561,10 @@
   margin-top: var(--space-2);
 }
 
-.cohost-play,
 .cohost-button {
   flex: none;
+  height: 48px;
+  padding: 0 var(--space-5);
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--ink);
@@ -578,37 +574,12 @@
   cursor: pointer;
 }
 
-.cohost-play {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  background: var(--signal);
-  color: var(--signal-ink);
-}
-
-.cohost-play svg {
-  width: 28px;
-  height: 28px;
-  fill: currentColor;
-}
-
-.cohost-play:not([data-paused="true"]) .when-paused,
-.cohost-play[data-paused="true"] .when-playing {
-  display: none;
-}
-
-.cohost-button {
-  height: 48px;
-  padding: 0 var(--space-5);
-}
-
 .cohost-button:hover:enabled {
   background: var(--signal);
   color: var(--signal-ink);
 }
 
-:is(.cohost-play, .cohost-button):disabled {
+.cohost-button:disabled {
   background: color-mix(in srgb, var(--ink) 12%, transparent);
   color: var(--ink-soft);
   cursor: default;
@@ -971,52 +942,8 @@ button.track-vote:focus-visible {
   }
 }
 
-/* The shared pieces in this page's shapes: pills to tap, headings in the display font. */
-.masthead {
-  padding-bottom: 0;
-  border-bottom: 0;
-  font-family: var(--font-text);
-  font-size: 14px;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.masthead-brand {
-  white-space: nowrap;
-}
-
 .masthead .theme-toggle {
   margin-right: var(--space-3);
-}
-
-.move-position {
-  font-family: inherit;
-}
-
-.masthead-action {
-  padding: 0 var(--space-4);
-  border-color: var(--outline);
-  border-radius: var(--radius-pill);
-  font-weight: 500;
-}
-
-.section-label {
-  align-items: baseline;
-  gap: var(--space-3);
-  padding-bottom: 0;
-  border-bottom: 0;
-  font-family: var(--font-display);
-  font-size: 22px;
-  line-height: 1.2;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--ink);
-}
-
-.section-label .side {
-  font-family: var(--font-text);
-  font-size: 14px;
-  color: var(--ink-soft);
 }
 
 /* The song's own title is the headline of the card, so its label stays small. */
@@ -1024,85 +951,6 @@ button.track-vote:focus-visible {
   font-family: var(--font-text);
   font-size: 14px;
   color: var(--ink-soft);
-}
-
-.chip {
-  border-color: var(--outline);
-  border-radius: var(--radius-pill);
-  font-family: var(--font-text);
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.text-button {
-  font-family: var(--font-text);
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.add-input,
-.add-button {
-  border-radius: var(--radius-pill);
-}
-
-.add-input {
-  border-color: var(--outline);
-}
-
-.add-input::placeholder {
-  color: var(--ink-soft);
-}
-
-.search-action {
-  font-family: var(--font-text);
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.chat {
-  margin-top: var(--space-6);
-  padding: var(--space-5);
-  border-radius: var(--radius-card);
-  background: var(--paper-deep);
-}
-
-.chat .add-input,
-.chat .chat-delete {
-  background: var(--paper);
-}
-
-.chat-empty {
-  font-family: inherit;
-  color: var(--ink-soft);
-}
-
-.chat-time,
-.poll-footer {
-  font-family: inherit;
-  font-size: 12px;
-  letter-spacing: 0;
-  color: var(--ink-soft);
-}
-
-.chat-quick {
-  flex-wrap: nowrap;
-}
-
-.chat-quick button {
-  flex: 1;
-  width: auto;
-  max-width: 56px;
-  height: 44px;
-  padding: 0;
-  border-color: transparent;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
 .guest-poll {
@@ -1323,155 +1171,6 @@ button.track-vote:focus-visible {
 /* The line above it already asks the question. */
 .poll-earlier .poll-question {
   display: none;
-}
-
-.poll-start {
-  width: 100%;
-  margin-top: var(--space-4);
-  border: 1px solid var(--outline);
-  border-radius: var(--radius-pill);
-  color: var(--ink);
-}
-
-.invite,
-.moved-card {
-  border: 0;
-  border-radius: var(--radius-card);
-  box-shadow: 0 16px 48px rgb(0 0 0 / 0.3);
-}
-
-.invite-button,
-.moved-action {
-  border-radius: var(--radius-pill);
-}
-
-/* "Ask the room". It can be taller than a phone with its keyboard up, so the form scrolls and the
-   buttons stay in reach at the bottom. */
-.poll-dialog {
-  padding-bottom: 0;
-}
-
-.poll-dialog .poll-kinds {
-  gap: var(--space-1);
-  padding: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--paper-deep);
-}
-
-.poll-dialog .poll-kinds .chip {
-  border-color: transparent;
-  font-size: 15px;
-}
-
-.poll-dialog .poll-kinds .chip[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.poll-dialog .poll-field-label {
-  font-family: inherit;
-  font-size: 14px;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.poll-dialog .poll-field:has(select) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: var(--space-4);
-}
-
-/* 16px keeps iPhones from zooming in when a field is tapped. */
-.poll-dialog .app-dialog-field {
-  height: 48px;
-  padding-block: 0;
-  border-color: var(--outline);
-  border-radius: var(--radius);
-  background-color: var(--paper-deep);
-  font-family: inherit;
-  font-size: 16px;
-}
-
-.poll-dialog select.app-dialog-field {
-  width: auto;
-  margin: 0;
-}
-
-.poll-dialog .app-dialog-field::placeholder {
-  color: var(--ink-soft);
-}
-
-.poll-dialog .poll-option-field {
-  gap: var(--space-2);
-}
-
-.poll-dialog .poll-option-field .poll-field {
-  min-width: 0;
-}
-
-.poll-dialog .poll-right-mark {
-  position: relative;
-  flex: none;
-  justify-content: center;
-  width: 108px;
-  min-height: 48px;
-  border: 1px solid var(--outline);
-  border-radius: var(--radius-pill);
-  color: var(--ink);
-  font-weight: 500;
-}
-
-/* Still a radio button for keyboards and screen readers; the pill around it is what shows. */
-.poll-dialog .poll-right-mark input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.poll-dialog .poll-right-mark:has(:focus-visible) {
-  outline: 2px solid var(--signal);
-  outline-offset: 2px;
-}
-
-.poll-dialog .poll-right-mark:has(:checked) {
-  border-color: var(--right);
-  background: var(--right);
-  color: var(--paper);
-}
-
-.poll-right-mark:not(:has(:checked)) .poll-right-todo {
-  display: inline;
-}
-
-.poll-right-mark:not(:has(:checked)) .poll-right-done {
-  display: none;
-}
-
-.poll-dialog .add-message {
-  scroll-margin-bottom: 96px;
-}
-
-.poll-dialog .app-dialog-actions {
-  position: sticky;
-  z-index: 1;
-  bottom: 0;
-  margin-top: var(--space-3);
-  padding-block: var(--space-3) var(--space-5);
-  background: var(--paper);
-}
-
-.poll-dialog .invite-button {
-  padding-inline: var(--space-4);
-}
-
-.poll-dialog .invite-button:not(.invite-button-primary) {
-  border-color: var(--outline);
-}
-
-.poll-dialog .invite-button-primary {
-  flex: 1;
 }
 
 .side-switch {
