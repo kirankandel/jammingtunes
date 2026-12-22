@@ -7,6 +7,9 @@ const REMEMBERED_NAME_KEY = "jammingtunes.name";
 const form = document.getElementById("join-form");
 const digits = [...document.querySelectorAll("#code .digit")];
 const nameInput = document.getElementById("name");
+// Personal codes already carry a name, so it is asked for only once the shared code needs one.
+const nameField = document.getElementById("name-field");
+const lede = document.querySelector(".lede");
 const submitButton = form.querySelector(".submit");
 
 function readCode() {
@@ -15,7 +18,7 @@ function readCode() {
 
 function refreshState() {
   for (const input of digits) input.classList.toggle("is-filled", input.value !== "");
-  const ready = readCode().length === CODE_LENGTH && nameInput.value.trim() !== "";
+  const ready = readCode().length === CODE_LENGTH && (nameField.hidden || nameInput.value.trim() !== "");
   submitButton.disabled = !ready;
 }
 
@@ -25,15 +28,33 @@ function fillFrom(startIndex, text) {
     digits[startIndex + offset].value = char;
   });
   const next = Math.min(startIndex + chars.length, CODE_LENGTH - 1);
-  (chars.length && startIndex + chars.length >= CODE_LENGTH ? nameInput : digits[next]).focus();
+  const isComplete = chars.length > 0 && startIndex + chars.length >= CODE_LENGTH;
+  (isComplete && !nameField.hidden ? nameInput : digits[next]).focus();
   refreshState();
+}
+
+// The last digit sends the code, once: after a wrong one, each correction would count as a guess.
+let codeSent = false;
+
+function typeCode(index, text) {
+  fillFrom(index, text);
+  if (codeSent || !nameField.hidden || readCode().length !== CODE_LENGTH) return;
+  codeSent = true;
+  join();
+}
+
+function askForName() {
+  nameField.hidden = false;
+  lede.textContent = "Now the name everyone will see next to your songs.";
+  submitButton.textContent = "Ask to join";
+  nameInput.focus();
 }
 
 digits.forEach((input, index) => {
   input.addEventListener("input", () => {
     const value = input.value;
     input.value = "";
-    fillFrom(index, value);
+    typeCode(index, value);
   });
 
   input.addEventListener("keydown", (event) => {
@@ -51,7 +72,7 @@ digits.forEach((input, index) => {
 
   input.addEventListener("paste", (event) => {
     event.preventDefault();
-    fillFrom(index, event.clipboardData.getData("text"));
+    typeCode(index, event.clipboardData.getData("text"));
   });
 
   input.addEventListener("focus", () => input.select());
@@ -92,7 +113,7 @@ async function join(event) {
     const response = await fetch("/api/join", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: readCode(), name: nameInput.value }),
+      body: JSON.stringify({ code: readCode(), name: nameField.hidden ? "" : nameInput.value }),
     });
     if (response.status === 202) {
       const { requestId, name } = await response.json();
@@ -104,6 +125,10 @@ async function join(event) {
       return;
     }
     const { error, reason } = await response.json();
+    if (reason === "invalid-name" && nameField.hidden) {
+      askForName();
+      return refreshState();
+    }
     showError(error, { codeWasWrong: reason === "bad-code" });
   } catch {
     showError("Couldn't reach the host. Check you're on the same Wi-Fi.");
@@ -171,7 +196,9 @@ document.getElementById("waiting-cancel").addEventListener("click", cancelWaitin
 // Anything else, including a device the host removed, gets the form.
 async function skipIfAlreadySeated() {
   if ((await fetch("/api/me")).ok) return enterRoom();
-  if ((await fetch("/api/rejoin", { method: "POST" })).ok) enterRoom();
+  if ((await fetch("/api/rejoin", { method: "POST" })).ok) return enterRoom();
+  // The room's QR filled in the code, so all that's left is a name.
+  if (readCode().length === CODE_LENGTH) await join();
 }
 
 form.addEventListener("submit", join);
@@ -186,11 +213,8 @@ function prefillFromInviteLink() {
 
   const invitedName = params.get("name")?.trim();
   if (invitedName) {
-    nameInput.value = invitedName;
-    nameInput.readOnly = true;
     document.querySelector(".title").replaceChildren("Welcome, ", Object.assign(document.createElement("em"), { textContent: `${invitedName}.` }));
-    document.querySelector(".lede").textContent = "The host saved you a seat. Your code is filled in — just join.";
-    document.getElementById("name-source").textContent = "from your invite";
+    lede.textContent = "The host saved you a seat. Your code is filled in — just join.";
     // A personal invite is the host's yes already.
     submitButton.textContent = "Join";
     document.getElementById("approval-note").hidden = true;
@@ -215,7 +239,6 @@ async function isSeated() {
 // the room asks first, so opening someone else's link doesn't silently switch who you are. If the
 // join fails (revoked, or a new session), the form stays with the error, as if Join had been tapped.
 async function joinWithInvite(invitedName) {
-  const lede = document.querySelector(".lede");
   if (await isSeated()) {
     lede.textContent = `This phone is already in the room. Tap Join to switch to ${invitedName}.`;
     submitButton.focus();
@@ -231,7 +254,7 @@ async function joinWithInvite(invitedName) {
 
 // Sent here by the room when a seat no longer exists, typically because the host started a new session.
 const SEAT_NOTICES = {
-  ended: "That session has ended. Ask the host for the new code — your name is filled in.",
+  ended: "That session has ended. Ask the host for the new code.",
   removed: "The host removed you from the session.",
 };
 

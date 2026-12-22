@@ -1,10 +1,9 @@
 import { handlePostMessage, handleRemoveMessage } from "../chat-api";
 import { handleClosePoll, handleStartPoll, handleVote } from "../poll-api";
 import { handleCreateInvite, handleRevokeInvite, listInviteViews } from "../host-api";
-import { cohostRefusal } from "../host-access";
+import { actsAsHost, cohostRefusal } from "../host-access";
 import { withoutDeviceDetails } from "../people-api";
 import { MAX_SONG_MINUTES_LIMIT } from "../persistence";
-import { isHostRequest } from "../network";
 import { isAskKind } from "../playback-asks";
 import { handleBan, handleKick, handleRename, handleUnban } from "../people-api";
 import { BAD_MOVE_MESSAGE, handleAddTrack, handleHostRemoveTrack, handleMoveSaved, handleRemoveSaved, HOST_IDENTITY, readMoveTarget, swapResponse } from "../queue-api";
@@ -21,6 +20,7 @@ const HOST_TRACK_PATH = /^\/api\/host\/queue\/([\w-]+)$/;
 const HOST_ASK_PATH = /^\/api\/host\/asks\/([a-z]+)$/;
 const HOST_CHAT_MESSAGE_PATH = /^\/api\/host\/chat\/([\w-]+)$/;
 const HOST_COHOST_PATH = /^\/api\/host\/cohosts\/([\w-]+)$/;
+const HOST_HOSTS_PATH = /^\/api\/host\/hosts\/([\w-]+)$/;
 const CONTROL_ACTIONS = new Set(["pause", "resume", "skip", "volume"]);
 const HOST_TRACK_MOVE_PATH = /^\/api\/host\/queue\/([\w-]+)\/move$/;
 const HOST_TRACK_UNPIN_PATH = /^\/api\/host\/queue\/([\w-]+)\/unpin$/;
@@ -37,23 +37,24 @@ const HOST_SAVED_TO_QUEUE_PATH = /^\/api\/host\/saved\/([\w-]+)\/to-queue$/;
 const EVERYONE_SAVED_TO_QUEUE_PATH = /^\/api\/host\/everyone-saved\/([\w-]+)\/to-queue$/;
 const HOST_TRACK_TO_SAVED_PATH = /^\/api\/host\/queue\/([\w-]+)\/to-saved$/;
 
-/** Everything under /api/host/: answered for the host machine, and for active co-hosts within limits. */
-export function hostRoutes({ request, pathname, ip, session, app }: RequestContext): Promise<Response> | Response | null {
+/** Everything under /api/host/: answered for the host, and for active co-hosts within limits. */
+export function hostRoutes(context: RequestContext): Promise<Response> | Response | null {
+  const { request, pathname, session, app } = context;
   if (!pathname.startsWith("/api/host/")) return null;
   const { method } = request;
-  const fromHostMachine = isHostRequest(request, ip);
-  if (!fromHostMachine) {
+  const isHost = actsAsHost(context);
+  if (!isHost) {
     const online = app.onlineGuestCount();
     if (!session || !app.cohosts.isActive(session.seatId, online)) {
       return Response.json({ error: "Only the host or a co-host can do that." }, { status: 403 });
     }
-    const refusal = cohostRefusal(method, pathname, (seatId) => app.cohosts.view(online).some((c) => c.seatId === seatId));
+    const refusal = cohostRefusal(method, pathname, (seatId) => app.hosts.has(seatId) || app.cohosts.view(online).some((c) => c.seatId === seatId));
     if (refusal) return Response.json({ error: refusal }, { status: 403 });
   }
 
   const savedId = HOST_SAVED_PATH.exec(pathname)?.[1];
   const savedMoveId = HOST_SAVED_MOVE_PATH.exec(pathname)?.[1];
-  if ((savedId || savedMoveId) && !fromHostMachine) {
+  if ((savedId || savedMoveId) && !isHost) {
     return Response.json({ error: "Only the host can change the host's saved songs." }, { status: 403 });
   }
   if (savedId && method === "DELETE") return handleRemoveSaved(savedId, HOST_IDENTITY.seatId, app.saved, app.publishRoom);
@@ -61,18 +62,18 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
 
   const guestSavedMoveId = EVERYONE_SAVED_MOVE_PATH.exec(pathname)?.[1];
   if (guestSavedMoveId && method === "POST") {
-    if (!fromHostMachine) return Response.json({ error: "Only the host can reorder guests' saved songs." }, { status: 403 });
+    if (!isHost) return Response.json({ error: "Only the host can reorder guests' saved songs." }, { status: 403 });
     const owner = app.saved.find(guestSavedMoveId)?.addedBy.seatId;
     if (!owner || owner === HOST_IDENTITY.seatId) return Response.json({ error: "That song is no longer saved." }, { status: 404 });
     return handleMoveSaved(request, guestSavedMoveId, owner, app.saved, app.publishRoom);
   }
 
-  const swap = swapAsHost(app, method, pathname, fromHostMachine);
+  const swap = swapAsHost(app, method, pathname, isHost);
   if (swap) return swap;
 
   const guestSavedId = EVERYONE_SAVED_PATH.exec(pathname)?.[1];
   if (guestSavedId && method === "DELETE") {
-    if (!fromHostMachine) return Response.json({ error: "Only the host can remove guests' saved songs." }, { status: 403 });
+    if (!isHost) return Response.json({ error: "Only the host can remove guests' saved songs." }, { status: 403 });
     if (!app.removeGuestSaved(guestSavedId)) return Response.json({ error: "That song is no longer saved." }, { status: 404 });
     return new Response(null, { status: 204 });
   }
@@ -83,11 +84,21 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
     if (app.cohosts.remove(cohostSeat)) app.publishRoom();
     return new Response(null, { status: 204 });
   }
-  if (pathname === "/api/host/control" && method === "POST") return control(app, request, fromHostMachine ? "host" : "co-host");
+  if (pathname === "/api/host/control" && method === "POST") return control(app, request, isHost ? "host" : "co-host");
   if (pathname === "/api/host/song-limit" && method === "POST") return setSongLimit(app, request);
 
+  const hostSeat = HOST_HOSTS_PATH.exec(pathname)?.[1];
+  if (hostSeat && method === "POST") {
+    if (!app.makeHost(hostSeat)) return Response.json({ error: "That person has left." }, { status: 404 });
+    return new Response(null, { status: 204 });
+  }
+  if (hostSeat && method === "DELETE") {
+    app.removeHost(hostSeat);
+    return new Response(null, { status: 204 });
+  }
+
   if (pathname === "/api/host/new-session" && method === "POST") {
-    app.startNewSession();
+    app.startNewSession(session?.seatId);
     return new Response(null, { status: 204 });
   }
   const askKind = HOST_ASK_PATH.exec(pathname)?.[1];
@@ -130,7 +141,7 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
     return new Response(null, { status: 204 });
   }
   if (pathname === "/api/host/people" && method === "GET") {
-    return Response.json(fromHostMachine ? app.peopleView() : withoutDeviceDetails(app.peopleView()));
+    return Response.json(isHost ? app.peopleView() : withoutDeviceDetails(app.peopleView()));
   }
 
   const person = HOST_PERSON_PATH.exec(pathname);
@@ -170,6 +181,7 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
       (seatId, unseated) => {
         if (unseated) app.sockets.kickGuest(unseated.tokenHash, "revoked");
         app.rememberedDevices.forgetSeat(seatId);
+        app.removeHost(seatId);
         if (app.cohosts.remove(seatId)) app.publishRoom();
       },
       app.onSessionsChanged,
@@ -211,12 +223,12 @@ async function moveTrack(app: App, request: Request, trackId: string): Promise<R
   return new Response(null, { status: 204 });
 }
 
-function swapAsHost(app: App, method: string, pathname: string, fromHostMachine: boolean): Response | null {
+function swapAsHost(app: App, method: string, pathname: string, isHost: boolean): Response | null {
   if (method !== "POST") return null;
   const savedId = HOST_SAVED_TO_QUEUE_PATH.exec(pathname)?.[1] ?? EVERYONE_SAVED_TO_QUEUE_PATH.exec(pathname)?.[1];
   const queuedId = HOST_TRACK_TO_SAVED_PATH.exec(pathname)?.[1];
   if (!savedId && !queuedId) return null;
-  if (!fromHostMachine) return Response.json({ error: "Only the host can switch songs between Up next and saved lists." }, { status: 403 });
+  if (!isHost) return Response.json({ error: "Only the host can switch songs between Up next and saved lists." }, { status: 403 });
   if (savedId) {
     const owner = app.saved.find(savedId)?.addedBy.seatId;
     return owner ? swapResponse(app.swapSavedIntoQueue(savedId, owner)) : swapResponse({ ok: false, reason: "not-found" });

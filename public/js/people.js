@@ -10,6 +10,8 @@ const $ = (id) => document.getElementById(id);
 let latestView = { people: [], bans: [], waiting: [] };
 // From the room state: co-hosts in rank order, and whether each holds powers right now.
 let cohosts = [];
+// Seats made hosts, from the room state too.
+let hosts = [];
 // Shout-out badges by seat, shown after each name.
 let badges = {};
 // The deck's host chooses co-hosts and can act on anyone; a co-host can't act on co-hosts.
@@ -94,6 +96,12 @@ export function setCohosts(next) {
   renderPeople(latestView);
 }
 
+export function setHosts(next) {
+  if (JSON.stringify(next) === JSON.stringify(hosts)) return;
+  hosts = next;
+  renderPeople(latestView);
+}
+
 export function renderPeople(view) {
   latestView = view;
   renderWaiting(view.waiting);
@@ -107,7 +115,7 @@ export function renderPeople(view) {
   if (tabCount) tabCount.textContent = online > 0 ? String(online) : "";
   renderKeyed($("people-list"), people, {
     key: (person) => person.seatId,
-    signature: (person) => [person, cohosts.find((entry) => entry.seatId === person.seatId) ?? null, viewerIsHost, badges[person.seatId] ?? null],
+    signature: (person) => [person, cohosts.find((entry) => entry.seatId === person.seatId) ?? null, hosts.includes(person.seatId), viewerIsHost, badges[person.seatId] ?? null],
     render: renderPersonRow,
   });
   $("people-empty").hidden = people.length > 0;
@@ -136,14 +144,15 @@ function renderPersonRow(person) {
     nameLine(person),
     ...deviceLines(person).slice(0, 1),
     Object.assign(document.createElement("div"), { className: "person-meta", textContent: details }),
-    cohostLine(person),
+    roleLine(person),
   );
 
   row.append(text);
   const isCohost = cohosts.some((entry) => entry.seatId === person.seatId);
-  if (viewerIsHost || !isCohost) {
+  const isHost = hosts.includes(person.seatId);
+  if (viewerIsHost || !(isCohost || isHost)) {
     const actions = [actionButton("Rename", "rename", person), dangerButton("Kick", "kick", person), dangerButton("Block", "block", person)];
-    row.append(...(viewerIsHost ? [cohostButton(person, isCohost), ...actions] : [actionMenu(person, actions)]));
+    row.append(...(viewerIsHost ? [...cohostButtons(person, isCohost, isHost), hostButton(person, isHost), ...actions] : [actionMenu(person, actions)]));
   }
   return row;
 }
@@ -163,17 +172,26 @@ function actionMenu(person, actions) {
   return menu;
 }
 
-function cohostButton(person, isCohost) {
-  if (!isCohost) return actionButton("Make co-host", "cohost", person);
+// A host can already do everything a co-host can, so there's nothing to offer them.
+function cohostButtons(person, isCohost, isHost) {
+  if (!isCohost) return isHost ? [] : [actionButton("Make co-host", "cohost", person)];
   const button = actionButton("End co-host", "uncohost", person);
   button.setAttribute("aria-label", `Remove ${person.name} as co-host`);
+  return [button];
+}
+
+function hostButton(person, isHost) {
+  if (!isHost) return actionButton("Make host", "host", person);
+  const button = actionButton("End host", "unhost", person);
+  button.setAttribute("aria-label", `Remove ${person.name} as host`);
   return button;
 }
 
-// "★ Co-host 1", or "paused until more join".
-function cohostLine(person) {
+// "★ Host", "★ Co-host 1", or "paused until more join".
+function roleLine(person) {
   const line = document.createElement("div");
   line.className = "person-cohost";
+  if (hosts.includes(person.seatId)) line.append(Object.assign(document.createElement("span"), { className: "cohost-badge", textContent: "★ Host" }), " ");
   const cohost = cohosts.find((entry) => entry.seatId === person.seatId);
   if (!cohost) return line;
   const label = cohost.active ? `★ Co-host ${cohost.rank}` : `★ Co-host ${cohost.rank} · paused until more join`;
@@ -229,7 +247,29 @@ function onPeopleClick(event) {
   if (button.dataset.action === "rename") startRename(row, person);
   if (button.dataset.action === "kick") removePerson(person, "kick");
   if (button.dataset.action === "block") chooseBlock(row, person);
+  if (button.dataset.action === "host") makeHost(button, person);
+  if (button.dataset.action === "unhost") removeHost(person);
   if (button.dataset.action === "cohost" || button.dataset.action === "uncohost") setCohost(button, person);
+}
+
+async function makeHost(button, person) {
+  button.disabled = true;
+  const error = await send(`/api/host/hosts/${encodeURIComponent(person.seatId)}`, "POST");
+  if (error) {
+    showPeopleMessage(error);
+    button.disabled = false;
+  }
+}
+
+export async function removeHost(person) {
+  const confirmed = await confirmAction({
+    title: `Remove ${person.name} as host?`,
+    body: "Their host deck closes. They stay in the room.",
+    confirmLabel: "Remove as host",
+  });
+  if (!confirmed) return;
+  const error = await send(`/api/host/hosts/${encodeURIComponent(person.seatId)}`, "DELETE");
+  if (error) showPeopleMessage(error);
 }
 
 async function setCohost(button, person) {

@@ -10,6 +10,7 @@ process.env.JT_DATA_DIR = dataDir;
 const { App } = await import("../app");
 const { hostRoutes } = await import("./host");
 const { guestRoutes } = await import("./guest");
+const { joinRoutes } = await import("./join");
 
 afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
 
@@ -220,5 +221,114 @@ describe("polls", () => {
     expect((await call("POST", "/api/host/poll", emma, poll)).status).toBe(403);
     const id = await hostStarts();
     expect((await call("POST", `/api/host/poll/${id}/vote`, emma, { option: 0 })).status).toBe(403);
+  });
+});
+
+describe("people made hosts", () => {
+  // A browser on the LAN joining or coming back, with whatever cookies it holds.
+  async function join(path: string, ip: string, { code, cookie }: { code?: string; cookie?: string }) {
+    const url = `http://192.168.1.10:3000${path}`;
+    const request = new Request(url, { method: "POST", headers: cookie ? { Cookie: cookie } : {}, body: code ? JSON.stringify({ code, name: "" }) : undefined });
+    const response = await joinRoutes({ request, pathname: path, ip, seatToken: undefined, session: null, app });
+    expect(response?.status).toBe(200);
+    const cookies = response!.headers.getSetCookie().map((value) => value.split(";")[0]!);
+    const token = cookies.find((value) => value.startsWith("jt_seat="))!.slice("jt_seat=".length);
+    return { cookie: cookies.join("; "), session: app.sessions.findByToken(token)! };
+  }
+
+  async function joinWithNewInvite(name: string, ip: string) {
+    const created = app.sessions.createInvite(name);
+    if (!created.ok) throw new Error(`Couldn't invite ${name}`);
+    return { code: created.invite.code, ...(await join("/api/join", ip, { code: created.invite.code })) };
+  }
+
+  const makeHost = (person: Session, by: Session | null = null) => call("POST", `/api/host/hosts/${person.seatId}`, by);
+  const seesInvites = async (person: Session) => (await call("GET", "/api/host/invites", person)).status === 200;
+
+  test("a host has the host's powers, including those co-hosts don't get", async () => {
+    expect(await seesInvites(emma)).toBe(false);
+    expect((await makeHost(emma)).status).toBe(204);
+    expect(app.roomState().hosts).toEqual([emma.seatId]);
+    expect(await seesInvites(emma)).toBe(true);
+    expect((await makeHost(jack, emma)).status).toBe(204);
+    expect(await seesInvites(jack)).toBe(true);
+  });
+
+  test("removing one host leaves the others alone", async () => {
+    await makeHost(emma);
+    await makeHost(jack);
+    expect((await call("DELETE", `/api/host/hosts/${emma.seatId}`, null)).status).toBe(204);
+    expect(await seesInvites(emma)).toBe(false);
+    expect(await seesInvites(jack)).toBe(true);
+  });
+
+  test("a co-host can't make or remove hosts, or kick one", async () => {
+    await call("POST", `/api/host/cohosts/${jack.seatId}`, null);
+    expect((await makeHost(jack, jack)).status).toBe(403);
+    await makeHost(emma);
+    expect((await call("DELETE", `/api/host/hosts/${emma.seatId}`, jack)).status).toBe(403);
+    expect((await call("POST", `/api/host/people/${emma.seatId}/kick`, jack)).status).toBe(403);
+  });
+
+  test("someone who has left can't be made a host, and kicking a host ends it", async () => {
+    await makeHost(emma);
+    await call("POST", `/api/host/people/${emma.seatId}/kick`, null);
+    expect(app.hosts.seats()).toEqual([]);
+    expect((await makeHost(emma)).status).toBe(404);
+  });
+
+  test("the same browser coming back is still a host", async () => {
+    const olivia = await joinWithNewInvite("Olivia", "192.168.1.60");
+    await makeHost(olivia.session);
+    const back = await join("/api/rejoin", "192.168.1.77", { cookie: olivia.cookie });
+    expect(back.session.seatId).toBe(olivia.session.seatId);
+    expect(await seesInvites(back.session)).toBe(true);
+  });
+
+  test("another browser that takes the seat with the invite's code isn't a host", async () => {
+    const olivia = await joinWithNewInvite("Olivia", "192.168.1.60");
+    await makeHost(olivia.session);
+    const other = await join("/api/join", "192.168.1.61", { code: olivia.code });
+    expect(other.session.seatId).toBe(olivia.session.seatId);
+    expect(await seesInvites(other.session)).toBe(false);
+    expect(app.roomState().hosts).toEqual([]);
+  });
+
+  test("a browser that had the seat before the host was made one can't come back as a host", async () => {
+    const earlier = await joinWithNewInvite("Olivia", "192.168.1.60");
+    const olivia = await join("/api/join", "192.168.1.61", { code: earlier.code });
+    await makeHost(olivia.session);
+    const back = await join("/api/rejoin", "192.168.1.60", { cookie: earlier.cookie });
+    expect(back.session.seatId).toBe(olivia.session.seatId);
+    expect(await seesInvites(back.session)).toBe(false);
+    expect(app.roomState().hosts).toEqual([]);
+  });
+
+  test("another browser that takes the seat by having its address isn't a host", async () => {
+    const olivia = await joinWithNewInvite("Olivia", "192.168.1.60");
+    await makeHost(olivia.session);
+    const other = await join("/api/join", "192.168.1.60", { code: app.sessions.accessCode });
+    expect(other.session.seatId).toBe(olivia.session.seatId);
+    expect(await seesInvites(other.session)).toBe(false);
+    expect(app.roomState().hosts).toEqual([]);
+  });
+
+  test("hosts last through a restart", async () => {
+    await makeHost(emma);
+    app.saver.flush();
+    app = new App({ youtubeApiKey: null, onNewSession: () => {}, onNetworkChange: () => {} });
+    expect(await seesInvites(emma)).toBe(true);
+  });
+
+  test("a new session ends it for everyone except whoever started it", async () => {
+    const olivia = await joinWithNewInvite("Olivia", "192.168.1.60");
+    await makeHost(olivia.session);
+    await makeHost(emma);
+    await call("POST", "/api/host/new-session", olivia.session);
+    expect(app.hosts.seats()).toEqual([olivia.session.seatId]);
+    const back = await join("/api/rejoin", "192.168.1.60", { cookie: olivia.cookie });
+    expect(await seesInvites(back.session)).toBe(true);
+    app.startNewSession();
+    expect(app.hosts.seats()).toEqual([]);
   });
 });

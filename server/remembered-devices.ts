@@ -11,6 +11,8 @@ export interface RememberedDevice {
   keyHash: string;
   seatId: string;
   name: string;
+  // The seat token this device was last given; missing in devices saved before it was kept.
+  tokenHash?: string;
   lastUsedAt: number;
 }
 
@@ -26,9 +28,9 @@ export class RememberedDevices {
    * Remembers this device as this person. Pass the key the browser already has to keep using it;
    * a new key is made otherwise. Returns the key to set in the cookie.
    */
-  remember(seatId: string, name: string, existingKey?: string): string {
+  remember(seatId: string, name: string, existingKey?: string, tokenHash?: string): string {
     const key = existingKey && this.#byKeyHash.has(hashToken(existingKey)) ? existingKey : randomBytes(24).toString("base64url");
-    this.#byKeyHash.set(hashToken(key), { keyHash: hashToken(key), seatId, name, lastUsedAt: this.#now() });
+    this.#byKeyHash.set(hashToken(key), { keyHash: hashToken(key), seatId, name, tokenHash, lastUsedAt: this.#now() });
     return key;
   }
 

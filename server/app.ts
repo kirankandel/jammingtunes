@@ -22,6 +22,7 @@ import { SavedForLater } from "./saved";
 import { ReactionLimiter, ReactionTally } from "./reactions";
 import { SearchLimiter, SongSearch } from "./search";
 import { describeShoutOut, ShoutOuts } from "./shout-outs";
+import { Hosts } from "./hosts";
 import { LyricsFinder, type Lyrics } from "./lyrics";
 import { SkipVotes } from "./skip-votes";
 import { createAccessCode, SessionStore, type Session, type SharedCodePolicy } from "./sessions";
@@ -64,6 +65,7 @@ export class App {
   readonly lyricsFinder = new LyricsFinder();
   readonly asks = new PlaybackAsks();
   readonly cohosts = new CoHosts();
+  readonly hosts = new Hosts();
   // Kept across new sessions on purpose: it's what lets a returning guest skip the code.
   readonly rememberedDevices = new RememberedDevices();
   readonly snapshots = new SnapshotStore();
@@ -90,7 +92,9 @@ export class App {
 
   // Everyone, every invite and the queue are dropped and a new code is issued; the host's
   // preferences (mode, sharing, volume) carry over because they belong to the host, not the party.
-  startNewSession(): void {
+  // keepHosting: whoever started it from another device is still a host once they're back in.
+  startNewSession(keepHosting?: string): void {
+    for (const seatId of this.hosts.seats()) if (seatId !== keepHosting) this.removeHost(seatId);
     this.sockets.kickAllGuests("session-ended");
     this.joinRequests.clear();
     this.sessions.reset(createAccessCode());
@@ -108,7 +112,15 @@ export class App {
     this.pushAsks();
     this.cohosts.clear();
     this.snapshots.save(this.#takeSnapshot());
+    // Another deck may have started it, so none of them can count on reloading.
+    this.#pushJoinInfo(joinUrls(this.port));
+    this.onSessionsChanged();
+    this.publishRoom();
     this.#onNewSession(this.sessions.accessCode);
+  }
+
+  #pushJoinInfo(urls: string[]): void {
+    this.sockets.sendToDecks({ type: "join", join: { accessCode: this.sessions.accessCode, joinUrls: urls } });
   }
 
   // Invite links must work from other devices, so the host's links always use the LAN address.
@@ -135,6 +147,7 @@ export class App {
       maxSongMinutes: this.settings.maxSongMinutes,
       online: this.sockets.onlinePeople(HOST_IDENTITY),
       cohosts: this.cohosts.view(this.onlineGuestCount()),
+      hosts: this.hosts.seats(),
       shoutOuts: this.settings.shoutOuts,
       queueOrder: this.settings.queueOrder,
       lyricsOn: this.settings.lyrics,
@@ -150,6 +163,41 @@ export class App {
       isOnline: (tokenHash) => this.sockets.isOnline(tokenHash),
     });
   }
+
+  /** False if they've left. */
+  makeHost(seatId: string): boolean {
+    const person = this.sessions.listPeople().find((candidate) => candidate.seatId === seatId);
+    if (!person) return false;
+    this.hosts.add(person);
+    console.log(`  ${person.name} is now a host.`);
+    this.publishRoom();
+    return true;
+  }
+
+  removeHost(seatId: string): void {
+    if (!this.hosts.remove(seatId)) return;
+    this.sockets.closeRemoteDecks(seatId);
+    this.pushActingHosts();
+    this.publishRoom();
+  }
+
+  /**
+   * Someone was seated again. They stay a host only if this browser's previous seat token is the one
+   * made a host: other browsers may have held the same seat before.
+   */
+  onSeatedAgain(session: Session, previousTokenHash: string | undefined): void {
+    const { seatId } = session;
+    if (!this.hosts.has(seatId) || this.hosts.includes(session)) return;
+    if (previousTokenHash !== undefined && this.hosts.includes({ seatId, tokenHash: previousTokenHash })) this.hosts.add(session);
+    else this.removeHost(session.seatId);
+  }
+
+  /** Tells every deck who has one open on another device. */
+  pushActingHosts = (): void => {
+    const open = this.sockets.remoteDeckSeats();
+    const people = this.sessions.listPeople().filter((person) => open.has(person.seatId)).map(({ seatId, name }) => ({ seatId, name }));
+    this.sockets.sendToDecks({ type: "acting-hosts", people });
+  };
 
   /** Co-hosts holding powers right now; they get the deck's people and request lists too. */
   activeCohostSeats(): Set<string> {
@@ -209,14 +257,14 @@ export class App {
   // The deck's People list: who is seated, online, and how many songs each has waiting.
   pushPeople = (): void => {
     const people = this.peopleView();
-    this.sockets.sendToPlayer({ type: "people", people });
+    this.sockets.sendToDecks({ type: "people", people });
     this.sockets.sendToSeats(this.activeCohostSeats(), { type: "people", people: withoutDeviceDetails(people) });
   };
 
   // Seats or invites changed: the deck's invite list needs refreshing and the session saving.
   onSessionsChanged = (): void => {
     this.#lastListSizes = this.#listSizes();
-    this.sockets.sendToPlayer({ type: "invites", invites: listInviteViews(this.sessions, this.hostInviteBaseUrl()) });
+    this.sockets.sendToDecks({ type: "invites", invites: listInviteViews(this.sessions, this.hostInviteBaseUrl()) });
     this.pushPeople();
     this.saver.schedule();
   };
@@ -255,7 +303,7 @@ export class App {
 
   #pushPolls(): void {
     const now = Date.now();
-    this.sockets.sendToPlayer({ type: "polls", polls: this.#asked(HOST_IDENTITY.seatId), now });
+    this.sockets.sendToDecks({ type: "polls", polls: this.#asked(HOST_IDENTITY.seatId), now });
     for (const seatId of this.sockets.onlineSeatIds()) {
       this.sockets.sendToSeats(new Set([seatId]), { type: "polls", polls: this.#asked(seatId), now });
     }
@@ -335,9 +383,9 @@ export class App {
 
   // Each list is private, so it goes only to its owner: the deck for the host, the phone for a guest.
   #pushSaved(): void {
-    this.sockets.sendToPlayer({ type: "saved", saved: this.saved.listFor(HOST_IDENTITY.seatId) });
+    this.sockets.sendToDecks({ type: "saved", saved: this.saved.listFor(HOST_IDENTITY.seatId) });
     const guestLists = this.saved.allLists().filter((list) => list.seatId !== HOST_IDENTITY.seatId);
-    this.sockets.sendToPlayer({ type: "everyone-saved", lists: guestLists });
+    this.sockets.sendToDecks({ type: "everyone-saved", lists: guestLists });
     for (const seatId of this.sockets.onlineSeatIds()) {
       this.sockets.sendToSeats(new Set([seatId]), { type: "saved", saved: this.saved.listFor(seatId) });
     }
@@ -368,14 +416,14 @@ export class App {
   }
 
   #sendTo(seatId: string, message: ServerMessage): void {
-    if (seatId === HOST_IDENTITY.seatId) this.sockets.sendToPlayer(message);
+    if (seatId === HOST_IDENTITY.seatId) this.sockets.sendToDecks(message);
     else this.sockets.sendToSeats(new Set([seatId]), message);
   }
 
   // Guests' requests to the host; the deck and active co-hosts show them.
   pushAsks = (): void => {
     const message = { type: "asks", asks: this.asks.list() } as const;
-    this.sockets.sendToPlayer(message);
+    this.sockets.sendToDecks(message);
     this.sockets.sendToSeats(this.activeCohostSeats(), message);
   };
 
@@ -405,6 +453,7 @@ export class App {
     this.queue.renameOwner(person.seatId, person.name);
     this.saved.renameOwner(person.seatId, person.name);
     this.rememberedDevices.rename(person.seatId, person.name);
+    this.pushActingHosts();
     this.playback.renameOwner(person.seatId, person.name);
     this.shoutOuts.rename(person.seatId, person.name);
     this.onSessionsChanged();
@@ -418,6 +467,7 @@ export class App {
     // Their seat is gone, so a co-host role would only hold a slot nobody can use, and a
     // remembered device would let them straight back in.
     this.cohosts.remove(person.seatId);
+    this.removeHost(person.seatId);
     this.rememberedDevices.forgetSeat(person.seatId);
     if (action === "ban") {
       this.queue.removeAllBy(person.seatId);
@@ -436,7 +486,7 @@ export class App {
     const watcher = new NetworkWatcher(
       () => joinUrls(this.port),
       (urls) => {
-        this.sockets.sendToPlayer({ type: "join", join: { accessCode: this.sessions.accessCode, joinUrls: urls } });
+        this.#pushJoinInfo(urls);
         this.onSessionsChanged();
         this.#onNetworkChange(urls);
       },
@@ -484,6 +534,7 @@ export class App {
       polls: this.polls.toSnapshot(),
       quizzes: this.quizzes.toSnapshot(),
       cohosts: this.cohosts.toSnapshot(),
+      hosts: this.hosts.toSnapshot(),
       rememberedDevices: this.rememberedDevices.toSnapshot(),
     };
   }
@@ -502,6 +553,7 @@ export class App {
     this.polls.restore(snapshot.polls);
     this.quizzes.restore(snapshot.quizzes);
     this.cohosts.restore(snapshot.cohosts);
+    this.hosts.restore(snapshot.hosts);
     this.rememberedDevices.restore(snapshot.rememberedDevices);
     return true;
   }

@@ -9,6 +9,7 @@ import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { HostRecord } from "./hosts";
 import type { PlaybackSnapshot } from "./playback";
 import type { QueuedTrack } from "./queue";
 import type { SessionSnapshot } from "./sessions";
@@ -45,6 +46,8 @@ export interface Snapshot {
   chat?: ChatMessage[];
   // Co-host seats in rank order; missing in sessions saved before co-hosts existed.
   cohosts?: string[];
+  // People made hosts; missing in sessions saved before they existed.
+  hosts?: HostRecord[];
   // Devices that skip the code; missing in sessions saved before they existed.
   rememberedDevices?: RememberedDevice[];
   // Songs saved past each person's queue cap; missing in sessions saved before they existed.

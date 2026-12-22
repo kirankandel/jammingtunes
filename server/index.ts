@@ -3,7 +3,6 @@ import { openInBrowser } from "./browser";
 import { parseCli } from "./cli";
 import { findLanAddresses } from "./network";
 import { serveOn } from "./server";
-import { renderTerminalQr } from "./terminal-qr";
 
 const cli = parseCli(process.argv.slice(2), process.env);
 if (!cli.ok) {
@@ -67,11 +66,6 @@ function printBanner(activePort: number, accessCode: string, resumedSession: boo
   }
   if (addresses.length === 0) {
     console.log("  No network connection found — only this machine can join.");
-  }
-  const first = addresses[0];
-  if (first) {
-    console.log("\n  Scan to join:\n");
-    console.log(renderTerminalQr(`http://${first.address}:${activePort}`));
   }
   console.log("");
 }

@@ -14,7 +14,9 @@ import type { SavedList } from "./saved";
 import type { Lyrics } from "./lyrics";
 import type { Badge } from "./shout-outs";
 
-export type SocketData = { role: "guest"; tokenHash: string; seatId: string; name: string } | { role: "player" };
+export type SocketData = { role: "guest"; tokenHash: string; seatId: string; name: string } | { role: "player" }
+  // The deck open on another device by someone acting as host: every control, but no music.
+  | { role: "remote-deck"; seatId: string };
 
 export interface RoomState {
   queue: readonly QueuedTrack[];
@@ -35,6 +37,8 @@ export interface RoomState {
   online: OnlinePerson[];
   // Co-hosts in rank order; inactive ones wait for more guests to join.
   cohosts: { seatId: string; rank: number; active: boolean }[];
+  // Seats the host made hosts.
+  hosts: string[];
   shoutOuts: boolean;
   queueOrder: QueueOrder;
   lyricsOn: boolean;
@@ -57,7 +61,8 @@ export interface JoinInfo {
 
 export type ServerMessage =
   | { type: "welcome"; name: string; seatId: string; room: RoomState; chat: readonly ChatMessage[] }
-  | { type: "host-welcome"; join: JoinInfo; room: RoomState; chat: readonly ChatMessage[] }
+  // seatId: whose deck this is, when it isn't the host machine's.
+  | { type: "host-welcome"; seatId: string | null; join: JoinInfo; room: RoomState; chat: readonly ChatMessage[] }
   | { type: "chat"; messages: readonly ChatMessage[] }
   | { type: "progress"; trackId: string; status: NowPlaying["status"]; positionSeconds: number; durationSeconds: number }
   | { type: "asks"; asks: PlaybackAsk[] }
@@ -65,6 +70,7 @@ export type ServerMessage =
   | { type: "control"; action: "volume"; volume: number }
   | { type: "join"; join: JoinInfo }
   | { type: "room"; room: RoomState }
+  | { type: "acting-hosts"; people: OnlinePerson[] }
   | { type: "invites"; invites: HostInviteView[] }
   | { type: "people"; people: PeopleView | CohostPeopleView }
   | { type: "renamed"; name: string }
@@ -81,7 +87,7 @@ export type ServerMessage =
   | { type: "polls"; polls: (PollView | QuizView)[]; now: number };
 
 // "removed" covers both kick and ban: the guest isn't told which, so a ban isn't advertised.
-export type KickReason = "taken-over" | "revoked" | "session-ended" | "removed";
+export type KickReason = "taken-over" | "revoked" | "session-ended" | "removed" | "hosting-ended";
 
 type Socket = ServerWebSocket<SocketData>;
 
@@ -93,6 +99,7 @@ export class SocketRegistry {
   readonly #guests = new Map<string, Socket>();
   #player: Socket | null = null;
   #playerReady = false;
+  readonly #remoteDecks = new Set<Socket>();
 
   attachGuest(socket: Socket, room: RoomState, chat: readonly ChatMessage[]): void {
     if (socket.data.role !== "guest") return;
@@ -106,7 +113,27 @@ export class SocketRegistry {
     if (this.#player) kick(this.#player);
     this.#player = socket;
     this.#playerReady = false;
-    send(socket, { type: "host-welcome", join, room, chat });
+    send(socket, { type: "host-welcome", seatId: null, join, room, chat });
+  }
+
+  // Any number at once: they only send commands, so they can't fight over the queue.
+  attachRemoteDeck(socket: Socket, join: JoinInfo, room: RoomState, chat: readonly ChatMessage[]): void {
+    if (socket.data.role !== "remote-deck") return;
+    this.#remoteDecks.add(socket);
+    send(socket, { type: "host-welcome", seatId: socket.data.seatId, join, room, chat });
+  }
+
+  closeRemoteDecks(seatId: string): void {
+    for (const socket of this.#remoteDecks) {
+      if (socket.data.role !== "remote-deck" || socket.data.seatId !== seatId) continue;
+      this.#remoteDecks.delete(socket);
+      kick(socket, "hosting-ended");
+    }
+  }
+
+  /** Seats with the deck open on their own device right now. */
+  remoteDeckSeats(): Set<string> {
+    return new Set([...this.#remoteDecks].flatMap((socket) => (socket.data.role === "remote-deck" ? [socket.data.seatId] : [])));
   }
 
   // Browsers only allow sound after a click, so the player counts once the host pressed Start.
@@ -128,6 +155,7 @@ export class SocketRegistry {
       if (this.#guests.get(socket.data.tokenHash) === socket) this.#guests.delete(socket.data.tokenHash);
       return false;
     }
+    this.#remoteDecks.delete(socket);
     if (socket !== this.#player) return false;
     this.#player = null;
     this.#playerReady = false;
@@ -174,8 +202,15 @@ export class SocketRegistry {
     this.#guests.clear();
   }
 
+  /** The host machine's deck only: it's the one that plays. */
   sendToPlayer(message: ServerMessage): void {
     if (this.#player) send(this.#player, message);
+  }
+
+  /** Every open deck: the host machine's and those of people acting as host. */
+  sendToDecks(message: ServerMessage): void {
+    this.sendToPlayer(message);
+    for (const socket of this.#remoteDecks) send(socket, message);
   }
 
   /** Sends to the given seats' phones, e.g. host-only lists for active co-hosts. */
@@ -205,6 +240,7 @@ export class SocketRegistry {
     const payload = JSON.stringify(message);
     for (const socket of this.#guests.values()) socket.send(payload);
     this.#player?.send(payload);
+    for (const socket of this.#remoteDecks) socket.send(payload);
   }
 }
 

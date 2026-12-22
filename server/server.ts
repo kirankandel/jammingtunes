@@ -1,5 +1,6 @@
 import type { App } from "./app";
 import { normalizeIp, readCookie, SESSION_COOKIE } from "./http";
+import { actsAsHost } from "./host-access";
 import { isHostRequest, joinUrls } from "./network";
 import { changedBeyondPosition } from "./playback";
 import { applyPlayerCommand, parsePlayerCommand } from "./player-commands";
@@ -9,6 +10,10 @@ import { hostRoutes } from "./routes/host";
 import { joinRoutes, turnAwayWaiting } from "./routes/join";
 import type { SocketData } from "./sockets";
 import { serveStatic } from "./static";
+
+// What a deck on another device may send. The rest reports on the music, which only the host
+// machine's deck plays; pausing and volume go through /api/host/control.
+const REMOTE_DECK_COMMANDS = new Set(["skip", "done", "mode", "shared-qr", "song-limit", "shout-outs", "queue-order", "lyrics", "guest-polls"]);
 
 const ROUTE_GROUPS: RouteGroup[] = [joinRoutes, hostRoutes, guestRoutes];
 
@@ -39,12 +44,12 @@ export function serveOn(app: App, port: number) {
       }
 
       if (pathname === "/ws/player") {
-        if (!isHostRequest(request, ip)) return new Response("The player only runs on the host machine", { status: 403 });
-        const data: SocketData = { role: "player" };
+        if (!actsAsHost(context)) return new Response("Only the host can open the deck", { status: 403 });
+        const data: SocketData = isHostRequest(request, ip) ? { role: "player" } : { role: "remote-deck", seatId: session!.seatId };
         return server.upgrade(request, { data }) ? undefined : new Response("Expected a WebSocket", { status: 426 });
       }
 
-      const asset = await serveStatic(pathname);
+      const asset = await serveStatic(pathname === "/host" ? "/player.html" : pathname);
       if (asset) return asset;
 
       return new Response("Not found", { status: 404 });
@@ -58,18 +63,25 @@ export function serveOn(app: App, port: number) {
           app.pushAsks();
           return;
         }
-        app.sockets.attachPlayer(socket, { accessCode: app.sessions.accessCode, joinUrls: joinUrls(app.port) }, app.roomState(), app.chat.messages);
+        const join = { accessCode: app.sessions.accessCode, joinUrls: joinUrls(app.port) };
+        if (socket.data.role === "player") app.sockets.attachPlayer(socket, join, app.roomState(), app.chat.messages);
+        else app.sockets.attachRemoteDeck(socket, join, app.roomState(), app.chat.messages);
+        app.pushActingHosts();
         app.pushAsks();
         app.publishRoom();
       },
       message(socket, raw) {
-        if (socket.data.role !== "player" || !app.sockets.isActivePlayer(socket)) return;
+        const { data } = socket;
+        if (data.role === "guest") return;
+        if (data.role === "player" ? !app.sockets.isActivePlayer(socket) : !app.hosts.has(data.seatId)) return;
 
         const command = parsePlayerCommand(raw);
         if (!command) {
           console.warn("Ignoring malformed player message:", String(raw).slice(0, 200));
           return;
         }
+
+        if (data.role === "remote-deck" && !REMOTE_DECK_COMMANDS.has(command.type)) return;
 
         if (command.type === "shared-qr" || command.type === "volume") {
           const changed =
@@ -145,6 +157,7 @@ export function serveOn(app: App, port: number) {
           app.playback.hostDisconnected();
           app.publishRoom();
         }
+        if (socket.data.role === "remote-deck") app.pushActingHosts();
       },
     },
     error(error) {

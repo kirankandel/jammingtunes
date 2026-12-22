@@ -24,7 +24,7 @@
 
       <section class="intro">
         <h1 class="title">Add your song</h1>
-        <p class="lede">Enter the code on the host's screen, then the name everyone will see next to your songs.</p>
+        <p class="lede">Enter the code on the host's screen, or your personal invite code.</p>
       </section>
 
       <section class="panel">
@@ -42,14 +42,14 @@
             </fieldset>
           </div>
 
-          <div>
-            <label class="field-label" for="name"><span>Your name</span><span class="side" id="name-source"></span></label>
+          <div id="name-field" hidden>
+            <label class="field-label" for="name">Your name</label>
             <input class="name" id="name" name="name" autocomplete="nickname" maxlength="24" spellcheck="false" />
           </div>
 
           <p class="form-error" id="form-error" role="alert" hidden></p>
 
-          <button class="submit" type="submit" disabled>Ask to join</button>
+          <button class="submit" type="submit" disabled>Continue</button>
         </form>
 
         <div class="waiting" id="waiting" role="status" aria-live="polite" hidden>

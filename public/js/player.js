@@ -1,6 +1,8 @@
 import { initHostTools, renderInvites, renderBackground, showMessage } from "./host-tools.js";
 import { confirmAction, showNotice } from "./dialogs.js";
+import { attachActingHosts } from "./acting-hosts.js";
 import { attachAsks } from "./asks.js";
+import { createRemotePlayback } from "./remote-playback.js";
 import { renderKeyed } from "./keyed-list.js";
 import { attachPositionMoves, positionInput } from "./move-position.js";
 import { attachSwapButtons, swapButton } from "./swap-button.js";
@@ -13,7 +15,7 @@ import { attachPollSection } from "./poll-section.js";
 import { badgeMarks } from "./badges.js";
 import { mentionParts, renderMentionParts } from "./mentions.js";
 import { attachCopyLinkButton, downloadInviteCard, fetchInvite } from "./invite.js";
-import { initPeople, renderPeople, setBadges, setCohosts } from "./people.js";
+import { initPeople, removeHost, renderPeople, setBadges, setCohosts, setHosts } from "./people.js";
 import { setServerTime } from "./quiz-clock.js";
 import { groupByRound } from "./rounds.js";
 import { displayTitle } from "./titles.js";
@@ -25,6 +27,8 @@ import { describeWhosHere } from "./whos-here.js";
 
 // The host deck. The server owns "what is playing"; this page owns the actual YouTube player
 // and reports back what happened (ended, failed, progress). It never advances the queue itself.
+// Opened on another device by someone acting as host, it has every control but no player.
+const IS_SPEAKER = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 
 const PROGRESS_REPORT_MS = 5000;
 // While timed lyrics show, phones need the position often enough to change lines on time.
@@ -119,6 +123,9 @@ let connectedOnce = false;
 let invite = null;
 // Phones can't open this page's localhost address, so links to polls use the first Wi-Fi one.
 let guestAddress = location.origin;
+// Whose deck this is when it isn't the host machine's; from the server's welcome.
+let mySeatId = null;
+let blockedGoTo = location.href;
 
 // --- Server connection -----------------------------------------------------
 
@@ -141,6 +148,7 @@ function connect() {
   socket.addEventListener("message", (event) => {
     const message = JSON.parse(event.data);
     if (message.type === "host-welcome") {
+      mySeatId = message.seatId;
       renderJoin(message.join);
       applyRoom(message.room);
       applyChat(message.chat ?? [], { announce: false });
@@ -151,7 +159,7 @@ function connect() {
     } else if (message.type === "chat") {
       applyChat(message.messages, { announce: true });
     } else if (message.type === "join") {
-      // This machine changed networks: the address and the QR code built from it are stale.
+      // The host machine changed networks or a new session began: the code, address and QR are stale.
       renderJoin(message.join);
       loadInvite().then(() => room && renderSharing(room.sharedQr));
     } else if (message.type === "room") {
@@ -165,12 +173,21 @@ function connect() {
       renderEveryoneSaved(message.lists);
     } else if (message.type === "saved-dropped") {
       showMessage("add-message", `“${displayTitle(message.title)}” came off your saved list: someone else queued it first.`);
+    } else if (message.type === "acting-hosts") {
+      renderActingHosts(message.people);
+    } else if (message.type === "progress") {
+      if (!IS_SPEAKER) {
+        remote.progress(message);
+        renderPlayPause(remote.isPaused());
+      }
     } else if (message.type === "invites") {
       renderInvites(message.invites);
     } else if (message.type === "reaction") {
       showReaction(message.reaction, message.name);
     } else if (message.type === "people") {
       renderPeople(message.people);
+    } else if (message.type === "kicked" && message.reason === "hosting-ended") {
+      showNotHost("You're no longer a host.");
     } else if (message.type === "kicked") {
       showBlocked("Deck moved", "The deck is open in another tab.", "Only one tab can be the speaker. Use this one instead?", "Use this tab");
     }
@@ -189,8 +206,37 @@ function connect() {
       return;
     }
     setStatus("reconnecting", "Reconnecting");
-    setTimeout(connect, 1500);
+    setTimeout(IS_SPEAKER ? connect : reconnectRemote, 1500);
   });
+}
+
+// The seat may have changed while the connection was down, so ask before trying again.
+async function reconnectRemote() {
+  try {
+    if (!(await hostingState()).isHost) return location.reload();
+  } catch (error) {
+    console.warn("Couldn't reach the host yet:", error);
+  }
+  connect();
+}
+
+async function hostingState() {
+  const response = await fetch("/api/hosting");
+  if (!response.ok) throw new Error(`Checking who's a host failed with ${response.status}`);
+  return response.json();
+}
+
+async function openRemoteDeck() {
+  let state = await hostingState();
+  // A device that joined before gets its seat back first, as on the join page.
+  if (!state.isSeated && (await fetch("/api/rejoin", { method: "POST" })).ok) state = await hostingState();
+  if (state.isHost) return openDeck();
+  if (state.isSeated) showNotHost("You're not a host yet.");
+  else showBlocked("Not joined", "Join the room first.", "Then ask the host to make you a host.", "Join the room", "/");
+}
+
+function showNotHost(title) {
+  showBlocked("Not a host", title, "Ask the host to press Make host by your name in People.", "Go to the room", "/room.html");
 }
 
 function setStatus(state, label) {
@@ -198,7 +244,9 @@ function setStatus(state, label) {
   ui.statusLabel.textContent = label;
 }
 
-function showBlocked(eyebrow, title, body, action) {
+// goTo: where the button leads; without it, it reloads this page.
+function showBlocked(eyebrow, title, body, action, goTo = location.href) {
+  blockedGoTo = goTo;
   ytPlayer?.pauseVideo?.();
   setStatus("moved", eyebrow);
   ui.blockedTitle.textContent = title;
@@ -270,6 +318,7 @@ function applyRoom(next) {
   renderSkipVotes(room.skipVotes);
   renderDeckReactions(room.reactions, Boolean(room.nowPlaying));
   setCohosts(room.cohosts ?? []);
+  setHosts(room.hosts ?? []);
   setBadges(room.badges ?? {});
   ui.shoutOutsToggle.setAttribute("aria-checked", String(room.shoutOuts));
   renderQueueOrder(room.queueOrder ?? "fair");
@@ -277,6 +326,10 @@ function applyRoom(next) {
   ui.guestPollsToggle.setAttribute("aria-checked", String(room.guestPolls));
   renderBackground(room.background);
   syncPlayer();
+  if (!IS_SPEAKER) {
+    remote.show(room.nowPlaying);
+    renderPlayPause(remote.isPaused());
+  }
 }
 
 function renderModeSwitch(mode) {
@@ -764,10 +817,14 @@ function onPlayerStateChange(event) {
   } else if (event.data === YT_STATE.PLAYING || event.data === YT_STATE.PAUSED) {
     if (event.data === YT_STATE.PLAYING) refusalsInARow = 0;
     const paused = event.data === YT_STATE.PAUSED;
-    ui.playPause.dataset.paused = String(paused);
-    ui.playPause.setAttribute("aria-label", paused ? "Play" : "Pause");
+    renderPlayPause(paused);
     reportProgress();
   }
+}
+
+function renderPlayPause(paused) {
+  ui.playPause.dataset.paused = String(paused);
+  ui.playPause.setAttribute("aria-label", paused ? "Play" : "Pause");
 }
 
 function onPlayerError(event) {
@@ -818,6 +875,7 @@ ui.startButton.addEventListener("click", () => {
 });
 
 ui.playPause.addEventListener("click", () => {
+  if (!IS_SPEAKER) return void remote.playOrPause();
   if (ytPlayer.getPlayerState() === YT_STATE.PLAYING) ytPlayer.pauseVideo();
   else ytPlayer.playVideo();
 });
@@ -850,7 +908,7 @@ for (const option of ui.modeOptions) {
   option.addEventListener("click", () => send({ type: "mode", mode: option.dataset.mode }));
 }
 
-ui.blockedAction.addEventListener("click", () => location.reload());
+ui.blockedAction.addEventListener("click", () => (blockedGoTo === location.href ? location.reload() : location.assign(blockedGoTo)));
 ui.upnext.addEventListener("click", removeTrackAsHost);
 ui.upnext.addEventListener("click", moveTrackAsHost);
 attachSwapButtons(ui.upnext, (id) => `/api/host/queue/${encodeURIComponent(id)}/to-saved`, (message) => showMessage("add-message", message, "error"));
@@ -863,7 +921,11 @@ ui.upnext.addEventListener("click", unpinTrack);
 ui.volume.addEventListener("input", () => {
   if (ytReady) ytPlayer.setVolume(Number(ui.volume.value));
 });
-ui.volume.addEventListener("change", () => send({ type: "volume", volume: Number(ui.volume.value) }));
+ui.volume.addEventListener("change", () => {
+  const volume = Number(ui.volume.value);
+  if (IS_SPEAKER) send({ type: "volume", volume });
+  else remote.setVolume(volume);
+});
 
 // The song limit is sent when the host finishes editing it; out-of-range input snaps back.
 $("song-limit").addEventListener("change", () => {
@@ -924,15 +986,36 @@ ui.joinDownload.addEventListener("click", async () => {
 });
 
 
-loadYouTubeApi();
-connect();
-loadInvite().then(() => room && renderSharing(room.sharedQr));
+const showControlError = (message) => showMessage("add-message", message, "error");
+const remote = IS_SPEAKER ? null : createRemotePlayback({ renderProgress, onError: showControlError });
+const renderActingHosts = attachActingHosts({ list: $("acting-hosts"), mySeatId: () => mySeatId, onEnd: removeHost });
+
+function openDeck() {
+  connect();
+  loadInvite().then(() => room && renderSharing(room.sharedQr));
+}
+
+if (IS_SPEAKER) {
+  loadYouTubeApi();
+  openDeck();
+} else {
+  document.body.dataset.remote = "true";
+  // The browser may keep this page, still connected, for its Back button. Everyone would go on
+  // seeing this person as hosting, so hang up when they leave and start fresh if they come back.
+  window.addEventListener("pagehide", () => socket?.close());
+  window.addEventListener("pageshow", (event) => event.persisted && location.reload());
+  ui.start.hidden = true;
+  openRemoteDeck().catch((error) => {
+    console.error(error);
+    showBlocked("Offline", "Can't reach the host.", "Check you're on the same Wi-Fi.", "Try again");
+  });
+}
 initHostTools(() => (room ? queuedVideoIds(room) : new Set()));
 rememberFolds();
 document.addEventListener("keydown", onDeckShortcut);
 initPeople();
 attachTabs($("rail-tabs"), "jammingtunes.deck-tab");
-attachTvMode($("tv-toggle"));
+if (IS_SPEAKER) attachTvMode($("tv-toggle"));
 attachThemeToggle($("theme-toggle"));
 setInterval(tickProgress, 1000);
 // Reports every 5 seconds, or every second while timed lyrics show.

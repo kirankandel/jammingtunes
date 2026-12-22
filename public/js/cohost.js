@@ -2,7 +2,7 @@
 // People. The server decides who is an active co-host and refuses everything else; this module
 // only shows the controls when the room state says this seat holds the powers.
 import { attachAsks } from "./asks.js";
-import { initPeople, renderPeople, setCohosts, setSelfSeat } from "./people.js";
+import { initPeople, renderPeople, setCohosts, setHosts, setSelfSeat } from "./people.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -86,6 +86,7 @@ export function attachCohostPanel({ onNeeds }) {
   function render(room, mySeatId) {
     setSelfSeat(mySeatId);
     setCohosts(room.cohosts ?? []);
+    setHosts(room.hosts ?? []);
     const me = (room.cohosts ?? []).find((entry) => entry.seatId === mySeatId);
     active = Boolean(me?.active);
     refreshNeeds();

@@ -216,6 +216,7 @@ function renderRoom(serverRoom) {
   lastRoom = serverRoom;
   const wasCohost = amCohost;
   amCohost = cohostPanel.render(serverRoom, mySeatId);
+  document.getElementById("host-link").hidden = !(serverRoom.hosts ?? []).includes(mySeatId);
   if (amCohost !== wasCohost) {
     views.setAvailable("people", amCohost);
     renderChat(lastChat);

@@ -4,7 +4,8 @@ import { handleStartPoll, handleVote } from "../poll-api";
 import { handleMe } from "../http";
 import { isAskKind, type AskKind } from "../playback-asks";
 import { buildInvite, inviteBaseUrl } from "../invite";
-import { isHostRequest, joinUrls } from "../network";
+import { actsAsHost } from "../host-access";
+import { joinUrls } from "../network";
 import { BAD_MOVE_MESSAGE, handleAddTrack, handleMoveSaved, handleRemoveSaved, handleRemoveTrack, readMoveTarget, swapResponse } from "../queue-api";
 import { isVoteOrder } from "../queue";
 import { isReaction } from "../reactions";
@@ -22,16 +23,22 @@ const POLL_VOTE_PATH = /^\/api\/poll\/([\w-]+)\/vote$/;
 const JOIN_FIRST = () => Response.json({ error: "Join the session first." }, { status: 401 });
 
 /** What a seated guest can do: who am I, the shared QR, search, and their own songs. */
-export async function guestRoutes({ request, pathname, ip, seatToken, session, app }: RequestContext): Promise<Response | null> {
+export async function guestRoutes(context: RequestContext): Promise<Response | null> {
+  const { request, pathname, seatToken, session, app } = context;
   if (pathname === "/api/me" && request.method === "GET") {
     if (session && app.sessions.touch(session)) app.saver.schedule();
     return handleMe(session, seatToken);
   }
 
+  // The deck asks before opening on another device.
+  if (pathname === "/api/hosting" && request.method === "GET") {
+    return Response.json({ isHost: actsAsHost(context), isSeated: session !== null });
+  }
+
   // The shared session QR. Guests only get it while the host allows sharing; the host
   // always can, so the deck can preview it before switching sharing back on.
   if (pathname === "/api/invite" && request.method === "GET") {
-    const isHost = isHostRequest(request, ip);
+    const isHost = actsAsHost(context);
     if (!session && !isHost) return JOIN_FIRST();
     if (!isHost && !app.settings.sharedQr) {
       return Response.json({ error: "The host has turned off sharing." }, { status: 403 });
@@ -41,9 +48,9 @@ export async function guestRoutes({ request, pathname, ip, seatToken, session, a
   }
 
   if (pathname === "/api/search" && request.method === "GET") {
-    const isHost = isHostRequest(request, ip);
+    const isHost = actsAsHost(context);
     if (!session && !isHost) return JOIN_FIRST();
-    return search(app, new URL(request.url).searchParams.get("q") ?? "", session && !isHost ? session.seatId : "host");
+    return search(app, new URL(request.url).searchParams.get("q") ?? "", session?.seatId ?? "host");
   }
 
   if (pathname === "/api/react" && request.method === "POST") {

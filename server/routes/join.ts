@@ -39,7 +39,9 @@ export async function joinRoutes({ request, pathname, ip, app }: RequestContext)
 
 // The browser's existing key is reused, so one device keeps one remembered entry.
 function rememberDevice(app: App, request: Request, session: Session): string {
-  const key = app.rememberedDevices.remember(session.seatId, session.name, readCookie(request, DEVICE_COOKIE));
+  const existingKey = readCookie(request, DEVICE_COOKIE);
+  app.onSeatedAgain(session, app.rememberedDevices.find(existingKey)?.tokenHash);
+  const key = app.rememberedDevices.remember(session.seatId, session.name, existingKey, session.tokenHash);
   app.saver.schedule();
   return deviceCookie(key);
 }

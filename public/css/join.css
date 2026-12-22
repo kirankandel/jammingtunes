@@ -129,12 +129,6 @@
   font-weight: 500;
 }
 
-.field-label .side {
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--ink-soft);
-}
-
 .code {
   display: grid;
   grid-template-columns: repeat(3, 1fr) 2px repeat(3, 1fr);
@@ -175,10 +169,6 @@
   color: var(--ink);
   font: inherit;
   font-size: 18px;
-}
-
-.name:read-only {
-  border-color: transparent;
 }
 
 .name:focus {

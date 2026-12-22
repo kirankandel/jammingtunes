@@ -102,6 +102,32 @@
   background: var(--paper-deep);
 }
 
+/* A message can be taller than the video would be, so here the usual shape is only a minimum. */
+[data-tv="false"] .screen:has(> .screen-card:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  aspect-ratio: auto;
+  max-height: none;
+}
+
+/* Chat has its own panel beside the screen; here it would cover the message and its buttons. */
+[data-tv="false"] .screen:has(> .screen-card:not([hidden])) > .chat-layer,
+.screen:has(> #handoff-card:not([hidden])) > :is(.chat-layer, .lyrics-layer) {
+  display: none;
+}
+
+[data-tv="false"] .screen:has(> .screen-card:not([hidden]))::before {
+  content: "";
+  grid-area: 1 / 1;
+  aspect-ratio: 16 / 9;
+  max-height: max(260px, 100dvh - 300px);
+}
+
+[data-tv="false"] .screen > .screen-card:not([hidden]) {
+  position: relative;
+  grid-area: 1 / 1;
+}
+
 .yt-frame,
 .screen iframe {
   position: absolute;
@@ -433,8 +459,9 @@ a.button-primary:hover,
   flex: 1 1 100%;
 }
 
-#panel-people .person-text ~ .text-button:nth-child(2) {
-  margin-left: calc(-1 * var(--space-2));
+/* Every button, so the words line up with the name on each line they wrap onto. */
+#panel-people .person-text ~ .text-button {
+  translate: calc(-1 * var(--space-2)) 0;
 }
 
 #people-list {
@@ -794,19 +821,31 @@ a.button-primary:hover,
 }
 
 /* The title gives way to the controls until it's squeezed; then they take a line each. */
+/* Longer lines keep the message short enough to leave the controls in view. */
+@media (max-width: 1199px), (max-height: 800px) {
+  .screen-title {
+    max-width: 20ch;
+  }
+}
+
 @media (max-width: 1199px) {
   .now {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-/* Narrow windows (e.g. the deck snapped to half the screen): stack the sidebar below. */
 /* The deck on a phone: the coloured dot still says whether it's connected. */
 @media (max-width: 520px) {
   .controls {
     flex-wrap: wrap;
   }
 
+  /* The message fills the card here, and the record would sit right behind the words. */
+  .screen-card::before {
+    display: none;
+  }
+
+  .deck-here,
   [data-tv="false"] .tv-toggle {
     display: none;
   }
@@ -820,6 +859,7 @@ a.button-primary:hover,
   }
 }
 
+/* Narrow windows (e.g. the deck snapped to half the screen): stack the sidebar below. */
 @media (max-width: 1023px) {
   .deck-console {
     grid-template-columns: minmax(0, 1fr);
@@ -1416,4 +1456,42 @@ a.button-primary:hover,
   .poll-screen {
     animation: none;
   }
+}
+
+/* On another device there's no video: the player area shows only to hand a song over to YouTube. */
+[data-remote] :is(.tv-toggle, .handoff-actions a),
+[data-remote] .screen:has(#handoff-card[hidden]) {
+  display: none;
+}
+
+.acting-hosts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.acting-hosts[hidden] {
+  display: none;
+}
+
+.acting-hosts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding-inline: var(--space-4) var(--space-2);
+  border: 2px solid var(--signal);
+  border-radius: var(--radius-card);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.acting-hosts .text-button {
+  display: flex;
+  flex: none;
+  align-items: center;
 }

@@ -34,7 +34,8 @@ that tab open — it's the speaker for the room.
 | Windows | `jammingtunes-windows-x64.exe` |
 | Linux | `jammingtunes-linux-x64` or `jammingtunes-linux-arm64` |
 
-The terminal shows the session code, a QR code, and the address guests open:
+The terminal shows the session code and the address guests open. The QR code guests scan is on the
+host deck:
 
 ```
   Guests join at http://192.168.1.20:5001   (en0)
@@ -137,6 +138,9 @@ The **Shared QR** switch on the host deck decides:
 straight away. From the deck's People list you can rename, remove, suspend (15 min to 4 hours) or
 ban anyone.
 
+A personal invite's code can also be typed in by hand. It already carries the name, so only people
+using the shared code are asked for one.
+
 **Returning guests** skip the code: a phone that has joined before is remembered for 30 days and
 comes straight back in under the same name, even after you start a new session. Removing,
 suspending or banning someone forgets their device, and with **Shared QR** off only guests
@@ -150,14 +154,33 @@ host's controls on their own phone — pause, resume, skip, volume, song limit, 
 any song, deleting chat, answering requests, letting people in, and renaming, removing or
 blocking guests.
 
-A few things stay with the host: starting a new session, choosing co-hosts, and acting on the
-host or another co-host. A co-host's own songs follow the same rules as everyone else's.
+A few things stay with the host: starting a new session, choosing hosts and co-hosts, and
+acting on a host or another co-host. A co-host's own songs follow the same rules as everyone else's.
 
 There are always 2 co-host slots, and one more for every 5 people online beyond 10 (3 slots at
 15, 4 at 20). Co-hosts are ranked in the order they were chosen; if people leave and there are
 fewer slots, the last-chosen co-hosts are paused, and they get their controls back when people
 return. Removing or blocking a co-host, or starting a new session, ends their role. Co-hosts
 see names only, not guests' devices or addresses, and personal invites stay with the host.
+
+## Hosting from another device
+
+On the computer that runs JammingTunes, the host deck just opens. To host from a phone or another
+laptop as well, or to let someone else host:
+
+1. They join the room as usual.
+2. Press **Make host** by their name in the deck's People list.
+3. Their room page now shows **You're a host. Open the host deck**.
+
+They can do everything the host can, including making other hosts. The music keeps playing from the
+host's computer. While someone has the deck open on another device, every deck says who it is, by
+the name they joined with.
+
+**End host** takes it back, and so does removing them from the room. They're still a host after a
+restart, but a new session clears it.
+
+It belongs to the browser they joined with, not just their name or address. If they switch phones
+or clear their cookies, press **Make host** again.
 
 ## Develop
 

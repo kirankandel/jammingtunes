@@ -557,7 +557,11 @@ check("Escape leaves TV mode", (await deck.ev(`document.body.dataset.tv`)) === "
 check("deck remembers the open tab", (await deck.ev(`localStorage.getItem("jammingtunes.deck-tab")`)) === "tab-people");
 
 // --- Remembered devices ------------------------------------------------------------------------
+const deckCode = () => deck.ev(`document.getElementById("join-code").textContent`);
+const oldCode = await deckCode();
 await host("POST", "/api/host/new-session"); await Bun.sleep(4500);
+const newCode = await deckCode();
+check("a new session started elsewhere shows its code on the deck", /^\d{3} \d{3}$/.test(newCode) && newCode !== oldCode, `${oldCode} → ${newCode}`);
 check("after a new session, Emma's phone is back in without a code", (await ph.ev(`location.pathname + " " + (document.getElementById("guest-name")?.textContent ?? "")`)) === "/room.html Emma");
 await host("POST", `/api/host/people/${(await (await host("GET", "/api/host/people")).json()).people.find((p: any) => p.name === "Emma").seatId}/kick`);
 await Bun.sleep(2500);
@@ -611,10 +615,63 @@ await host("DELETE", `/api/host/invites/${ana.accessCode}`);
 // Already on the join page, so following the link only changes the #part.
 await fresh.cdp("Network.clearBrowserCookies");
 await fresh.cdp("Page.navigate", { url: GUEST + "/" }); await Bun.sleep(1500);
-check("the shared code asks to join and says the host approves", (await joinButton()) === "Ask to join, host approves", await joinButton());
+check("joining asks for a code first, and says the host approves", (await joinButton()) === "Continue, host approves" && !(await fresh.ev(`document.getElementById("name").checkVisibility()`)), await joinButton());
 await fresh.cdp("Page.navigate", { url: ana.link }); await Bun.sleep(2500);
 const revokedState = await fresh.ev(`location.pathname + " | " + document.getElementById("form-error").textContent`);
 check("a revoked invite link stays on the form with the reason", revokedState.startsWith("/ | ") && /code/i.test(revokedState), revokedState);
+await fresh.cdp("Page.navigate", { url: GUEST + "/?fresh" }); await Bun.sleep(1500);
+const typeCode = (value: string) => fresh.ev(`(()=>{const digits=document.querySelectorAll("#code .digit"); [...${JSON.stringify(value)}].forEach((d,i)=>{digits[i].value=d; digits[i].dispatchEvent(new Event("input",{bubbles:true}))})})()`);
+const sharedCode = await deck.ev(`document.getElementById("join-code").textContent.replace(" ","")`);
+// This computer already has a seat, which the shared code would hand straight back.
+const seatedHere = (await (await host("GET", "/api/host/people")).json()).people.find((p: { ip: string }) => p.ip === LAN);
+if (seatedHere) await host("POST", `/api/host/people/${seatedHere.seatId}/kick`);
+await typeCode(sharedCode); await Bun.sleep(700);
+check("the shared code then asks for a name", (await joinButton()) === "Ask to join, host approves" && (await fresh.ev(`document.getElementById("name").checkVisibility()`)) === true, `${await joinButton()} | ${await fresh.ev(`document.getElementById("form-error").textContent`)}`);
+
+// --- Hosting from another device ------------------------------------------------------------------
+const olivia = await inviteFor("Olivia");
+const blockedNotice = () => fresh.ev(`document.getElementById("blocked").checkVisibility() && document.getElementById("blocked-title").textContent`);
+await fresh.cdp("Page.navigate", { url: GUEST + "/host" }); await Bun.sleep(1500);
+check("the host deck needs a seat first", (await blockedNotice()) === "Join the room first.", await blockedNotice());
+await fresh.ev(`document.getElementById("blocked-action").click()`); await Bun.sleep(1200);
+await typeCode(olivia.accessCode); await Bun.sleep(2000);
+check("a personal code goes straight in without a name", (await fresh.ev(`location.pathname + " " + document.getElementById("guest-name")?.textContent`)) === "/room.html Olivia");
+await fresh.cdp("Page.navigate", { url: GUEST + "/host" }); await Bun.sleep(1500);
+check("a guest who isn't a host can't open the deck", (await blockedNotice()) === "You're not a host yet.", await blockedNotice());
+await fresh.ev(`document.getElementById("blocked-action").click()`); await Bun.sleep(1500);
+const hostLinkShows = () => fresh.ev(`document.getElementById("host-link").checkVisibility()`);
+const linkBefore = await hostLinkShows();
+await deck.ev(`document.querySelector('[aria-label="Make host Olivia"]').click()`); await Bun.sleep(800);
+check("Make host puts a link to the deck on their room page", linkBefore === false && (await hostLinkShows()) === true);
+await fresh.ev(`document.getElementById("host-link").click()`); await Bun.sleep(2000);
+const remoteDeck = await fresh.ev(`[document.getElementById("blocked").hidden, document.getElementById("acting-hosts").textContent, document.querySelector(".yt-frame").checkVisibility(), typeof window.YT].join()`);
+check("it opens the deck there, without a second player", remoteDeck === "true,You're acting as hostMy room page,false,undefined", remoteDeck);
+check("the host's deck says who is acting as host", (await deck.ev(`document.getElementById("acting-hosts").textContent`)) === "Olivia is acting as hostEnd");
+await fresh.ev(`document.getElementById("shout-outs-toggle").click()`); await Bun.sleep(500);
+const shoutOutsOn = (page: typeof ph) => page.ev(`document.getElementById("shout-outs-toggle").getAttribute("aria-checked")`);
+check("a setting changed there changes on the host's deck", (await shoutOutsOn(fresh)) === (await shoutOutsOn(deck)) && (await shoutOutsOn(deck)) === "false", `${await shoutOutsOn(fresh)} ${await shoutOutsOn(deck)}`);
+await fresh.ev(`(()=>{const v=document.getElementById("volume"); v.value="35"; v.dispatchEvent(new Event("change"))})()`); await Bun.sleep(800);
+check("the volume there moves the host's", (await deck.ev(`document.getElementById("volume").value`)) === "35", await deck.ev(`document.getElementById("volume").value`));
+await fresh.cdp("Page.navigate", { url: GUEST + "/room.html" }); await Bun.sleep(1200);
+check("closing their deck clears the notice, and they're still a host", (await deck.ev(`document.getElementById("acting-hosts").hidden`)) === true && (await hostLinkShows()) === true);
+await fresh.cdp("Page.navigate", { url: GUEST + "/host" }); await Bun.sleep(2000);
+// Chrome holds back a dialog's close event while its tab is hidden, so the answer would never arrive.
+await deck.cdp("Page.bringToFront");
+await deck.ev(`document.querySelector("#acting-hosts button").click()`); await Bun.sleep(400);
+await deck.ev(`[...document.querySelectorAll("dialog[open] button")].find(b=>b.textContent==="Remove as host").click()`); await Bun.sleep(800);
+check("the host can end it", (await blockedNotice()) === "You're no longer a host." && (await deck.ev(`document.getElementById("acting-hosts").hidden`)) === true, await blockedNotice());
+
+// --- The message shown when a song can't play here ------------------------------------------------
+await deck.ev(`document.getElementById("idle-card").hidden = true; document.getElementById("handoff-card").hidden = false`);
+const cutOffAt: string[] = [];
+for (const [width, height] of [[1280, 640], [980, 600], [390, 844]] as const) {
+  await deck.cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }); await Bun.sleep(300);
+  const fits = await deck.ev(`(()=>{const card=document.getElementById("handoff-card"), box=document.querySelector(".screen").getBoundingClientRect(); return card.checkVisibility() && [...card.children].every(el=>{const r=el.getBoundingClientRect(); return r.top>=box.top && r.bottom<=box.bottom && r.right<=box.right})})()`);
+  if (fits !== true) cutOffAt.push(`${width}x${height}`);
+}
+check("the message for a song that can't play here fits smaller windows", cutOffAt.length === 0, cutOffAt.join(", "));
+await deck.ev(`document.getElementById("handoff-card").hidden = true`);
+await deck.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
 } finally {
   proc?.kill();
