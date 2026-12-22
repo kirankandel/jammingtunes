@@ -975,7 +975,6 @@ button.track-vote:focus-visible {
 }
 
 .chat .add-input,
-.chat .poll,
 .chat .chat-delete {
   background: var(--paper);
 }
@@ -1009,9 +1008,12 @@ button.track-vote:focus-visible {
 }
 
 .guest-poll {
+  --bar: color-mix(in srgb, var(--ink) 20%, var(--paper-deep));
+  margin-top: 0;
   padding: var(--space-4);
   border: 0;
   border-radius: var(--radius-card);
+  background: var(--paper-deep);
   overflow-wrap: anywhere;
 }
 
@@ -1024,7 +1026,7 @@ button.track-vote:focus-visible {
   min-height: 48px;
   padding-inline: var(--space-4);
   border-color: var(--outline);
-  background-image: linear-gradient(to right, var(--rule) var(--share, 0%), transparent var(--share, 0%));
+  background-image: linear-gradient(to right, var(--bar) var(--share, 0%), transparent var(--share, 0%));
   color: var(--ink);
   font-weight: 500;
 }
@@ -1123,9 +1125,111 @@ button.track-vote:focus-visible {
   min-height: 44px;
 }
 
+/* Pulled in by its own padding, so the word lines up with the message and the tap area stays big. */
+.poll-open {
+  min-width: 0;
+  margin: calc(-1 * var(--space-2));
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.quiz {
+  margin-top: var(--space-6);
+}
+
+.poll-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quiz-earlier-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.quiz-scroll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-5);
+}
+
+.quiz-scroll > :is(.add-message, .empty) {
+  margin: 0;
+}
+
+#quiz-open:empty {
+  display: none;
+}
+
+.quiz-earlier .poll-entry {
+  border-bottom: 1px solid var(--rule);
+}
+
+.poll-earlier > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-3) var(--space-1);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  list-style: none;
+  cursor: pointer;
+}
+
+.poll-earlier > summary::-webkit-details-marker {
+  display: none;
+}
+
+.poll-earlier > summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--space-1);
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.poll-earlier[open] > summary::after {
+  transform: rotate(45deg);
+}
+
+.poll-earlier > summary:focus-visible {
+  outline-offset: -2px;
+}
+
+.poll-earlier-question,
+.poll-earlier-result {
+  display: block;
+}
+
+.poll-earlier-question {
+  font-weight: 600;
+}
+
+.poll-earlier-result {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.poll-earlier .poll {
+  margin-bottom: var(--space-4);
+}
+
+/* The line above it already asks the question. */
+.poll-earlier .poll-question {
+  display: none;
+}
+
 .poll-start {
   width: 100%;
-  margin-top: var(--space-2);
+  margin-top: var(--space-4);
   border: 1px solid var(--outline);
   border-radius: var(--radius-pill);
   color: var(--ink);
@@ -1141,6 +1245,46 @@ button.track-vote:focus-visible {
 .invite-button,
 .moved-action {
   border-radius: var(--radius-pill);
+}
+
+.side-switch {
+  display: none;
+}
+
+:is(.room-nav, .side-switch) button {
+  position: relative;
+  flex: 1 1 auto;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.room-nav button {
+  flex-basis: 0;
+}
+
+:is(.room-nav, .side-switch) button[aria-current="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* On the switch, Quiz & polls has its "1 open" instead. */
+:is(.room-nav button, .side-switch button[data-view="chat"])[data-unread="true"]::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: calc(50% + 22px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--signal);
 }
 
 /* Phone tabs. The breakpoint matches WIDE_SCREEN in room-views.js. */
@@ -1159,14 +1303,20 @@ button.track-vote:focus-visible {
 
   /* Saved songs belong with the rest of what's yours, though they sit under Up next in the page. */
   .room[data-view="turn"] .tracklist > :not(.saved),
-  .room[data-view="turn"] .chat,
-  .room[data-view="queue"] :is(.deck, .add, .saved, .chat),
-  .room[data-view="chat"] :is(.deck, .add, .tracklist) {
+  .room[data-view="turn"] :is(.chat, .quiz),
+  .room[data-view="queue"] :is(.deck, .add, .saved, .chat, .quiz),
+  .room[data-view="chat"] :is(.deck, .add, .tracklist, .quiz),
+  .room[data-view="quiz"] :is(.deck, .add, .tracklist, .chat) {
     display: none;
   }
 
+  .side-panel {
+    display: contents;
+  }
+
   .tracklist,
-  .chat {
+  .chat,
+  .quiz {
     margin-top: var(--space-5);
   }
 
@@ -1229,35 +1379,6 @@ button.track-vote:focus-visible {
       0 8px 24px rgb(0 0 0 / 0.18);
   }
 
-  .room-nav button {
-    position: relative;
-    flex: 1;
-    border: 0;
-    border-radius: var(--radius-pill);
-    background: none;
-    color: var(--ink);
-    font: inherit;
-    font-size: 15px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  .room-nav button[aria-current="true"] {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  .room-nav button[data-unread="true"]::after {
-    content: "";
-    position: absolute;
-    top: 10px;
-    left: calc(50% + 22px);
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--signal);
-  }
-
   .undo-toast {
     bottom: calc(var(--nav-height) + max(var(--space-3), env(safe-area-inset-bottom)) + var(--space-3));
   }
@@ -1303,8 +1424,51 @@ button.track-vote:focus-visible {
 
   .now-card,
   .add,
-  .chat {
+  .chat,
+  .quiz {
     margin-block: 0;
+  }
+
+  .side-panel {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .room[data-side="chat"] .quiz,
+  .room[data-side="quiz"] .chat {
+    display: none;
+  }
+
+  .side-switch {
+    display: flex;
+    gap: var(--space-1);
+    height: 52px;
+    padding: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--paper-deep);
+  }
+
+  .side-badge {
+    margin-left: var(--space-2);
+    padding: 2px var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--signal);
+    color: var(--signal-ink);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .side-switch button[aria-current="true"] .side-badge {
+    display: none;
+  }
+
+  /* The switch says it; the heading stays for screen readers. */
+  #quiz-label {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
 
   .moved {
@@ -1373,11 +1537,28 @@ button.track-vote:focus-visible {
     margin-top: var(--space-3);
   }
 
-  .chat {
+  .side-panel {
     grid-area: 2 / 3;
     display: flex;
     flex-direction: column;
     min-height: 0;
+  }
+
+  .chat,
+  .quiz {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .quiz-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule) transparent;
   }
 
   .chat-live {

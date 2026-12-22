@@ -1,56 +1,69 @@
-// The phone's tabs: My turn, Queue and Chat. The page is one document at every size; on a wide
-// screen every part shows at once, so the choice only matters below the breakpoint in room.css.
+// What the guest page shows. A phone has one part on screen at a time, chosen with the tabs. A wide
+// screen shows everything, except that chat and Quiz & polls take turns in the side panel. Both
+// choices live on the room element, where room.css reads them.
 
 const WIDE_SCREEN = window.matchMedia("(min-width: 720px)");
+const SIDE_VIEWS = ["chat", "quiz"];
 
 /**
- * @param {HTMLElement} nav  holds buttons with data-view
- * @param {HTMLElement} room  gets data-view, which room.css reads
+ * @param {HTMLElement} tabs  the phone's tabs; buttons with data-view
+ * @param {HTMLElement} sideSwitch  a wide screen's switch; buttons with data-view for SIDE_VIEWS
+ * @param {HTMLElement} room  gets data-view (phone) and data-side (wide)
  * @param {(view: string) => void} onShow  called after a view comes on screen
  */
-export function attachRoomViews(nav, room, onShow) {
-  const buttons = [...nav.querySelectorAll("button[data-view]")];
-  const labelOf = new Map(buttons.map((button) => [button, button.textContent]));
+export function attachRoomViews(tabs, sideSwitch, room, onShow) {
+  const tabButtons = [...tabs.querySelectorAll("button[data-view]")];
+  const sideButtons = [...sideSwitch.querySelectorAll("button[data-view]")];
+  const buttons = [...tabButtons, ...sideButtons];
+  const labelOf = new Map(buttons.map((button) => [button, button.dataset.label ?? button.textContent]));
+  const viewNames = tabButtons.map((button) => button.dataset.view);
 
-  const isShown = (view) => WIDE_SCREEN.matches || room.dataset.view === view;
+  function isShown(view) {
+    if (!WIDE_SCREEN.matches) return room.dataset.view === view;
+    return !SIDE_VIEWS.includes(view) || room.dataset.side === view;
+  }
 
-  function setUnread(button, unread) {
-    button.dataset.unread = String(unread);
-    if (unread) button.setAttribute("aria-label", `${labelOf.get(button)}, something new`);
-    else button.removeAttribute("aria-label");
+  const shownViews = () => new Set(viewNames.filter(isShown));
+  let shown = shownViews();
+
+  function setUnread(view, unread) {
+    const marked = unread && !isShown(view);
+    for (const button of buttons.filter((candidate) => candidate.dataset.view === view)) {
+      button.dataset.unread = String(marked);
+      if (marked) button.setAttribute("aria-label", `${labelOf.get(button)}, something new`);
+      else button.removeAttribute("aria-label");
+    }
+  }
+
+  function refresh() {
+    for (const button of tabButtons) button.setAttribute("aria-current", String(button.dataset.view === room.dataset.view));
+    for (const button of sideButtons) button.setAttribute("aria-current", String(button.dataset.view === room.dataset.side));
+    const before = shown;
+    shown = shownViews();
+    for (const view of shown) {
+      if (before.has(view)) continue;
+      setUnread(view, false);
+      onShow(view);
+    }
   }
 
   function show(view) {
     const changed = room.dataset.view !== view;
     room.dataset.view = view;
-    for (const button of buttons) {
-      const current = button.dataset.view === view;
-      button.setAttribute("aria-current", String(current));
-      if (current) setUnread(button, false);
-    }
-    if (!changed) return;
-    if (!WIDE_SCREEN.matches) window.scrollTo(0, 0);
-    onShow(view);
+    if (SIDE_VIEWS.includes(view)) room.dataset.side = view;
+    if (changed && !WIDE_SCREEN.matches) window.scrollTo(0, 0);
+    refresh();
   }
 
-  function markUnread(view) {
-    const button = buttons.find((candidate) => candidate.dataset.view === view);
-    if (button && !isShown(view)) setUnread(button, true);
+  for (const group of [tabs, sideSwitch]) {
+    group.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-view]");
+      if (button) show(button.dataset.view);
+    });
   }
 
-  nav.addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-view]");
-    if (button) show(button.dataset.view);
-  });
+  // Turning a phone sideways or resizing a window changes how much fits.
+  WIDE_SCREEN.addEventListener("change", refresh);
 
-  // Turning a phone sideways or widening a window brings everything on screen at once.
-  WIDE_SCREEN.addEventListener("change", () => {
-    if (!WIDE_SCREEN.matches) return;
-    for (const button of buttons) {
-      setUnread(button, false);
-      if (button.dataset.view !== room.dataset.view) onShow(button.dataset.view);
-    }
-  });
-
-  return { show, markUnread, isShown };
+  return { show, setUnread, isShown };
 }

@@ -135,7 +135,7 @@ function showLatestMention(list) {
 }
 
 /** Centres a chat item: first inside the chat's own scroll, then on the page. */
-export function bringIntoView(list, item) {
+function bringIntoView(list, item) {
   list.scrollTop += item.getBoundingClientRect().top - list.getBoundingClientRect().top - (list.clientHeight - item.offsetHeight) / 2;
   const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   item.scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "auto" });

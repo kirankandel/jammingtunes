@@ -156,17 +156,18 @@ check("a song voted off is tagged Skipped in Recently played", / · Skipped$/.te
 
 // --- Phone tabs --------------------------------------------------------------------------------
 const openView = (view: string) => ph.ev(`document.querySelector('#room-nav button[data-view="${view}"]')?.click()`);
-const shownViews = () => ph.ev(`["turn","up-next","chat-label"].filter(id=>document.getElementById(id).checkVisibility()).join()`);
-const chatUnread = () => ph.ev(`document.querySelector('#room-nav button[data-view="chat"]')?.dataset.unread === "true"`);
+const shownViews = () => ph.ev(`["turn","up-next","chat-label","quiz-label"].filter(id=>document.getElementById(id).checkVisibility()).join()`);
+const hasDot = (view: string) => ph.ev(`document.querySelector('#room-nav button[data-view="${view}"]')?.dataset.unread === "true"`);
+const chatUnread = () => hasDot("chat");
 check("the phone opens on My turn alone", (await shownViews()) === "turn", await shownViews());
 const seenViews: string[] = [];
 let sideways = false;
-for (const view of ["queue", "chat", "turn"]) {
+for (const view of ["queue", "chat", "quiz", "turn"]) {
   await openView(view);
   seenViews.push(await shownViews());
   sideways ||= await ph.ev(`document.documentElement.scrollWidth > innerWidth`);
 }
-check("each phone tab shows only its own part", seenViews.join(" ") === "up-next chat-label turn", seenViews.join(" "));
+check("each phone tab shows only its own part", seenViews.join(" ") === "up-next chat-label quiz-label turn", seenViews.join(" "));
 check("no phone tab scrolls sideways", !sideways);
 await openView("chat");
 await ph.ev(`document.getElementById("chat-input").value="half a thought"`);
@@ -353,20 +354,29 @@ check("removing the co-host takes the panel away", (await ph.ev(`document.getEle
 
 // --- Polls ---------------------------------------------------------------------------------------
 // The deck asks from its form; Emma votes and changes her vote on her phone; the deck closes it.
-const phoneCounts = () => ph.ev(`[...document.querySelectorAll("#chat-list .chat-item.is-poll:last-of-type .poll-count")].map(c=>c.textContent).join(",")`);
+const phoneCounts = () => ph.ev(`[...document.querySelectorAll("#quiz-open .poll-count")].map(c=>c.textContent).join(",")`);
 check("a guest can't start a poll while guest polls are off", (await K("POST", "/api/poll", { question: "Q?", options: ["a", "b"], minutes: 2 })).status === 403);
 check("the phone hides the poll button from guests", (await ph.ev(`document.getElementById("poll-start").hidden`)) === true);
+await openView("chat"); await openView("turn");
 await deck.ev(`document.getElementById("poll-start").click()`); await Bun.sleep(300);
 await deck.ev(`(()=>{const f=document.querySelectorAll(".poll-dialog input[type=text]"); f[0].value="Next hour?"; f[1].value="90s"; f[2].value="Bollywood"; f[3].value="Afrobeats"; document.querySelector(".poll-dialog form").requestSubmit();})()`); await Bun.sleep(1000);
 const pollId = await deck.ev(`document.querySelector("#poll-pinned button[data-poll-vote]")?.dataset.pollVote`);
 check("the deck starts a poll and pins it above the chat", Boolean(pollId) && (await deck.ev(`document.getElementById("poll-start").hidden && !document.querySelector(".poll-dialog").open`)) === true);
 check("the open poll shows on the video", /Next hour\?.*Vote on your phone/s.test(await deck.ev(`document.getElementById("poll-screen").innerText`)));
-check("the poll reaches the phone as a card in chat", (await ph.ev(`document.querySelectorAll("#chat-list .chat-item.is-poll .poll-option").length`)) === 3);
-await ph.ev(`document.querySelector('#chat-list button[data-poll-vote][data-option="0"]').click()`); await Bun.sleep(600);
+check("a new poll puts a dot on Quiz, not Chat, and leaves the tab alone", (await hasDot("quiz")) === true && (await hasDot("chat")) === false && (await shownViews()) === "turn", await shownViews());
+await openView("chat");
+check("chat points to the poll in one line", (await ph.ev(`(()=>{const i=[...document.querySelectorAll("#chat-list .chat-item.is-poll")].at(-1); return i?.querySelector(".chat-text").textContent + "/" + i?.querySelectorAll(".poll-option").length})()`)) === "asked: Next hour?/0");
+await ph.ev(`document.getElementById("chat-input").value="half a reply"; document.querySelector("#chat-list button[data-poll-open]")?.click()`); await Bun.sleep(300);
+check("Open in chat shows the poll under Quiz and clears the dot", (await shownViews()) === "quiz-label" && (await hasDot("quiz")) === false && (await ph.ev(`document.querySelectorAll("#quiz-open .poll.is-lit .poll-option").length`)) === 3, await shownViews());
+check("opening it keeps a half-typed message", (await ph.ev(`(()=>{const i=document.getElementById("chat-input"); const v=i.value; i.value=""; return v})()`)) === "half a reply");
+await ph.ev(`document.querySelector('#quiz-open button[data-poll-vote][data-option="0"]').click()`); await Bun.sleep(600);
+await ph.ev(`document.querySelector('#quiz-open button[data-option="0"]').focus()`);
 await K("POST", `/api/poll/${pollId}/vote`, { option: 1 }); await Bun.sleep(600);
+check("someone else's vote leaves keyboard focus where it was", (await ph.ev(`document.activeElement?.dataset.option + document.activeElement?.closest("#quiz-open")?.id`)) === "0quiz-open");
+await ph.ev(`document.querySelector('#quiz-open button[data-option="0"]').click()`); await Bun.sleep(400);
 check("votes count live on the phone", (await phoneCounts()) === "50%,50%,0%", await phoneCounts());
-await ph.ev(`document.querySelector('#chat-list button[data-poll-vote][data-option="1"]').click()`); await Bun.sleep(600);
-check("changing a vote moves it, and the phone marks only Emma's own choice", (await phoneCounts()) === "0%,100%,0%" && (await ph.ev(`[...document.querySelectorAll("#chat-list .poll-option")].map(o=>o.getAttribute("aria-pressed")).join()`)) === "false,true,false");
+await ph.ev(`document.querySelector('#quiz-open button[data-poll-vote][data-option="1"]').click()`); await Bun.sleep(600);
+check("changing a vote moves it, and the phone marks only Emma's own choice", (await phoneCounts()) === "0%,100%,0%" && (await ph.ev(`[...document.querySelectorAll("#quiz-open .poll-option")].map(o=>o.getAttribute("aria-pressed")).join()`)) === "false,true,false");
 check("the deck's pinned poll keeps up", (await deck.ev(`[...document.querySelectorAll("#poll-pinned .poll-count")].map(c=>c.textContent).join()`)) === "0,2,0");
 // Copying needs a real click in a focused window, so the deck's link is read as it's handed over.
 const copiedLink = (page: typeof ph) => page.ev(`(async()=>{let text=""; if(navigator.clipboard) navigator.clipboard.writeText=async(t)=>{text=t}; document.execCommand=()=>{text=document.activeElement.value; return true}; document.querySelector("button[data-poll-copy]").click(); await new Promise(r=>setTimeout(r,200)); return text})()`);
@@ -377,11 +387,11 @@ const followLink = async (url: string) => {
   await ph.cdp("Page.navigate", { url: "about:blank" }); await Bun.sleep(300);
   await ph.cdp("Page.navigate", { url }); await Bun.sleep(2000);
 };
-const litPoll = () => ph.ev(`(()=>{const c=document.querySelector(".poll.is-lit"); if(!c) return ""; const r=c.getBoundingClientRect(); return c.closest(".is-poll").dataset.pollId + (r.top>=0 && r.bottom<=innerHeight ? " in view" : " off screen")})()`);
+const litPoll = () => ph.ev(`(()=>{const c=document.querySelector(".poll.is-lit"); if(!c) return ""; const r=c.getBoundingClientRect(); return c.closest(".poll-entry").dataset.key + (r.top>=0 && r.bottom<=innerHeight ? " in view" : " off screen")})()`);
 await followLink(pollLink);
 check("opening a poll's link lights it up, in view", (await litPoll()) === `${pollId} in view`, await litPoll());
-check("a poll's link opens the Chat tab", (await shownViews()) === "chat-label", await shownViews());
-await ph.ev(`document.querySelector('#chat-list button[data-poll-vote][data-option="1"]').click()`); await Bun.sleep(400);
+check("a poll's link opens the Quiz tab", (await shownViews()) === "quiz-label", await shownViews());
+await ph.ev(`document.querySelector('#quiz-open button[data-poll-vote][data-option="1"]').click()`); await Bun.sleep(400);
 check("the glow outlasts the card being redrawn", (await litPoll()) === `${pollId} in view`);
 await Bun.sleep(4500);
 check("the glow ends, and reloading won't bring it back", (await litPoll()) === "" && (await ph.ev("location.hash")) === "");
@@ -389,15 +399,25 @@ await ph.cdp("Network.deleteCookies", { name: "jt_seat", url: GUEST + "/" });
 await followLink(pollLink);
 check("someone who has to come back in still lands on the poll", (await litPoll()) === `${pollId} in view`, await ph.ev("location.pathname"));
 await followLink(`${GUEST}/#poll=gone`);
-check("a link to a cleared poll says so", (await ph.ev(`document.getElementById("chat-status").textContent`)) === "That poll or question has been cleared.");
+check("a link to a cleared poll says so", (await ph.ev(`document.getElementById("quiz-status").textContent`)) === "That poll or question has been cleared.");
 await deck.ev(`document.querySelector("#poll-pinned button[data-poll-close]").click()`); await Bun.sleep(1000);
 check("closing posts the result in chat", /Poll closed: Bollywood won \(2 votes\)\./.test(await ph.ev(`document.getElementById("chat-list").textContent`)));
-check("a closed poll takes no more votes", (await K("POST", `/api/poll/${pollId}/vote`, { option: 0 })).status === 409 && (await ph.ev(`[...document.querySelectorAll("#chat-list .poll-option")].every(o=>o.disabled)`)) === true);
+check("a closed poll moves to Earlier tonight with its result", (await ph.ev(`document.querySelector("#quiz-open").childElementCount + " " + document.querySelector("#quiz-earlier-list .poll-earlier-result")?.textContent`)) === "0 Bollywood won with 100%");
+await ph.ev(`document.querySelector("#quiz-earlier-list summary")?.click()`);
+check("a closed poll takes no more votes", (await K("POST", `/api/poll/${pollId}/vote`, { option: 0 })).status === 409 && (await ph.ev(`[...document.querySelectorAll("#quiz-earlier-list .poll-option")].every(o=>o.disabled)`)) === true);
 check("the video shows the result, and the pin and button reset", /Poll closed/.test(await deck.ev(`document.getElementById("poll-screen").innerText`)) && (await deck.ev(`document.getElementById("poll-pinned").hidden && !document.getElementById("poll-start").hidden`)) === true);
 await deck.ev(`document.getElementById("guest-polls-toggle").click()`); await Bun.sleep(800);
 check("with guest polls on, the phone offers the poll button", (await ph.ev(`document.getElementById("poll-start").hidden`)) === false);
 const guestPoll = await K("POST", "/api/poll", { question: "Pizza or momos?", options: ["Pizza", "Momos"], minutes: 2 });
 check("with guest polls on, a guest can start one", guestPoll.status === 201, `→ ${guestPoll.status}`);
+const guestPollId = (await guestPoll.clone().json()).poll.id;
+await K("POST", `/api/poll/${guestPollId}/vote`, { option: 1 }); await Bun.sleep(400);
+check("an expanded result stays expanded while others vote on the next poll", (await ph.ev(`document.querySelector("#quiz-earlier-list details")?.open`)) === true);
+await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); await Bun.sleep(300);
+check("Quiz stays open when the screen gets wider", (await shownViews()) === "turn,up-next,quiz-label", await shownViews());
+await ph.ev(`document.querySelector('#side-switch [data-view="chat"]')?.click()`);
+check("a laptop's switch swaps to chat and says a poll is open", (await shownViews()) === "turn,up-next,chat-label" && (await ph.ev(`document.getElementById("quiz-open-badge").checkVisibility()`)) === true, await shownViews());
+await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await openView("quiz"); await Bun.sleep(300);
 await host("POST", `/api/host/poll/${(await guestPoll.json()).poll.id}/close`);
 await deck.ev(`document.getElementById("guest-polls-toggle").click()`); await Bun.sleep(400);
 
@@ -406,13 +426,13 @@ await deck.ev(`(()=>{document.getElementById("poll-start").click(); document.que
 check("a question needs its right option marked", (await deck.ev(`document.querySelector(".poll-dialog .add-message").textContent`)) === "Mark which option is right.");
 // Option 2 is left blank, so the right one is the form's third but the question's second.
 await deck.ev(`(()=>{document.querySelectorAll(".poll-dialog input[type=radio]")[2].click(); document.querySelector(".poll-dialog form").requestSubmit();})()`); await Bun.sleep(1000);
-const quizCard = (page: typeof ph, where = "#chat-list .chat-item.is-poll:last-of-type") => page.ev(`document.querySelector(${JSON.stringify(where)} + " .poll.is-question")?.innerText ?? ""`);
+const quizCard = (page: typeof ph, where = "#quiz-open") => page.ev(`document.querySelector(${JSON.stringify(where)} + " .poll.is-question")?.innerText ?? ""`);
 check("the question reaches the phone with lettered options", /A\s+Prince[\s\S]*B\s+Michael Jackson/.test(await quizCard(ph)));
 check("whoever asked can't answer it", /You asked this/.test(await quizCard(deck, "#poll-pinned")) && (await deck.ev(`[...document.querySelectorAll("#poll-pinned .poll-option")].every(o=>o.disabled)`)) === true);
-await ph.ev(`document.querySelector('#chat-list .is-question button[data-option="0"]').click()`); await Bun.sleep(600);
+await ph.ev(`document.querySelector('#quiz-open .is-question button[data-option="0"]').click()`); await Bun.sleep(600);
 check("a wrong answer shows the right one and why", /Not quite, it's B\. Michael Jackson\s+Released in 1982\./.test(await quizCard(ph)));
-check("the answer is final", (await ph.ev(`[...document.querySelectorAll("#chat-list .is-question .poll-option")].every(o=>o.disabled)`)) === true);
-const quizId = await ph.ev(`document.querySelector("#chat-list .is-question button[data-poll-vote]").dataset.pollVote`);
+check("the answer is final", (await ph.ev(`[...document.querySelectorAll("#quiz-open .is-question .poll-option")].every(o=>o.disabled)`)) === true);
+const quizId = await ph.ev(`document.querySelector("#quiz-open .is-question button[data-poll-vote]").dataset.pollVote`);
 check("the video shows only how many answered while it's open", (await deck.ev(`document.getElementById("poll-screen").innerText.includes("1 answered") && !document.querySelector("#poll-screen .is-right, #poll-screen .poll-screen-count")`)) === true);
 await K("POST", `/api/poll/${quizId}/vote`, { option: 1 }); await Bun.sleep(300);
 await deck.ev(`document.querySelector("#poll-pinned button[data-poll-close]").click()`); await Bun.sleep(1000);

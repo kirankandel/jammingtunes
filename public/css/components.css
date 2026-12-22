@@ -1074,7 +1074,7 @@
   initial-value: 0deg;
 }
 
-.chat-item.is-poll:focus {
+.poll-entry:focus {
   outline: none;
 }
 

@@ -1,5 +1,6 @@
 import { attachSearch } from "./search.js";
 import { attachChat, nameTone, unseenMention } from "./chat.js";
+import { attachPollSection } from "./poll-section.js";
 import { attachPolls } from "./polls.js";
 import { badgeMarks } from "./badges.js";
 import { attachCohostPanel } from "./cohost.js";
@@ -85,38 +86,65 @@ const renderHistory = attachHistory({
 let lastRoom = null;
 // How many songs this person has saved: a song of theirs in Up next can swap with the first one.
 let mySavedSongs = 0;
-const chatStatus = document.getElementById("chat-status");
+const quizStatus = document.getElementById("quiz-status");
+const quizOpenBadge = document.getElementById("quiz-open-badge");
 const pollStart = document.getElementById("poll-start");
 const polls = attachPolls({
   startUrl: "/api/poll",
   voteUrl: (id) => `/api/poll/${encodeURIComponent(id)}/vote`,
   closeUrl: (id) => `/api/host/poll/${encodeURIComponent(id)}/close`,
   linkBase: () => location.origin,
-  canClose: () => amCohost,
-  guestCards: true,
   mySeatId: () => mySeatId,
-  onError: (message) => {
-    chatStatus.textContent = message;
-    chatStatus.dataset.tone = "error";
-    chatStatus.hidden = false;
-  },
+  onError: (message) => showQuizStatus(message, "error"),
+  onOpen: openPoll,
+});
+const pollSection = attachPollSection({
+  openList: document.getElementById("quiz-open"),
+  earlier: document.getElementById("quiz-earlier"),
+  earlierList: document.getElementById("quiz-earlier-list"),
+  empty: document.getElementById("quiz-empty"),
+  canClose: () => amCohost,
 });
 pollStart.addEventListener("click", () => polls.openForm());
+// The last thing that went wrong is old news once they try again.
+document.getElementById("quiz").addEventListener("click", () => (quizStatus.hidden = true));
 
-// Opened from a link to a poll: shown once, as soon as the chat and polls have arrived.
+function showQuizStatus(text, tone = "") {
+  quizStatus.textContent = text;
+  quizStatus.dataset.tone = tone;
+  quizStatus.hidden = false;
+}
+
+function openPoll(pollId) {
+  views.show("quiz");
+  if (!pollSection.reveal(pollId)) showQuizStatus("That poll or question has been cleared.");
+}
+
+let lastPolls = [];
+// The open poll this person has had on screen, so the dot doesn't come back with every vote.
+let seenPollId = null;
+function showPolls(list) {
+  const openBefore = new Set(lastPolls.filter((poll) => !poll.closed).map((poll) => poll.id));
+  lastPolls = list;
+  polls.update(list);
+  pollSection.update(list);
+  const open = list.find((poll) => !poll.closed);
+  quizOpenBadge.hidden = !open;
+  // What went wrong with the last poll says nothing about a new one.
+  if (open && !openBefore.has(open.id)) quizStatus.hidden = true;
+  if (open && views.isShown("quiz")) seenPollId = open.id;
+  views.setUnread("quiz", Boolean(open) && open.canVote && open.myVote === null && open.id !== seenPollId);
+  renderPollStart();
+}
+
+// Opened from a link to a poll: shown once, as soon as the polls have arrived.
 let linkedPollId = new URLSearchParams(location.hash.slice(1)).get("poll");
 
 function showLinkedPoll() {
   if (!linkedPollId) return;
-  views.show("chat");
-  const found = polls.spotlight(linkedPollId);
+  openPoll(linkedPollId);
   linkedPollId = null;
   history.replaceState(null, "", location.pathname);
-  if (found) return;
-  chatStatus.textContent = "That poll or question has been cleared.";
-  delete chatStatus.dataset.tone;
-  chatStatus.hidden = false;
-  chatStatus.scrollIntoView({ block: "center" });
 }
 
 // Guests may start a poll or question when the host allows it; co-hosts always can. One is open at a time.
@@ -125,10 +153,12 @@ function renderPollStart() {
 }
 
 const chatList = document.getElementById("chat-list");
-const views = attachRoomViews(document.getElementById("room-nav"), document.querySelector(".room"), (view) => {
+const views = attachRoomViews(document.getElementById("room-nav"), document.getElementById("side-switch"), document.querySelector(".room"), (view) => {
   // An answer to something done in one tab is stale by the time another opens.
   addMessage.hidden = true;
   queueMessage.hidden = true;
+  quizStatus.hidden = true;
+  if (view === "quiz") seenPollId = lastPolls.find((poll) => !poll.closed)?.id ?? seenPollId;
   if (view !== "chat") return;
   // A hidden list can't be scrolled, so catch up with the newest message now.
   chatList.scrollTop = chatList.scrollHeight;
@@ -155,12 +185,13 @@ let lastChat = [];
 let chatLoaded = false;
 function showChat(messages) {
   const newestSeen = lastChat.at(-1)?.at ?? 0;
-  // Shout-outs come with every few songs; a dot for each would soon mean nothing.
-  const hasNews = messages.some((message) => message.at > newestSeen && message.seatId !== mySeatId && message.kind !== "shout-out");
+  // Shout-outs come with every few songs; a dot for each would soon mean nothing. A new poll puts
+  // its dot on Quiz instead.
+  const hasNews = messages.some((message) => message.at > newestSeen && message.seatId !== mySeatId && message.kind !== "shout-out" && message.kind !== "poll");
   lastChat = messages;
   renderChat(messages);
   // Opening the page isn't news, unless someone mentioned you while you were away.
-  if (chatLoaded ? hasNews : unseenMention(chatList)) views.markUnread("chat");
+  if (chatLoaded ? hasNews : unseenMention(chatList)) views.setUnread("chat", true);
   chatLoaded = true;
 }
 const cohostPanel = attachCohostPanel();
@@ -174,7 +205,10 @@ function renderRoom(serverRoom) {
   lastRoom = serverRoom;
   const wasCohost = amCohost;
   amCohost = cohostPanel.render(serverRoom, mySeatId);
-  if (amCohost !== wasCohost) renderChat(lastChat);
+  if (amCohost !== wasCohost) {
+    renderChat(lastChat);
+    pollSection.update(lastPolls);
+  }
   renderPollStart();
   if (!amCohost) rearranging = false;
   rearrangeToggle.hidden = !amCohost || serverRoom.queue.length < 2;
@@ -651,8 +685,7 @@ function handleMessage(event) {
   } else if (message.type === "room") {
     renderRoom(message.room);
   } else if (message.type === "polls") {
-    polls.update(message.polls);
-    renderPollStart();
+    showPolls(message.polls);
     showLinkedPoll();
   } else if (message.type === "saved") {
     renderSaved(message.saved);
