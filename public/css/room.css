@@ -376,51 +376,6 @@
   padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
 }
 
-/* Tablet and desktop: now playing stays pinned on the left, the tracklist scrolls on the right. */
-@media (min-width: 720px) {
-  .room {
-    max-width: 1200px;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-    /* Masthead, then Up next, then Recently played, which takes any extra height so the two lists
-       stay together when the pinned column is the taller one. */
-    grid-template-rows: auto auto 1fr;
-    column-gap: clamp(32px, 6vw, 128px);
-    align-items: start;
-    padding: 40px clamp(24px, 4vw, 56px);
-  }
-
-  .masthead {
-    grid-column: 1 / -1;
-  }
-
-  /* The pinned column spans both rows on the right (Up next, then Recently played), so nothing
-     ever scrolls underneath it. */
-  /* A co-host's controls make this column taller than the screen; it scrolls on its own then. */
-  .deck {
-    grid-row: 2 / span 2;
-    position: sticky;
-    top: 40px;
-    max-height: calc(100dvh - 80px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: var(--rule) transparent;
-  }
-
-  .history {
-    grid-column: 2;
-  }
-
-  .tracklist {
-    margin-top: var(--space-7);
-  }
-
-  .moved {
-    place-items: center;
-  }
-}
-
 /* Reactions under the playing song, big enough to hit in a dark room. */
 .reactions {
   position: relative;
@@ -1076,7 +1031,8 @@ button.track-vote:focus-visible {
 /* Phone tabs. The breakpoint matches WIDE_SCREEN in room-views.js. */
 .room-nav,
 .queue-message,
-.later-toggle {
+.later-toggle,
+.see-later {
   display: none;
 }
 
@@ -1088,9 +1044,9 @@ button.track-vote:focus-visible {
 
   /* Saved songs belong with the rest of what's yours, though they sit under Up next in the page. */
   .room[data-view="turn"] .tracklist > :not(.saved),
-  .room[data-view="turn"] :is(.chat, .history),
-  .room[data-view="queue"] :is(.deck, .saved, .chat),
-  .room[data-view="chat"] :is(.deck, .tracklist, .history) {
+  .room[data-view="turn"] .chat,
+  .room[data-view="queue"] :is(.deck, .add, .saved, .chat),
+  .room[data-view="chat"] :is(.deck, .add, .tracklist) {
     display: none;
   }
 
@@ -1099,7 +1055,7 @@ button.track-vote:focus-visible {
     margin-top: var(--space-5);
   }
 
-  .deck .add {
+  .add {
     margin-bottom: 0;
   }
 
@@ -1189,6 +1145,158 @@ button.track-vote:focus-visible {
 
   .undo-toast {
     bottom: calc(var(--nav-height) + max(var(--space-3), env(safe-area-inset-bottom)) + var(--space-3));
+  }
+}
+
+/* Tablet: your turn and the player stay pinned on the left; the rest scrolls on the right. */
+@media (min-width: 720px) {
+  .room {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-rows: auto auto auto 1fr;
+    gap: var(--space-5) var(--space-6);
+    align-items: start;
+    max-width: 1440px;
+    padding: var(--space-5) clamp(24px, 3vw, 40px);
+  }
+
+  .masthead {
+    grid-area: 1 / 1 / auto / -1;
+  }
+
+  .deck {
+    grid-row: 2 / -1;
+    position: sticky;
+    top: var(--space-5);
+    max-height: calc(100dvh - 2 * var(--space-5));
+  }
+
+  .deck,
+  .tracklist {
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule) transparent;
+  }
+
+  .deck {
+    overflow-y: auto;
+  }
+
+  .turn {
+    margin-top: 0;
+  }
+
+  .now-card,
+  .add,
+  .chat {
+    margin-block: 0;
+  }
+
+  .moved {
+    place-items: center;
+  }
+}
+
+/* Laptop: turn, queue and chat side by side, each scrolling by itself under one top bar. */
+@media (min-width: 1100px) {
+  .room {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(300px, 0.8fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: stretch;
+    height: 100dvh;
+  }
+
+  .masthead {
+    align-self: start;
+    min-height: 52px;
+  }
+
+  /* Over the empty middle of the top bar. */
+  .add {
+    grid-area: 1 / 2;
+  }
+
+  /* The placeholder says the same; the label stays for screen readers. */
+  .add > .section-label {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .deck {
+    grid-area: 2 / 1;
+    position: static;
+    max-height: none;
+  }
+
+  .turn,
+  .online {
+    margin-bottom: var(--space-4);
+  }
+
+  /* Room for the lyrics is what the window has left over once everything else fits. */
+  .lyrics-lines {
+    max-height: clamp(96px, 100dvh - 780px, 360px);
+  }
+
+  .tracklist {
+    grid-area: 2 / 2;
+    overflow-y: auto;
+  }
+
+  .round-heading {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    padding-block: var(--space-2);
+    background: var(--paper);
+  }
+
+  .track + .round-heading {
+    margin-top: var(--space-3);
+  }
+
+  .chat {
+    grid-area: 2 / 3;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .chat-live {
+    white-space: nowrap;
+  }
+
+  .chat-list,
+  .chat-empty {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+
+  /* Drawn over the last row, taking no space of its own, so hiding it never moves the list. */
+  .see-later {
+    position: sticky;
+    z-index: 2;
+    bottom: 0;
+    display: grid;
+    place-items: end center;
+    height: 96px;
+    margin-top: -96px;
+    padding-bottom: var(--space-1);
+    background: linear-gradient(transparent, var(--paper) 70%);
+    pointer-events: none;
+  }
+
+  .see-later .chip {
+    background: var(--paper);
+    pointer-events: auto;
+  }
+
+  .see-later:not([data-shown="true"]) {
+    visibility: hidden;
   }
 }
 

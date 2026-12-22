@@ -10,6 +10,7 @@ import { renderKeyed } from "./keyed-list.js";
 import { groupByRound, hasRounds, LATER } from "./rounds.js";
 import { describeTurn } from "./turn.js";
 import { attachRoomViews } from "./room-views.js";
+import { attachSeeLater } from "./see-later.js";
 import { attachPositionMoves, positionInput } from "./move-position.js";
 import { attachSwapButtons, swapButton } from "./swap-button.js";
 import { attachHistory } from "./history.js";
@@ -801,6 +802,7 @@ async function checkIn() {
   if (!(await stillSeated())) leaveRoom();
 }
 
+attachSeeLater({ hint: document.getElementById("see-later"), scroller: document.querySelector(".tracklist"), list: tracksEl });
 attachSearch({ form: addForm, input: linkInput, queuedIds: () => queuedVideoIds });
 addForm.addEventListener("submit", addTrack);
 rearrangeToggle.addEventListener("click", () => {

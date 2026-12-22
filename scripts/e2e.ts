@@ -178,6 +178,24 @@ check("opening Chat clears the dot, at the newest message", (await chatUnread())
 check("a half-typed message survives changing tabs", (await ph.ev(`document.getElementById("chat-input").value`)) === "half a thought");
 await ph.ev(`document.getElementById("chat-input").value=""`);
 
+// --- Guest page on a laptop ----------------------------------------------------------------------
+// Emma's page in a short, wide window, where a handful of songs is already more than fits.
+await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 600, deviceScaleFactor: 1, mobile: false }); await Bun.sleep(500);
+const queueScroll = () => ph.ev(`(()=>{const q=document.querySelector(".tracklist"); return [q.scrollTop, q.clientHeight, q.scrollHeight].map(Math.round)})()`);
+const seeLater = () => ph.ev(`document.getElementById("see-later")?.checkVisibility({visibilityProperty:true}) ?? false`);
+const onScreen = (id: string) => ph.ev(`(()=>{const r=document.getElementById("${id}").getBoundingClientRect(); return r.top>=0 && r.bottom<=innerHeight})()`);
+check("a laptop shows the turn, queue and chat together", (await shownViews()) === "turn,up-next,chat-label");
+check("the laptop page itself doesn't scroll, the queue does", (await ph.ev(`document.documentElement.scrollHeight <= innerHeight`)) === true && (await queueScroll())[2] > (await queueScroll())[1], (await queueScroll()).join("/"));
+check("a queue that runs off the screen says there's more", (await seeLater()) === true);
+await ph.ev(`document.querySelector(".tracklist").scrollTop=120`); await Bun.sleep(200);
+await K("POST", "/api/chat", { text: "still here" }); await Bun.sleep(700);
+check("the search box, chat box and queue position hold while the queue is scrolled", (await onScreen("link")) && (await onScreen("chat-input")) && (await queueScroll())[0] === 120);
+await ph.ev(`document.querySelector(".tracklist").scrollTop=99999`); await Bun.sleep(300);
+check("at the end of the queue the hint goes away", (await seeLater()) === false);
+const unreachable = await ph.ev(`[...document.querySelectorAll(".room button, .room input")].filter(b=>b.checkVisibility({visibilityProperty:true})).filter(b=>{b.scrollIntoView({block:"center"}); const r=b.getBoundingClientRect(); return r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth}).map(b=>b.id||b.textContent).join()`);
+check("every control can be reached in a short window", unreachable === "", unreachable);
+await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await Bun.sleep(300);
+
 // --- Chat and mentions ------------------------------------------------------------------------
 await openView("chat");
 await ph.ev(`(()=>{const i=document.getElementById("chat-input"); i.focus(); i.value="nice one @J"; i.setSelectionRange(i.value.length,i.value.length); i.dispatchEvent(new Event("input"));})()`); await Bun.sleep(200);

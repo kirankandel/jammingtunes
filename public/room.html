@@ -103,26 +103,26 @@
             </details>
           </div>
         </section>
-
-        <form class="add" id="add-form" novalidate>
-          <label class="section-label" for="link"><span>Add a song</span></label>
-          <div class="add-row">
-            <input
-              class="add-input"
-              id="link"
-              name="link"
-              type="text"
-              enterkeyhint="search"
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="Search or paste a link"
-              required
-            />
-            <button class="add-button" type="submit">Add</button>
-          </div>
-          <p class="add-message" id="add-message" role="status" hidden></p>
-        </form>
       </section>
+
+      <form class="add" id="add-form" novalidate>
+        <label class="section-label" for="link"><span>Add a song</span></label>
+        <div class="add-row">
+          <input
+            class="add-input"
+            id="link"
+            name="link"
+            type="text"
+            enterkeyhint="search"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Search or paste a link"
+            required
+          />
+          <button class="add-button" type="submit">Add</button>
+        </div>
+        <p class="add-message" id="add-message" role="status" hidden></p>
+      </form>
 
       <section class="tracklist" aria-labelledby="up-next">
         <h2 class="section-label" id="up-next">
@@ -140,6 +140,13 @@
           <p class="saved-note">Only you and the host see these. The top one joins Up next as soon as one of your songs has played.</p>
           <ol class="tracks saved-tracks" id="saved-tracks"></ol>
         </section>
+
+        <details class="fold history" id="history" data-fold="history" hidden>
+          <summary class="section-label"><span>Recently played</span><span class="side" id="history-count"></span></summary>
+          <ol class="history-list" id="history-list"></ol>
+        </details>
+
+        <div class="see-later" id="see-later"><button class="chip" type="button">See later songs</button></div>
       </section>
 
       <section class="chat" aria-labelledby="chat-label">
@@ -158,11 +165,6 @@
           <button class="text-button poll-start" id="poll-start" type="button" hidden>Ask the room</button>
         </form>
       </section>
-
-      <details class="fold history" id="history" data-fold="history" hidden>
-        <summary class="section-label"><span>Recently played</span><span class="side" id="history-count"></span></summary>
-        <ol class="history-list" id="history-list"></ol>
-      </details>
 
       <nav class="room-nav" id="room-nav" aria-label="Room">
         <button type="button" data-view="turn" aria-current="true">My turn</button>
