@@ -1,6 +1,7 @@
 // Splits Up next into the rounds people take turns in, for the headings on the guest page.
 
-const ROUND_TITLES = ["This round", "Next round", "Later"];
+export const LATER = "Later";
+const ROUND_TITLES = ["This round", "Next round", LATER];
 const ROUND_ORDERS = new Set(["fair", "vote"]);
 
 /** Whether people take turns in this order, one song each per round. */

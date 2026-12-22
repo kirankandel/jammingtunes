@@ -154,7 +154,32 @@ check("half the room voting skips the song", jackRoom.nowPlaying?.track.id !== p
 const latestPlayed = (page: typeof ph) => page.ev(`document.querySelector("#history-list .history-meta")?.textContent ?? ""`);
 check("a song voted off is tagged Skipped in Recently played", / · Skipped$/.test(await latestPlayed(ph)), await latestPlayed(ph));
 
+// --- Phone tabs --------------------------------------------------------------------------------
+const openView = (view: string) => ph.ev(`document.querySelector('#room-nav button[data-view="${view}"]')?.click()`);
+const shownViews = () => ph.ev(`["turn","up-next","chat-label"].filter(id=>document.getElementById(id).checkVisibility()).join()`);
+const chatUnread = () => ph.ev(`document.querySelector('#room-nav button[data-view="chat"]')?.dataset.unread === "true"`);
+check("the phone opens on My turn alone", (await shownViews()) === "turn", await shownViews());
+const seenViews: string[] = [];
+let sideways = false;
+for (const view of ["queue", "chat", "turn"]) {
+  await openView(view);
+  seenViews.push(await shownViews());
+  sideways ||= await ph.ev(`document.documentElement.scrollWidth > innerWidth`);
+}
+check("each phone tab shows only its own part", seenViews.join(" ") === "up-next chat-label turn", seenViews.join(" "));
+check("no phone tab scrolls sideways", !sideways);
+await openView("chat");
+await ph.ev(`document.getElementById("chat-input").value="half a thought"`);
+await openView("queue");
+await K("POST", "/api/chat", { text: "anyone about?" }); await Bun.sleep(700);
+check("a new message puts a dot on the Chat tab", (await chatUnread()) === true);
+await openView("chat");
+check("opening Chat clears the dot, at the newest message", (await chatUnread()) === false && (await ph.ev(`(()=>{const l=document.getElementById("chat-list"); return l.scrollHeight-l.scrollTop-l.clientHeight<2})()`)) === true);
+check("a half-typed message survives changing tabs", (await ph.ev(`document.getElementById("chat-input").value`)) === "half a thought");
+await ph.ev(`document.getElementById("chat-input").value=""`);
+
 // --- Chat and mentions ------------------------------------------------------------------------
+await openView("chat");
 await ph.ev(`(()=>{const i=document.getElementById("chat-input"); i.focus(); i.value="nice one @J"; i.setSelectionRange(i.value.length,i.value.length); i.dispatchEvent(new Event("input"));})()`); await Bun.sleep(200);
 check("typing @J suggests Jack", (await ph.ev(`[...document.querySelectorAll(".mention-option")].map(o=>o.textContent).join()`)) === "@Jack");
 await ph.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
@@ -337,6 +362,7 @@ const followLink = async (url: string) => {
 const litPoll = () => ph.ev(`(()=>{const c=document.querySelector(".poll.is-lit"); if(!c) return ""; const r=c.getBoundingClientRect(); return c.closest(".is-poll").dataset.pollId + (r.top>=0 && r.bottom<=innerHeight ? " in view" : " off screen")})()`);
 await followLink(pollLink);
 check("opening a poll's link lights it up, in view", (await litPoll()) === `${pollId} in view`, await litPoll());
+check("a poll's link opens the Chat tab", (await shownViews()) === "chat-label", await shownViews());
 await ph.ev(`document.querySelector('#chat-list button[data-poll-vote][data-option="1"]').click()`); await Bun.sleep(400);
 check("the glow outlasts the card being redrawn", (await litPoll()) === `${pollId} in view`);
 await Bun.sleep(4500);

@@ -24,12 +24,14 @@ const FOLLOW_THRESHOLD_PX = 48;
  *   status: HTMLElement, postUrl: string, mySeatId: () => string | null,
  *   deleteUrl?: (id: string) => string,
  *   showNewMention?: boolean,
+ *   isVisible?: () => boolean,
  * }} parts
  */
 // canDelete is checked on every render, for viewers whose power to delete comes and goes (co-hosts).
 // people: who is in the room now, for @mention suggestions and colours.
 // showNewMention: on opening the page, bring the latest message that mentions you into view, once.
-export function attachChat({ list, empty, form, input, status, postUrl, mySeatId, deleteUrl, canDelete = () => true, people = () => [], showNewMention = false, renderPoll = null }) {
+// isVisible: whether the chat is on screen; until it is, that new mention waits.
+export function attachChat({ list, empty, form, input, status, postUrl, mySeatId, deleteUrl, canDelete = () => true, people = () => [], showNewMention = false, isVisible = () => true, renderPoll = null }) {
   let mentionChecked = !showNewMention;
   attachMentionComplete({ input, people: () => people().filter((person) => person.seatId !== mySeatId()) });
 
@@ -101,7 +103,7 @@ export function attachChat({ list, empty, form, input, status, postUrl, mySeatId
     );
     if (following) list.scrollTop = list.scrollHeight;
     // Wait until this seat is known, or nothing can be marked as mentioning it.
-    if (!mentionChecked && mySeatId()) {
+    if (!mentionChecked && mySeatId() && isVisible()) {
       mentionChecked = true;
       showLatestMention(list);
     }
@@ -110,12 +112,17 @@ export function attachChat({ list, empty, form, input, status, postUrl, mySeatId
 
 const SEEN_MENTION_KEY = "jammingtunes.seen-mention";
 
+/** The newest message that mentions you, unless this device has already shown it. */
+export function unseenMention(list) {
+  const latest = [...list.querySelectorAll(".chat-item.is-mentioned")].at(-1);
+  return latest && readSeenMention() !== latest.dataset.messageId ? latest : null;
+}
+
 // Brings the newest mention of you this device hasn't shown yet into view: the chat list scrolls to
 // it, then the page does, since on a phone the chat sits below the fold. It pulses once on screen.
 function showLatestMention(list) {
-  const mentions = list.querySelectorAll(".chat-item.is-mentioned");
-  const latest = mentions[mentions.length - 1];
-  if (!latest || readSeenMention() === latest.dataset.messageId) return;
+  const latest = unseenMention(list);
+  if (!latest) return;
   saveSeenMention(latest.dataset.messageId);
 
   bringIntoView(list, latest);

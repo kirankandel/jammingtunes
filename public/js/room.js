@@ -1,5 +1,5 @@
 import { attachSearch } from "./search.js";
-import { attachChat, nameTone } from "./chat.js";
+import { attachChat, nameTone, unseenMention } from "./chat.js";
 import { attachPolls } from "./polls.js";
 import { badgeMarks } from "./badges.js";
 import { attachCohostPanel } from "./cohost.js";
@@ -7,8 +7,9 @@ import { displayTitle } from "./titles.js";
 import { formatTime } from "./format-time.js";
 import { createUndoableRemoval } from "./undo.js";
 import { renderKeyed } from "./keyed-list.js";
-import { groupByRound, hasRounds } from "./rounds.js";
+import { groupByRound, hasRounds, LATER } from "./rounds.js";
 import { describeTurn } from "./turn.js";
+import { attachRoomViews } from "./room-views.js";
 import { attachPositionMoves, positionInput } from "./move-position.js";
 import { attachSwapButtons, swapButton } from "./swap-button.js";
 import { attachHistory } from "./history.js";
@@ -34,6 +35,8 @@ const addForm = document.getElementById("add-form");
 const linkInput = document.getElementById("link");
 const addButton = addForm.querySelector(".add-button");
 const addMessage = document.getElementById("add-message");
+const queueMessage = document.getElementById("queue-message");
+const laterToggle = document.getElementById("later-toggle");
 const nowCard = document.getElementById("now");
 const nowState = document.getElementById("now-state");
 const nowArt = document.getElementById("now-art");
@@ -103,6 +106,7 @@ let linkedPollId = new URLSearchParams(location.hash.slice(1)).get("poll");
 
 function showLinkedPoll() {
   if (!linkedPollId) return;
+  views.show("chat");
   const found = polls.spotlight(linkedPollId);
   linkedPollId = null;
   history.replaceState(null, "", location.pathname);
@@ -118,8 +122,19 @@ function renderPollStart() {
   pollStart.hidden = !(lastRoom?.guestPolls || amCohost) || polls.hasOpenPoll();
 }
 
+const chatList = document.getElementById("chat-list");
+const views = attachRoomViews(document.getElementById("room-nav"), document.querySelector(".room"), (view) => {
+  // An answer to something done in one tab is stale by the time another opens.
+  addMessage.hidden = true;
+  queueMessage.hidden = true;
+  if (view !== "chat") return;
+  // A hidden list can't be scrolled, so catch up with the newest message now.
+  chatList.scrollTop = chatList.scrollHeight;
+  renderChat(lastChat);
+});
+
 const renderChat = attachChat({
-  list: document.getElementById("chat-list"),
+  list: chatList,
   empty: document.getElementById("chat-empty"),
   form: document.getElementById("chat-form"),
   input: document.getElementById("chat-input"),
@@ -131,12 +146,20 @@ const renderChat = attachChat({
   people: () => lastRoom?.online ?? [],
   // A link to a poll goes to the poll; a new mention waits for the next visit.
   showNewMention: !linkedPollId,
+  isVisible: () => views.isShown("chat"),
   renderPoll: (message) => polls.renderPollMessage(message),
 });
 let lastChat = [];
+let chatLoaded = false;
 function showChat(messages) {
+  const newestSeen = lastChat.at(-1)?.at ?? 0;
+  // Shout-outs come with every few songs; a dot for each would soon mean nothing.
+  const hasNews = messages.some((message) => message.at > newestSeen && message.seatId !== mySeatId && message.kind !== "shout-out");
   lastChat = messages;
   renderChat(messages);
+  // Opening the page isn't news, unless someone mentioned you while you were away.
+  if (chatLoaded ? hasNews : unseenMention(chatList)) views.markUnread("chat");
+  chatLoaded = true;
 }
 const cohostPanel = attachCohostPanel();
 const removal = createUndoableRemoval({
@@ -161,7 +184,7 @@ function renderRoom(serverRoom) {
   queuedVideoIds = new Set([...room.queue.map((track) => track.videoId), ...(room.nowPlaying ? [room.nowPlaying.track.videoId] : [])]);
   renderHistory(room.history ?? [], queuedVideoIds, room.nowPlaying?.track.videoId ?? null);
   renderQueueOrderChip(room.queueOrder ?? "fair");
-  renderQueue(room.queue, room.badges ?? {}, room.queueOrder ?? "fair", room.nowPlaying?.track.addedBy.seatId ?? null);
+  renderQueue(room);
   renderNowPlaying(room.nowPlaying, room.badges ?? {});
   renderLyrics(room.lyrics ?? null);
   renderTurn(room);
@@ -239,25 +262,44 @@ function renderQueueOrderChip(order) {
   document.getElementById("fair-note").hidden = !hasRounds(order);
 }
 
-function renderQueue(queue, badges, order, playingSeatId) {
+function renderQueue({ queue, badges = {}, queueOrder: order = "fair", nowPlaying: playing }) {
   // The songs this person can move, in order: a rearranging co-host's is the whole queue, otherwise
   // their own, except while voting, when the room's votes set the order.
   const movable = queue
     .filter((track) => rearranging || (!VOTE_ORDERS.has(order) && track.addedBy.seatId === mySeatId))
     .map((track) => track.id);
   const positions = new Map(queue.map((track, index) => [track.id, index]));
-  const rows = groupByRound(queue, playingSeatId, order).flatMap(({ title, tracks }) => [
+  const rows = groupByRound(queue, playing?.track.addedBy.seatId ?? null, order).flatMap(({ title, tracks }) => [
     ...(title ? [{ heading: title }] : []),
-    ...tracks.map((track) => ({ track, index: positions.get(track.id) })),
+    ...tracks.map((track) => ({ track, index: positions.get(track.id), later: title === LATER })),
   ]);
   renderKeyed(tracksEl, rows, {
     key: ({ heading, track }) => heading ?? track.id,
-    signature: ({ heading, track, index }) => heading ?? [track, index, movable.indexOf(track.id), movable.length, rearranging, mySeatId, badges[track.addedBy.seatId], order, mySavedSongs > 0],
-    render: ({ heading, track, index }) =>
-      heading ? renderRoundHeading(heading) : renderTrack(track, index, movable, badges[track.addedBy.seatId], order),
+    signature: ({ heading, track, index, later }) => heading ?? [track, index, later, movable.indexOf(track.id), movable.length, rearranging, mySeatId, badges[track.addedBy.seatId], order, mySavedSongs > 0],
+    render: ({ heading, track, later }) => {
+      const item = heading ? renderRoundHeading(heading) : renderTrack(track, movable, badges[track.addedBy.seatId], order);
+      item.classList.toggle("is-later", later === true || heading === LATER);
+      return item;
+    },
   });
+  renderLaterToggle(rows.filter((row) => row.later).length);
   trackCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
 }
+
+// On a phone, songs more than a round away stay folded until asked for (see .is-later in room.css).
+let laterOpen = false;
+function renderLaterToggle(count) {
+  laterToggle.hidden = count === 0 || rearranging;
+  // Rearranging needs every song in reach.
+  tracksEl.dataset.later = laterOpen || rearranging ? "open" : "folded";
+  laterToggle.setAttribute("aria-expanded", String(laterOpen));
+  laterToggle.textContent = laterOpen ? "Show fewer songs" : `Show ${count} later ${count === 1 ? "song" : "songs"}`;
+}
+
+laterToggle.addEventListener("click", () => {
+  laterOpen = !laterOpen;
+  if (lastRoom) renderRoom(lastRoom);
+});
 
 function renderRoundHeading(title) {
   const item = element("li", "round-heading");
@@ -265,10 +307,8 @@ function renderRoundHeading(title) {
   return item;
 }
 
-function renderTrack(track, index, movable, ownerBadges, order) {
-  const item = element("li", "track");
-
-  const number = element("span", "track-number", String(index + 1).padStart(2, "0"));
+function renderTrack(track, movable, ownerBadges, order) {
+  const item = element("li", track.addedBy.seatId === mySeatId ? "track is-mine" : "track");
 
   const art = element("img", "track-art");
   art.src = `https://i.ytimg.com/vi/${encodeURIComponent(track.videoId)}/mqdefault.jpg`;
@@ -278,15 +318,15 @@ function renderTrack(track, index, movable, ownerBadges, order) {
   const text = element("div");
   const isMine = track.addedBy.seatId === mySeatId;
   const meta = element("p", "track-meta", track.channel);
-  const owner = element("span", isMine ? "track-owner by-you" : "track-owner", isMine ? "added by you" : `added by ${track.addedBy.name}`);
-  owner.append(...badgeMarks(ownerBadges));
+  const owner = element("span", "track-owner", "added by ");
+  owner.append(element("span", `track-owner-name ${nameTone(track.addedBy.seatId)}`, isMine ? "you" : track.addedBy.name), ...badgeMarks(ownerBadges));
   meta.append(owner);
   const title = element("p", "track-title", displayTitle(track.title));
   title.title = track.title;
   if (track.pinned && VOTE_ORDERS.has(order)) meta.append(element("span", "track-pinned", "pinned by the host"));
   text.append(title, meta);
 
-  item.append(number, art, text);
+  item.append(art, text);
   if (VOTE_ORDERS.has(order)) item.append(voteControl(track, isMine));
 
   if (isMine || rearranging) {
@@ -443,8 +483,7 @@ function renderSaved(saved) {
   const hadSaved = mySavedSongs > 0;
   mySavedSongs = saved.length;
   if (lastRoom && hadSaved !== mySavedSongs > 0) {
-    const queue = lastRoom.queue.filter((track) => !removal.isPending(track.id));
-    renderQueue(queue, lastRoom.badges ?? {}, lastRoom.queueOrder ?? "fair");
+    renderQueue({ ...lastRoom, queue: lastRoom.queue.filter((track) => !removal.isPending(track.id)) });
   }
   savedSection.hidden = saved.length === 0;
   savedCount.textContent = saved.length === 1 ? "1 song" : `${saved.length} songs`;
@@ -533,10 +572,13 @@ function element(tag, className = "", text = "") {
 
 // --- Adding and removing ---------------------------------------------------
 
+// Shown under the add box, and on a phone's Queue tab, where the add box is out of sight.
 function showAddMessage(text, tone = "info") {
-  addMessage.textContent = text;
-  addMessage.dataset.tone = tone;
-  addMessage.hidden = false;
+  for (const message of [addMessage, queueMessage]) {
+    message.textContent = text;
+    message.dataset.tone = tone;
+    message.hidden = false;
+  }
 }
 
 async function addTrack(event) {
@@ -835,7 +877,7 @@ function renderSkipVote(room) {
   button.setAttribute("aria-pressed", String(voted));
   button.textContent = voted ? "You voted to skip" : "Vote to skip";
   document.getElementById("skip-vote-count").textContent =
-    count > 0 ? `${count} of ${needed} votes` : `${needed} votes skip it`;
+    count > 0 ? `${count} of ${needed} votes` : `It takes ${needed} ${needed === 1 ? "vote" : "votes"} to skip`;
 }
 
 async function voteToSkip() {
@@ -878,7 +920,7 @@ function renderReactions(tally) {
 function floatFrom(button) {
   const float = Object.assign(document.createElement("span"), {
     className: "reaction-burst",
-    textContent: button.querySelector(".reaction-icon").textContent,
+    textContent: button.dataset.emoji,
   });
   float.setAttribute("aria-hidden", "true");
   float.style.left = `${button.offsetLeft + button.offsetWidth / 2}px`;

@@ -1,3 +1,12 @@
+/* The guest page alone loads this file, so these reshape the shared pieces here and leave the deck as it is. */
+:root {
+  --radius: 14px;
+  --radius-card: 20px;
+  --radius-pill: 999px;
+  --outline: color-mix(in srgb, var(--ink) 45%, transparent);
+  --nav-height: 60px;
+}
+
 .room {
   max-width: 560px;
   min-height: 100dvh;
@@ -9,7 +18,7 @@
 .turn {
   margin: var(--space-5) 0;
   padding: var(--space-5);
-  border-radius: 20px;
+  border-radius: var(--radius-card);
   background: var(--signal);
   color: var(--signal-ink);
 }
@@ -52,8 +61,8 @@
 
 .fair-note {
   margin: 0 0 var(--space-2);
-  font-size: 13px;
-  color: var(--ink-faint);
+  font-size: 14px;
+  color: var(--ink-soft);
 }
 
 .tracks {
@@ -67,11 +76,8 @@
 }
 
 .empty {
-  margin: var(--space-5) 0;
-  font-family: var(--font-display);
-  font-style: italic;
-  font-size: 18px;
-  color: var(--ink-faint);
+  margin: var(--space-4) 0;
+  color: var(--ink-soft);
 }
 
 .tracks:not(:empty) + .empty {
@@ -80,22 +86,22 @@
 
 /* Now playing */
 .now-card {
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-5);
+  padding: var(--space-5);
+  border: 2px solid transparent;
+  border-radius: var(--radius-card);
+  background: var(--paper-deep);
 }
 
 /* Your own pick is on: the best moment of the night for this guest, so the card says so. */
 .now-card[data-mine="true"] {
-  padding: var(--space-4);
-  border: 1px solid var(--signal);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--signal) 8%, transparent);
+  border-color: var(--signal);
   animation: mine-in 600ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes mine-in {
   from {
     border-color: transparent;
-    background: transparent;
   }
 }
 
@@ -114,9 +120,9 @@
 }
 
 .now-art {
-  width: 112px;
+  width: clamp(80px, 26vw, 112px);
   aspect-ratio: 16 / 9;
-  border-radius: 2px;
+  border-radius: 10px;
   object-fit: cover;
   background: var(--paper-deep);
 }
@@ -139,18 +145,19 @@
 }
 
 .progress {
-  height: 3px;
-  background: var(--rule);
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
 }
 
 .progress-times {
   display: flex;
   justify-content: space-between;
   margin: var(--space-2) 0 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
-  color: var(--ink-faint);
+  color: var(--ink-soft);
 }
 
 .progress-times[hidden] {
@@ -165,7 +172,7 @@
   transition: width 900ms linear;
 }
 
-/* Tracklist — numbered like the back of a sleeve */
+/* Up next: a card per song, with your own outlined. */
 .round-heading {
   padding: var(--space-5) 0 var(--space-1);
 }
@@ -182,25 +189,31 @@
 
 .track {
   display: grid;
-  grid-template-columns: 28px 72px minmax(0, 1fr) auto;
-  gap: var(--space-3);
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-3);
   align-items: center;
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--rule);
+  margin-bottom: var(--space-2);
+  padding: var(--space-3);
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--paper-deep);
   animation: rise 240ms var(--ease-out);
 }
 
+.track.is-mine {
+  border-color: var(--signal);
+}
+
 .track-number {
-  font-family: var(--font-mono);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  color: var(--ink-faint);
+  color: var(--ink-soft);
 }
 
 .track-art {
   width: 72px;
   aspect-ratio: 16 / 9;
-  border-radius: 2px;
+  border-radius: 8px;
   object-fit: cover;
   background: var(--paper-deep);
 }
@@ -228,20 +241,20 @@
   display: block;
 }
 
-.track-meta .by-you {
-  color: var(--signal);
+.track-owner-name {
+  font-weight: 600;
 }
 
 .track-remove {
   min-height: 44px;
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-3);
   border: 0;
+  border-radius: var(--radius-pill);
   background: none;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-soft);
   cursor: pointer;
 }
 
@@ -252,7 +265,7 @@
 
 /* Your own songs' controls sit on a line under the text, so the title keeps its full width. */
 .track-actions {
-  grid-column: 3 / -1;
+  grid-column: 2 / -1;
   display: flex;
   align-items: center;
   margin: calc(-1 * var(--space-2)) 0 0 calc(-1 * var(--space-2));
@@ -262,8 +275,12 @@
   margin-left: auto;
 }
 
-/* A wide window has room beside the text, so the controls sit at the end of the row as on the deck. */
-@media (min-width: 720px) {
+/* Where the list itself is wide enough, the controls sit at the end of the row as on the deck. */
+.tracks {
+  container-type: inline-size;
+}
+
+@container (min-width: 480px) {
   .track-actions {
     grid-column: auto;
     margin: 0;
@@ -276,7 +293,7 @@
 
 /* While voting, the vote takes the end of the row, so your own controls stay on the line below. */
 .track:has(.track-vote) .track-actions {
-  grid-column: 3 / -1;
+  grid-column: 2 / -1;
   margin: calc(-1 * var(--space-2)) 0 0 calc(-1 * var(--space-2));
 }
 
@@ -301,26 +318,28 @@
 }
 
 /* Saved for later: the rest of your side, not pressed yet. Same row anatomy as Up next so the
-   controls work the same, but quieter: dashed rules and dimmed art read as "waiting", and only
+   controls work the same, but quieter: dashed outlines and dimmed art read as "waiting", and only
    the song that goes in next keeps the signal colour. */
 .saved {
   margin-top: var(--space-6);
 }
 
-.saved .section-label {
-  border-bottom-style: dashed;
-}
-
 .saved-note {
   max-width: 52ch;
   margin: 0 0 var(--space-2);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.45;
-  color: var(--ink-faint);
+  color: var(--ink-soft);
 }
 
 .saved-track {
-  border-bottom-style: dashed;
+  grid-template-columns: auto 72px minmax(0, 1fr) auto;
+  border: 2px dashed var(--rule);
+  background: none;
+}
+
+.saved-track .track-actions {
+  grid-column: 2 / -1;
 }
 
 .saved-track .track-art {
@@ -346,9 +365,7 @@
 }
 
 .saved-next {
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-weight: 600;
   color: var(--signal);
 }
 
@@ -404,26 +421,30 @@
   }
 }
 
-/* Reactions under the playing song: a row of four, big enough to hit in a dark room. */
+/* Reactions under the playing song, big enough to hit in a dark room. */
 .reactions {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: var(--space-4);
 }
 
 .reaction {
-  flex: 1;
+  flex: 1 1 auto;
   display: inline-flex;
-  gap: var(--space-2);
+  gap: 6px;
   align-items: center;
   justify-content: center;
-  min-height: 48px;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
+  min-height: 44px;
+  padding: 0 6px;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-pill);
   background: transparent;
-  font-size: 22px;
-  line-height: 1;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -432,24 +453,19 @@
   border-color: var(--ink);
 }
 
-/* Used on this song: tinted with the signal colour so "I reacted" reads at a glance. */
+/* Used on this song: filled in, so "I reacted" reads at a glance. */
 .reaction[aria-pressed="true"] {
-  border-color: var(--signal);
-  background: color-mix(in srgb, var(--signal) 14%, transparent);
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .reaction-count {
-  font-family: var(--font-mono);
-  font-size: 14px;
-  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
 }
 
 .reaction-count:empty {
   display: none;
-}
-
-.reaction[aria-pressed="true"] .reaction-count {
-  color: var(--ink);
 }
 
 .reaction-burst {
@@ -498,15 +514,14 @@
 
 .skip-vote {
   display: flex;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
   align-items: center;
-  justify-content: space-between;
-  margin-top: var(--space-4);
+  margin-top: var(--space-3);
 }
 
 .skip-vote-count {
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 14px;
   color: var(--ink-soft);
 }
 
@@ -517,18 +532,19 @@
   gap: var(--space-2);
   align-items: center;
   margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
 }
 
 .ask-host .chip {
   flex: 1;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
 .ask-host-label {
   flex-basis: 100%;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 14px;
   color: var(--ink-soft);
 }
 
@@ -551,10 +567,7 @@
 }
 
 .online-label {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 14px;
   color: var(--ink-soft);
 }
 
@@ -579,10 +592,6 @@
   vertical-align: 2px;
 }
 
-.tracklist + .chat {
-  margin-top: var(--space-7);
-}
-
 /* A co-host's controls: one card under Now playing, since that's what they act on. Playback on
    one line, the song limit as a sentence under it, and People folded away until needed. */
 .cohost {
@@ -594,10 +603,9 @@
 }
 
 .cohost-powers {
-  padding: var(--space-4);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--ink) 3%, transparent);
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--paper-deep);
 }
 
 .cohost-powers[hidden] {
@@ -614,8 +622,8 @@
   min-width: 76px;
   height: 44px;
   padding: 0 var(--space-4);
-  border: 1px solid var(--ink-soft);
-  border-radius: var(--radius);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -653,11 +661,8 @@
 }
 
 .cohost-field-label {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
+  font-size: 14px;
+  color: var(--ink-soft);
 }
 
 .cohost-volume {
@@ -760,8 +765,13 @@
   text-align: left;
 }
 
-/* Up next's Rearrange sits after the track count, so the header stays one line. */
+/* Up next's Rearrange sits after the track count; on a narrow phone they share a line of their own. */
+#up-next {
+  flex-wrap: wrap;
+}
+
 #up-next .side {
+  white-space: nowrap;
   display: flex;
   gap: var(--space-3);
   align-items: center;
@@ -796,14 +806,10 @@
 
 /* How Up next is ordered, beside its heading. */
 .queue-order-chip {
-  margin-right: var(--space-2);
-  padding: 1px var(--space-2);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0;
-  text-transform: none;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--paper-deep);
+  font-size: 13px;
   color: var(--ink-soft);
 }
 
@@ -813,14 +819,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-width: 40px;
-  min-height: 40px;
+  min-width: 44px;
+  min-height: 44px;
   padding: var(--space-1);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--outline);
   border-radius: var(--radius);
   background: none;
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1;
   color: var(--ink-soft);
 }
@@ -853,15 +859,13 @@ button.track-vote:focus-visible {
 
 .track-pinned {
   margin-left: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
   color: var(--signal);
 }
 
 /* Lyrics, folded under the progress bar. Timed lines dim until sung; the current one is bold ink. */
 .lyrics {
   margin-top: var(--space-3);
-  border-top: 1px dashed var(--rule);
+  border-top: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
 }
 
 .lyrics[hidden] {
@@ -872,10 +876,7 @@ button.track-vote:focus-visible {
   display: flex;
   justify-content: space-between;
   padding: var(--space-2) 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 14px;
   color: var(--ink-soft);
   cursor: pointer;
   list-style: none;
@@ -883,12 +884,6 @@ button.track-vote:focus-visible {
 
 .lyrics-summary::-webkit-details-marker {
   display: none;
-}
-
-.lyrics-kind {
-  text-transform: none;
-  letter-spacing: 0;
-  color: var(--ink-faint);
 }
 
 .lyrics-lines {
@@ -923,5 +918,291 @@ button.track-vote:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .lyrics-lines {
     scroll-behavior: auto;
+  }
+}
+
+/* The shared pieces in this page's shapes: pills to tap, headings in the display font. */
+.masthead {
+  padding-bottom: 0;
+  border-bottom: 0;
+  font-family: var(--font-text);
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.masthead-brand {
+  white-space: nowrap;
+}
+
+.move-position {
+  font-family: inherit;
+}
+
+.masthead-action {
+  padding: 0 var(--space-4);
+  border-color: var(--outline);
+  border-radius: var(--radius-pill);
+  font-weight: 500;
+}
+
+.section-label {
+  align-items: baseline;
+  gap: var(--space-3);
+  padding-bottom: 0;
+  border-bottom: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}
+
+.section-label .side {
+  font-family: var(--font-text);
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+/* The song's own title is the headline of the card, so its label stays small. */
+.now-card .section-label,
+.cohost-people > .section-label {
+  font-family: var(--font-text);
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.chip {
+  border-color: var(--outline);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-text);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.text-button {
+  font-family: var(--font-text);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.add-input,
+.add-button {
+  border-radius: var(--radius-pill);
+}
+
+.add-input {
+  border-color: var(--outline);
+}
+
+.add-input::placeholder {
+  color: var(--ink-soft);
+}
+
+.search-action {
+  font-family: var(--font-text);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.chat {
+  margin-top: var(--space-6);
+  padding: var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--paper-deep);
+}
+
+.chat .add-input,
+.chat .poll,
+.chat .chat-delete {
+  background: var(--paper);
+}
+
+.chat-empty {
+  font-family: inherit;
+  color: var(--ink-soft);
+}
+
+.chat-time,
+.poll-footer {
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0;
+  color: var(--ink-soft);
+}
+
+.chat-quick {
+  flex-wrap: nowrap;
+}
+
+.chat-quick button {
+  flex: 1;
+  width: auto;
+  max-width: 56px;
+  height: 44px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.poll-start {
+  width: 100%;
+  margin-top: var(--space-2);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+}
+
+.invite,
+.moved-card {
+  border: 0;
+  border-radius: var(--radius-card);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.3);
+}
+
+.invite-button,
+.moved-action {
+  border-radius: var(--radius-pill);
+}
+
+/* Phone tabs. The breakpoint matches WIDE_SCREEN in room-views.js. */
+.room-nav,
+.queue-message,
+.later-toggle {
+  display: none;
+}
+
+@media (max-width: 719.98px) {
+  .room {
+    --nav-gap: max(var(--space-3), env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--nav-height) + var(--nav-gap) + var(--space-5));
+  }
+
+  /* Saved songs belong with the rest of what's yours, though they sit under Up next in the page. */
+  .room[data-view="turn"] .tracklist > :not(.saved),
+  .room[data-view="turn"] :is(.chat, .history),
+  .room[data-view="queue"] :is(.deck, .saved, .chat),
+  .room[data-view="chat"] :is(.deck, .tracklist, .history) {
+    display: none;
+  }
+
+  .tracklist,
+  .chat {
+    margin-top: var(--space-5);
+  }
+
+  .deck .add {
+    margin-bottom: 0;
+  }
+
+  .queue-message {
+    display: block;
+    margin: 0 0 var(--space-3);
+  }
+
+  .tracks[data-later="folded"] .is-later {
+    display: none;
+  }
+
+  .later-toggle {
+    display: flex;
+    width: 100%;
+  }
+
+  /* Chat fills the screen: the messages scroll and the box stays above the tabs. */
+  .room[data-view="chat"] {
+    display: flex;
+    flex-direction: column;
+    height: max(100dvh, 560px);
+  }
+
+  .room[data-view="chat"] .chat {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    margin-bottom: 0;
+    padding: var(--space-4);
+  }
+
+  .room[data-view="chat"] :is(.chat-list, .chat-empty) {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .room-nav {
+    position: fixed;
+    z-index: 10;
+    right: max(var(--space-4), env(safe-area-inset-right));
+    bottom: var(--nav-gap);
+    left: max(var(--space-4), env(safe-area-inset-left));
+    display: flex;
+    gap: var(--space-1);
+    max-width: 528px;
+    height: var(--nav-height);
+    margin: 0 auto;
+    padding: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--paper-deep);
+    box-shadow:
+      0 0 0 1px var(--rule),
+      0 8px 24px rgb(0 0 0 / 0.18);
+  }
+
+  .room-nav button {
+    position: relative;
+    flex: 1;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .room-nav button[aria-current="true"] {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .room-nav button[data-unread="true"]::after {
+    content: "";
+    position: absolute;
+    top: 10px;
+    left: calc(50% + 22px);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--signal);
+  }
+
+  .undo-toast {
+    bottom: calc(var(--nav-height) + max(var(--space-3), env(safe-area-inset-bottom)) + var(--space-3));
+  }
+}
+
+/* The smallest phones: the dot alone says it's live; any trouble still gets its words. */
+@media (max-width: 359.98px) {
+  .status[data-state="live"] .status-label {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .chat-quick {
+    gap: var(--space-1);
   }
 }
