@@ -408,6 +408,9 @@ check("a closed poll takes no more votes", (await K("POST", `/api/poll/${pollId}
 check("the video shows the result, and the pin and button reset", /Poll closed/.test(await deck.ev(`document.getElementById("poll-screen").innerText`)) && (await deck.ev(`document.getElementById("poll-pinned").hidden && !document.getElementById("poll-start").hidden`)) === true);
 await deck.ev(`document.getElementById("guest-polls-toggle").click()`); await Bun.sleep(800);
 check("with guest polls on, the phone offers the poll button", (await ph.ev(`document.getElementById("poll-start").hidden`)) === false);
+await ph.ev(`document.getElementById("poll-start").click(); document.querySelector('.poll-kinds [data-kind="question"]').click(); document.querySelectorAll(".poll-dialog input[type=radio]")[1].click()`);
+check("the phone's form says which option is marked right", (await ph.ev(`[...document.querySelectorAll(".poll-right-mark span")].filter(s=>s.checkVisibility()).map(s=>s.textContent).join()`)) === "Mark right,Right,Mark right,Mark right");
+await ph.ev(`document.querySelector(".poll-dialog .app-dialog-actions button[type=button]").click()`);
 const guestPoll = await K("POST", "/api/poll", { question: "Pizza or momos?", options: ["Pizza", "Momos"], minutes: 2 });
 check("with guest polls on, a guest can start one", guestPoll.status === 201, `→ ${guestPoll.status}`);
 const guestPollId = (await guestPoll.clone().json()).poll.id;

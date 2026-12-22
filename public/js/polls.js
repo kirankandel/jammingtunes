@@ -311,6 +311,7 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose = 
         console.error(error);
         status.textContent = error instanceof Error ? error.message : "The poll didn't start.";
         status.hidden = false;
+        status.scrollIntoView({ block: "nearest" });
       } finally {
         submit.disabled = false;
       }
@@ -343,7 +344,12 @@ function optionField(index) {
   const { input, label } = field(`Option ${index + 1}`, { maxLength: MAX_OPTION_LENGTH, placeholder: index < 2 ? "Required" : "Optional" });
   const right = Object.assign(document.createElement("input"), { type: "radio", name: "poll-right-option" });
   const mark = Object.assign(document.createElement("label"), { className: "poll-right-mark" });
-  mark.append(right, document.createTextNode("Right"));
+  // The guest page's mark is a button that says what a tap will do; the deck's is a plain radio.
+  mark.append(
+    right,
+    Object.assign(document.createElement("span"), { className: "poll-right-todo", textContent: "Mark right" }),
+    Object.assign(document.createElement("span"), { className: "poll-right-done", textContent: "Right" }),
+  );
   right.setAttribute("aria-label", `Option ${index + 1} is right`);
   const row = Object.assign(document.createElement("div"), { className: "poll-option-field" });
   row.append(label, mark);

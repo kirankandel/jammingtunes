@@ -1186,6 +1186,10 @@
   cursor: pointer;
 }
 
+.poll-right-todo {
+  display: none;
+}
+
 .poll-right-mark:has(:checked) {
   color: var(--right);
 }
