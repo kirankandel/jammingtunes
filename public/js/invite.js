@@ -80,11 +80,11 @@ async function loadHeadlineFont() {
   }
 }
 
-// "Get on the record." with the last word in the signal colour. The size shrinks to fit if a
+// "Add your song" with the last word in the signal colour. The size shrinks to fit if a
 // fallback font renders wider than expected.
 function drawHeadline(ctx, x, baseline, maxWidth) {
-  const lead = "Get on the ";
-  const accent = "record.";
+  const lead = "Add your ";
+  const accent = "song";
   const setSize = (size) => {
     ctx.font = `${size}px ${FONTS.display}`;
   };
