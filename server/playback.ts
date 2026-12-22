@@ -28,8 +28,8 @@ export interface Progress {
   paused: boolean;
 }
 
-// The host pressed Skip, or enough guests voted to skip.
-export type SkippedBy = "host" | "vote";
+// The host or a co-host pressed Skip, or enough guests voted to skip.
+export type SkippedBy = "host" | "co-host" | "vote";
 
 // "Recently played": enough to show the song and add it again, newest first.
 export interface PlayedTrack {

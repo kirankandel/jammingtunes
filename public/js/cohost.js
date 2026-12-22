@@ -16,12 +16,13 @@ export function attachCohostPanel() {
   const message = $("cohost-message");
   const powers = $("cohost-powers");
   let playbackStatus = null;
+  let playingTrackId = null;
 
   initPeople({ viewerIsHost: false });
   const renderAsks = attachAsks($("asks"), { act: (kind) => control({ action: kind }) });
 
   play.addEventListener("click", () => control({ action: playbackStatus === "paused" ? "resume" : "pause" }));
-  skip.addEventListener("click", () => control({ action: "skip" }));
+  skip.addEventListener("click", () => control({ action: "skip", trackId: playingTrackId }));
   volume.addEventListener("change", () => control({ action: "volume", volume: Number(volume.value) }));
   limit.addEventListener("change", () => {
     const minutes = Number(limit.value);
@@ -72,6 +73,7 @@ export function attachCohostPanel() {
     if (!me.active) return false;
 
     playbackStatus = room.nowPlaying?.status ?? null;
+    playingTrackId = room.nowPlaying?.track.id ?? null;
     const controllable = playbackStatus === "playing" || playbackStatus === "paused";
     play.disabled = !controllable;
     skip.disabled = !room.nowPlaying;

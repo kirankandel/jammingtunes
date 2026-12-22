@@ -88,6 +88,22 @@ describe("host routes for co-hosts", () => {
     expect((await call("POST", "/api/host/control", emma, { action: "volume", volume: 101 })).status).toBe(400);
   });
 
+  test("a co-host's skip is recorded as theirs, and only skips the song they meant", async () => {
+    await call("POST", `/api/host/cohosts/${emma.seatId}`, null);
+    for (const n of [1, 2]) app.queue.add({ videoId: `vid0000000${n}`, title: `Song ${n}`, channel: "A", embeddable: true }, jack);
+    const deck = { data: { role: "player" }, send: () => 0, close: () => {} } as unknown as Parameters<typeof app.sockets.markPlayerReady>[0];
+    app.sockets.attachPlayer(deck, { accessCode: "", joinUrls: [] }, app.roomState(), []);
+    app.sockets.markPlayerReady(deck);
+    app.playback.startIfIdle();
+    const skip = { action: "skip", trackId: app.playback.current!.track.id };
+
+    expect((await call("POST", "/api/host/control", emma, { action: "skip" })).status).toBe(400);
+    expect((await call("POST", "/api/host/control", emma, skip)).status).toBe(204);
+    expect(app.playback.history[0]).toMatchObject({ title: "Song 1", skippedBy: "co-host" });
+    expect((await call("POST", "/api/host/control", emma, skip)).status).toBe(409);
+    expect(app.playback.current?.track.title).toBe("Song 2");
+  });
+
   test("personal invites stay with the host: a co-host can't list, create or revoke them", async () => {
     await call("POST", `/api/host/cohosts/${emma.seatId}`, null);
     const invite = app.sessions.createInvite("Olivia");

@@ -60,7 +60,7 @@ export type ServerMessage =
   | { type: "chat"; messages: readonly ChatMessage[] }
   | { type: "progress"; trackId: string; status: NowPlaying["status"]; positionSeconds: number; durationSeconds: number }
   | { type: "asks"; asks: PlaybackAsk[] }
-  | { type: "control"; action: "pause" | "resume" | "skip" }
+  | { type: "control"; action: "pause" | "resume" }
   | { type: "control"; action: "volume"; volume: number }
   | { type: "join"; join: JoinInfo }
   | { type: "room"; room: RoomState }

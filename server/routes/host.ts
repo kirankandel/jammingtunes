@@ -83,7 +83,7 @@ export function hostRoutes({ request, pathname, ip, session, app }: RequestConte
     if (app.cohosts.remove(cohostSeat)) app.publishRoom();
     return new Response(null, { status: 204 });
   }
-  if (pathname === "/api/host/control" && method === "POST") return relayControl(app, request);
+  if (pathname === "/api/host/control" && method === "POST") return control(app, request, fromHostMachine ? "host" : "co-host");
   if (pathname === "/api/host/song-limit" && method === "POST") return setSongLimit(app, request);
 
   if (pathname === "/api/host/new-session" && method === "POST") {
@@ -239,9 +239,10 @@ function appointCohost(app: App, seatId: string): Response {
   return new Response(null, { status: 204 });
 }
 
-// Playback lives in the deck's browser, so a co-host's pause, skip or volume goes to the deck to carry out.
-async function relayControl(app: App, request: Request): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as { action?: unknown; volume?: unknown } | null;
+// Playback lives in the deck's browser, so a co-host's pause or volume goes to the deck to carry out.
+// What plays next is decided here, so a skip happens here, and is recorded as theirs.
+async function control(app: App, request: Request, by: "host" | "co-host"): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { action?: unknown; volume?: unknown; trackId?: unknown } | null;
   const action = body?.action;
   if (typeof action !== "string" || !CONTROL_ACTIONS.has(action)) {
     return Response.json({ error: "Unknown control." }, { status: 400 });
@@ -250,9 +251,16 @@ async function relayControl(app: App, request: Request): Promise<Response> {
   if (action === "volume" && !(typeof volume === "number" && Number.isInteger(volume) && volume >= 0 && volume <= 100)) {
     return Response.json({ error: "Volume goes from 0 to 100." }, { status: 400 });
   }
+  const trackId = body?.trackId;
+  if (action === "skip" && typeof trackId !== "string") return Response.json({ error: "Say which song to skip." }, { status: 400 });
   if (!app.sockets.hasReadyPlayer) return Response.json({ error: "The deck isn't playing right now." }, { status: 409 });
+  if (action === "skip") {
+    if (!app.playback.finish(trackId as string, by)) return Response.json({ error: "That song has already ended." }, { status: 409 });
+    app.onQueueChanged();
+    return new Response(null, { status: 204 });
+  }
   app.sockets.sendToPlayer(
-    action === "volume" ? { type: "control", action: "volume", volume: volume as number } : { type: "control", action: action as "pause" | "resume" | "skip" },
+    action === "volume" ? { type: "control", action: "volume", volume: volume as number } : { type: "control", action: action as "pause" | "resume" },
   );
   return new Response(null, { status: 202 });
 }

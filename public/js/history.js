@@ -7,7 +7,7 @@ import { displayTitle } from "./titles.js";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
-const SKIPPED_LABELS = { host: "Skipped by host", vote: "Skipped" };
+const SKIPPED_LABELS = { host: "Skipped by host", "co-host": "Skipped by co-host", vote: "Skipped" };
 
 /**
  * @param {{ section: HTMLElement, list: HTMLOListElement, count: HTMLElement, form: HTMLFormElement, input: HTMLInputElement }} parts
@@ -28,7 +28,7 @@ export function attachHistory({ section, list, count, form, input }) {
     form.requestSubmit();
   });
 
-  /** @param {Array<{videoId: string, title: string, addedBy: {name: string}, playedAt: number, loves: number, skippedBy: "host" | "vote" | null}>} history */
+  /** @param {Array<{videoId: string, title: string, addedBy: {name: string}, playedAt: number, loves: number, skippedBy: "host" | "co-host" | "vote" | null}>} history */
   function render(history, queuedIds, playingId = null) {
     last = { history, queuedIds, playingId };
     section.hidden = history.length === 0;

@@ -804,9 +804,8 @@ ui.skip.addEventListener("click", () => {
   if (trackId) send({ type: "skip", trackId });
 });
 
-// A co-host's pause, resume, skip or volume, sent on by the server; the deck plays, so it acts.
+// A co-host's pause, resume or volume, sent on by the server; the deck plays, so it acts.
 function applyControl({ action, volume }) {
-  if (action === "skip") return ui.skip.click();
   if (action === "volume") {
     ui.volume.value = String(volume);
     ui.volume.dispatchEvent(new Event("input"));
