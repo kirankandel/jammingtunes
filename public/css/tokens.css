@@ -73,6 +73,8 @@
 
 /* "Liner Notes" — the visual language of an album sleeve: paper, ink, one signal colour. */
 :root {
+  color-scheme: light;
+
   --paper: #f3eee4;
   --paper-deep: #e8e1d3;
   --ink: #1b1a17;
@@ -82,6 +84,7 @@
   --signal: #b83218;
   --signal-ink: #fff7ef;
   --right: #2b6e3f;
+  --symbiote: #060504;
 
   /* One colour per person; see .name-tone-* in components.css. */
   --name-0: #9a3b12;
@@ -107,25 +110,26 @@
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #171410;
-    --paper-deep: #25201a;
-    --ink: #fff6e9;
-    --ink-soft: #d2c6b4;
-    --ink-faint: #9c907f;
-    --rule: #423a2f;
-    --signal: #ff6a45;
-    --signal-ink: #1e0b05;
-    --right: #6cc583;
+/* theme-start.js sets the mode: the one chosen on this device, or else the device's own. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
 
-    --name-0: #ff8a65;
-    --name-1: #f2c14e;
-    --name-2: #7bd389;
-    --name-3: #6ec6ff;
-    --name-4: #c39bff;
-    --name-5: #ff8fc7;
-  }
+  --paper: #171410;
+  --paper-deep: #25201a;
+  --ink: #fff6e9;
+  --ink-soft: #d2c6b4;
+  --ink-faint: #9c907f;
+  --rule: #423a2f;
+  --signal: #ff6a45;
+  --signal-ink: #1e0b05;
+  --right: #6cc583;
+
+  --name-0: #ff8a65;
+  --name-1: #f2c14e;
+  --name-2: #7bd389;
+  --name-3: #6ec6ff;
+  --name-4: #c39bff;
+  --name-5: #ff8fc7;
 }
 
 *,
@@ -208,4 +212,67 @@ textarea {
 .brand-note::before {
   content: "·";
   margin: 0 var(--space-2);
+}
+
+/* The dark mode switch: one round button showing the mode it's in. */
+.theme-toggle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--ink) 45%, transparent);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  border-color: var(--ink);
+}
+
+.theme-toggle svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.theme-toggle[aria-checked="false"] .theme-moon,
+.theme-toggle[aria-checked="true"] .theme-sun {
+  display: none;
+}
+
+/* While theme-toggle.js runs its effect, each mode's page is a layer of its own, with dark on top. */
+:root[data-symbiote="light"] {
+  view-transition-name: light-page;
+}
+
+:root[data-symbiote="dark"] {
+  view-transition-name: dark-page;
+}
+
+:root[data-symbiote]::view-transition-group(*),
+:root[data-symbiote]::view-transition-old(*),
+:root[data-symbiote]::view-transition-new(*) {
+  animation: none;
+}
+
+:root[data-symbiote]::view-transition-group(dark-page) {
+  z-index: 1;
+  background: var(--symbiote);
+}
+
+/* Solid black that covers the change in browsers without view transitions. */
+.symbiote {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  background: var(--symbiote);
+  pointer-events: none;
 }

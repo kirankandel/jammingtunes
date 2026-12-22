@@ -30,7 +30,7 @@ function contrast(a: string, b: string): number {
   return (lighter! + 0.05) / (darker! + 0.05);
 }
 
-const [lightBlock, darkBlock] = [...css.matchAll(/:root\s*\{([^}]*--paper:[^}]*)\}/g)].map((match) => match[1]!);
+const [lightBlock, darkBlock] = [...css.matchAll(/:root[^{]*\{([^}]*--paper:[^}]*)\}/g)].map((match) => match[1]!);
 const modes = { light: hexVariables(lightBlock ?? ""), dark: hexVariables(darkBlock ?? "") };
 
 for (const [mode, colours] of Object.entries(modes)) {

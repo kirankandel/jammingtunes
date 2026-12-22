@@ -1,4 +1,5 @@
 import { attachSearch } from "./search.js";
+import { attachThemeToggle } from "./theme-toggle.js";
 import { attachChat, nameTone, unseenMention } from "./chat.js";
 import { attachPollSection } from "./poll-section.js";
 import { attachPolls } from "./polls.js";
@@ -106,6 +107,7 @@ const pollSection = attachPollSection({
   canClose: () => amCohost,
 });
 pollStart.addEventListener("click", () => polls.openForm());
+attachThemeToggle(document.getElementById("theme-toggle"));
 // The last thing that went wrong is old news once they try again.
 document.getElementById("quiz").addEventListener("click", () => (quizStatus.hidden = true));
 

@@ -985,6 +985,10 @@ button.track-vote:focus-visible {
   white-space: nowrap;
 }
 
+.masthead .theme-toggle {
+  margin-right: var(--space-3);
+}
+
 .move-position {
   font-family: inherit;
 }
@@ -1883,8 +1887,25 @@ button.track-vote:focus-visible {
   }
 }
 
-/* The smallest phones: the dot alone says it's live; any trouble still gets its words. */
+/* Room for the wordmark beside both buttons. */
+@media (max-width: 419.98px) {
+  .masthead :is(.masthead-action, .theme-toggle) {
+    margin-right: var(--space-2);
+  }
+}
+
 @media (max-width: 359.98px) {
+  .masthead .brand-mark {
+    display: none;
+  }
+
+  .masthead-action {
+    padding-inline: var(--space-3);
+  }
+}
+
+/* On phones the dot alone says it's live; any trouble still gets its words. */
+@media (max-width: 419.98px) {
   .status[data-state="live"] .status-label {
     position: absolute;
     overflow: hidden;

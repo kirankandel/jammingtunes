@@ -17,6 +17,7 @@ import { displayTitle } from "./titles.js";
 import { formatTime } from "./format-time.js";
 import { createUndoableRemoval } from "./undo.js";
 import { attachHistory } from "./history.js";
+import { attachThemeToggle } from "./theme-toggle.js";
 
 // The host deck. The server owns "what is playing"; this page owns the actual YouTube player
 // and reports back what happened (ended, failed, progress). It never advances the queue itself.
@@ -910,6 +911,7 @@ document.addEventListener("keydown", onDeckShortcut);
 initPeople();
 attachTabs($("rail-tabs"), "jammingtunes.deck-tab");
 attachTvMode($("tv-toggle"));
+attachThemeToggle($("theme-toggle"));
 setInterval(tickProgress, 1000);
 // Reports every 5 seconds, or every second while timed lyrics show.
 let lastProgressReport = 0;

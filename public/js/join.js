@@ -1,3 +1,5 @@
+import { attachThemeToggle } from "./theme-toggle.js";
+
 const CODE_LENGTH = 6;
 // Shared with room.js, which saves the name once the seat is confirmed.
 const REMEMBERED_NAME_KEY = "jammingtunes.name";
@@ -262,3 +264,5 @@ prefillFromInviteLink();
 if (!isPersonalInvite) skipIfAlreadySeated().catch(() => {});
 // Opening an invite link while already on this page changes only the #part, which doesn't reload.
 window.addEventListener("hashchange", prefillFromInviteLink);
+
+attachThemeToggle(document.getElementById("theme-toggle"));

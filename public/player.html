@@ -7,6 +7,7 @@
     <title>JammingTunes — Host deck</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script src="/js/theme-start.js"></script>
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/css/components.css" />
     <link rel="stylesheet" href="/css/host-panel.css" />
@@ -21,6 +22,10 @@
           <button type="button" role="radio" class="mode-option" data-mode="youtube-music" aria-checked="false">YouTube Music</button>
         </div>
         <button class="chip tv-toggle" id="tv-toggle" type="button" aria-pressed="false" aria-keyshortcuts="T" title="Clean view for the shared screen (T)">TV mode</button>
+        <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark mode">
+          <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7" /></svg>
+          <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" /></svg>
+        </button>
         <span class="status" id="status" data-state="connecting">
           <span class="status-dot" aria-hidden="true"></span>
           <span class="status-label" id="status-label">Connecting</span>
