@@ -99,6 +99,10 @@ The host can delete any message, and blocking someone removes theirs.
 Type **@** to mention someone: their name shows bold in their colour, and they see the message
 highlighted.
 
+The host and co-hosts can start a poll from chat, and guests can too if the host allows it. **Copy
+link** on a poll gives a link that opens the room at that poll. It doesn't include the session code,
+so people who aren't in yet still join the usual way first.
+
 ## Who can join
 
 The **Shared QR** switch on the host deck decides:

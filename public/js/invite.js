@@ -130,11 +130,11 @@ function triggerDownload(blob, filename) {
 }
 
 /**
- * Copies the invite's full link, code and name included, so whoever opens it joins without typing.
+ * Copies a link; an invite's includes the code and name, so whoever opens it joins without typing.
  * The async clipboard only works on https or localhost; guests reach the app over plain http, so
  * the older copy command is the fallback, and if a browser blocks both the link is shown to copy.
  */
-export async function copyInviteLink(link) {
+export async function copyLink(link) {
   if (navigator.clipboard && window.isSecureContext) {
     try {
       await navigator.clipboard.writeText(link);
@@ -163,7 +163,7 @@ export function attachCopyLinkButton(button, link) {
   button.addEventListener("click", async () => {
     const value = link();
     if (!value) return;
-    if (!(await copyInviteLink(value))) return;
+    if (!(await copyLink(value))) return;
     button.textContent = "Copied";
     clearTimeout(reset);
     reset = setTimeout(() => (button.textContent = label), COPIED_FOR_MS);

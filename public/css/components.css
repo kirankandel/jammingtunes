@@ -1000,6 +1000,75 @@
   color: var(--ink-soft);
 }
 
+.poll-state {
+  margin-right: auto;
+}
+
+/* A poll opened from its link: an aurora in the sleeve's reds and ambers travels round the card's
+   edge and washes softly inside it. Drawn within the card, since the chat's scroll would clip it. */
+@property --aurora-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.chat-item.is-poll:focus {
+  outline: none;
+}
+
+.poll.is-lit {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+
+.poll.is-lit::before,
+.poll.is-lit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: conic-gradient(from var(--aurora-angle), transparent 0 12%, var(--signal) 28%, #f2a33a 42%, #d24a6a 56%, transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+  animation:
+    poll-aurora-turn 2.5s linear 2,
+    poll-aurora-glow 5s var(--ease-out);
+  animation-delay: var(--lit-delay, 0ms);
+}
+
+.poll.is-lit::before {
+  --aurora-strength: 1;
+  padding: 2px;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+.poll.is-lit::after {
+  --aurora-strength: 0.32;
+  filter: blur(22px);
+}
+
+@keyframes poll-aurora-turn {
+  to {
+    --aurora-angle: 360deg;
+  }
+}
+
+@keyframes poll-aurora-glow {
+  12%,
+  70% {
+    opacity: var(--aurora-strength);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poll.is-lit {
+    border-color: var(--signal);
+    box-shadow: inset 0 0 0 1px var(--signal);
+  }
+}
+
 .poll-gone {
   flex-basis: 100%;
   margin: var(--space-1) 0 0;

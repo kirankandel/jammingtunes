@@ -58,6 +58,12 @@ digits.forEach((input, index) => {
 const errorLine = document.getElementById("form-error");
 const ROOM_URL = "/room.html";
 
+// A link to a poll (#poll=…) opens this page first; the poll goes along into the room once seated.
+function enterRoom() {
+  const pollId = new URLSearchParams(location.hash.slice(1)).get("poll");
+  location.replace(pollId ? `${ROOM_URL}#poll=${encodeURIComponent(pollId)}` : ROOM_URL);
+}
+
 function showError(message, { codeWasWrong = false } = {}) {
   errorLine.dataset.tone = "error";
   errorLine.textContent = message;
@@ -92,7 +98,7 @@ async function join(event) {
       return;
     }
     if (response.ok) {
-      location.replace(ROOM_URL);
+      enterRoom();
       return;
     }
     const { error, reason } = await response.json();
@@ -141,7 +147,7 @@ async function pollRequest() {
   if (pendingRequestId !== requestId) return;
 
   if (answer.status === "waiting") return void setTimeout(pollRequest, WAIT_POLL_MS);
-  if (answer.status === "approved") return location.replace(ROOM_URL);
+  if (answer.status === "approved") return enterRoom();
   if (answer.status === "declined") return stopWaiting("The host didn't let you in this time.");
   if (answer.status === "failed") return stopWaiting(answer.message);
   stopWaiting("Your request expired. Ask again when the host is at the deck.");
@@ -162,8 +168,8 @@ document.getElementById("waiting-cancel").addEventListener("click", cancelWaitin
 // Seated already, or a device that joined before (even in an earlier session): straight in.
 // Anything else, including a device the host removed, gets the form.
 async function skipIfAlreadySeated() {
-  if ((await fetch("/api/me")).ok) return location.replace(ROOM_URL);
-  if ((await fetch("/api/rejoin", { method: "POST" })).ok) location.replace(ROOM_URL);
+  if ((await fetch("/api/me")).ok) return enterRoom();
+  if ((await fetch("/api/rejoin", { method: "POST" })).ok) enterRoom();
 }
 
 form.addEventListener("submit", join);

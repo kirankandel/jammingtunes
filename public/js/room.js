@@ -82,6 +82,7 @@ const polls = attachPolls({
   startUrl: "/api/poll",
   voteUrl: (id) => `/api/poll/${encodeURIComponent(id)}/vote`,
   closeUrl: (id) => `/api/host/poll/${encodeURIComponent(id)}/close`,
+  linkBase: () => location.origin,
   canClose: () => amCohost,
   mySeatId: () => mySeatId,
   onError: (message) => {
@@ -91,6 +92,21 @@ const polls = attachPolls({
   },
 });
 pollStart.addEventListener("click", () => polls.openForm());
+
+// Opened from a link to a poll: shown once, as soon as the chat and polls have arrived.
+let linkedPollId = new URLSearchParams(location.hash.slice(1)).get("poll");
+
+function showLinkedPoll() {
+  if (!linkedPollId) return;
+  const found = polls.spotlight(linkedPollId);
+  linkedPollId = null;
+  history.replaceState(null, "", location.pathname);
+  if (found) return;
+  chatStatus.textContent = "That poll has been cleared.";
+  delete chatStatus.dataset.tone;
+  chatStatus.hidden = false;
+  chatStatus.scrollIntoView({ block: "center" });
+}
 
 // Guests may start a poll when the host allows it; co-hosts always can. One is open at a time.
 function renderPollStart() {
@@ -108,7 +124,8 @@ const renderChat = attachChat({
   deleteUrl: (id) => `/api/host/chat/${encodeURIComponent(id)}`,
   canDelete: () => amCohost,
   people: () => lastRoom?.online ?? [],
-  showNewMention: true,
+  // A link to a poll goes to the poll; a new mention waits for the next visit.
+  showNewMention: !linkedPollId,
   renderPoll: (message) => polls.renderPollMessage(message),
 });
 let lastChat = [];
@@ -574,6 +591,7 @@ function handleMessage(event) {
   } else if (message.type === "polls") {
     polls.update(message.polls);
     renderPollStart();
+    showLinkedPoll();
   } else if (message.type === "saved") {
     renderSaved(message.saved);
   } else if (message.type === "saved-removed-by-host") {
@@ -704,7 +722,8 @@ inviteDownload.addEventListener("click", downloadInvite);
 
 // The seat no longer exists (new session, or expired): the join screen explains and pre-fills the name.
 function leaveRoom(why = "ended") {
-  location.replace(`/?seat=${why}`);
+  // Keeps #poll, so someone who followed a poll link still gets there after joining.
+  location.replace(`/?seat=${why}${location.hash}`);
 }
 
 // Storage can be unavailable (private mode, blocked storage); remembering is a convenience only.

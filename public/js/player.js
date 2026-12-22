@@ -112,6 +112,8 @@ let loadedTrackId = null;
 let started = false;
 let connectedOnce = false;
 let invite = null;
+// Phones can't open this page's localhost address, so links to polls use the first Wi-Fi one.
+let guestAddress = location.origin;
 
 // --- Server connection -----------------------------------------------------
 
@@ -231,6 +233,7 @@ function renderSharing(enabled) {
 function renderJoin(join) {
   ui.joinCode.textContent = `${join.accessCode.slice(0, 3)} ${join.accessCode.slice(3)}`;
   ui.tvJoinCode.textContent = ui.joinCode.textContent;
+  guestAddress = join.joinUrls[0] ?? location.origin;
   const urls = join.joinUrls.length ? join.joinUrls : ["No network found — connect to Wi-Fi"];
   ui.joinUrls.replaceChildren(...urls.map((url) => Object.assign(document.createElement("li"), { textContent: url })));
 }
@@ -1011,6 +1014,7 @@ const polls = attachPolls({
   startUrl: "/api/host/poll",
   voteUrl: (id) => `/api/host/poll/${encodeURIComponent(id)}/vote`,
   closeUrl: (id) => `/api/host/poll/${encodeURIComponent(id)}/close`,
+  linkBase: () => guestAddress,
   canClose: () => true,
   mySeatId: () => HOST_SEAT_ID,
   onError: (message) => showMessage("chat-status", message, "error"),

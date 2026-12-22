@@ -1,7 +1,8 @@
 // Polls in chat: the poll's chat message becomes a card with tap-to-vote options and live bars,
 // and a form starts a new one. Chat redraws its list on every message, and votes arrive on their
 // own, so the latest poll state is kept here and each card is filled from it either way.
-import { nameTone } from "./chat.js";
+import { bringIntoView, nameTone } from "./chat.js";
+import { copyLink } from "./invite.js";
 
 // Mirrors server/polls.ts; the server checks them again.
 const MAX_QUESTION_LENGTH = 120;
@@ -14,6 +15,10 @@ const DURATIONS = [
   { label: "Until closed", value: "" },
 ];
 
+// Matches the poll-aurora animations in components.css.
+const SPOTLIGHT_MS = 5000;
+const COPIED_FOR_MS = 2000;
+
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 /**
@@ -21,23 +26,35 @@ const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute:
  *   startUrl: string,
  *   voteUrl: (pollId: string) => string,
  *   closeUrl: (pollId: string) => string,
+ *   linkBase: () => string,
  *   canClose: () => boolean,
  *   mySeatId: () => string | null,
  *   onError: (message: string) => void,
  *   pinned?: HTMLElement | null,
- * }} options  pinned: where the open poll stays in view (the deck), so it doesn't scroll away.
+ * }} options  linkBase: this app's address as other people's phones can open it. pinned: where the open poll stays in view (the deck), so it doesn't scroll away.
  */
-export function attachPolls({ startUrl, voteUrl, closeUrl, canClose, mySeatId, onError, pinned = null }) {
+export function attachPolls({ startUrl, voteUrl, closeUrl, linkBase, canClose, mySeatId, onError, pinned = null }) {
   /** @type {Map<string, any>} */
   let polls = new Map();
   let form = null;
+  // The poll a link opened, lit for a few seconds. Kept here because cards are rebuilt meanwhile.
+  let lit = null;
 
   document.addEventListener("click", (event) => {
     const vote = event.target.closest("button[data-poll-vote]");
     if (vote) return send(voteUrl(vote.dataset.pollVote), { option: Number(vote.dataset.option) }, vote);
     const close = event.target.closest("button[data-poll-close]");
     if (close) return send(closeUrl(close.dataset.pollClose), null, close);
+    const copy = event.target.closest("button[data-poll-copy]");
+    if (copy) copyPollLink(copy);
   });
+
+  // The link leaves out the session code: it leads to the poll, but doesn't let anyone in.
+  async function copyPollLink(button) {
+    if (!(await copyLink(`${linkBase()}/#poll=${encodeURIComponent(button.dataset.pollCopy)}`))) return;
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy link"), COPIED_FOR_MS);
+  }
 
   async function send(url, body, button) {
     button.disabled = true;
@@ -91,6 +108,11 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, canClose, mySeatId, o
   function pollCard(poll) {
     const card = document.createElement("div");
     card.className = poll.closed ? "poll is-closed" : "poll";
+    if (lit?.pollId === poll.id) {
+      card.classList.add("is-lit");
+      // A card rebuilt mid-glow carries on from where the last one was.
+      card.style.setProperty("--lit-delay", `${lit.since - performance.now()}ms`);
+    }
     const question = Object.assign(document.createElement("p"), { className: "poll-question", textContent: poll.question });
     const options = document.createElement("ol");
     options.className = "poll-options";
@@ -127,7 +149,9 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, canClose, mySeatId, o
     line.className = "poll-footer";
     const votes = poll.totalVotes === 1 ? "1 vote" : `${poll.totalVotes} votes`;
     const state = poll.closed ? "closed" : poll.closesAt ? `open until ${timeFormat.format(poll.closesAt)}` : "open until the host closes it";
-    line.append(document.createTextNode(`${votes} · ${state}`));
+    const copy = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: "Copy link" });
+    copy.dataset.pollCopy = poll.id;
+    line.append(Object.assign(document.createElement("span"), { className: "poll-state", textContent: `${votes} · ${state}` }), copy);
     if (!poll.closed && canClose()) {
       const close = Object.assign(document.createElement("button"), { type: "button", className: "text-button", textContent: "Close poll" });
       close.dataset.pollClose = poll.id;
@@ -141,6 +165,23 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, canClose, mySeatId, o
     polls = new Map(list.map((poll) => [poll.id, poll]));
     for (const item of document.querySelectorAll(".chat-item.is-poll")) fill(item);
     renderPinned();
+  }
+
+  /** Brings a poll into view and lights it up for a few seconds. False if it's no longer here. */
+  function spotlight(pollId) {
+    const item = document.querySelector(`.chat-item.is-poll[data-poll-id="${CSS.escape(pollId)}"]`);
+    if (!item || !polls.has(pollId)) return false;
+    lit = { pollId, since: performance.now() };
+    fill(item);
+    setTimeout(() => {
+      lit = null;
+      for (const card of document.querySelectorAll(".poll.is-lit")) card.classList.remove("is-lit");
+    }, SPOTLIGHT_MS);
+    bringIntoView(item.closest(".chat-list"), item);
+    // Keyboard and screen reader users land on the poll too.
+    item.tabIndex = -1;
+    item.focus({ preventScroll: true });
+    return true;
   }
 
   function renderPinned() {
@@ -216,7 +257,7 @@ export function attachPolls({ startUrl, voteUrl, closeUrl, canClose, mySeatId, o
     return { dialog, question: question.input };
   }
 
-  return { renderPollMessage, update, openForm, hasOpenPoll };
+  return { renderPollMessage, update, openForm, hasOpenPoll, spotlight };
 }
 
 function field(text, { maxLength, placeholder }) {
