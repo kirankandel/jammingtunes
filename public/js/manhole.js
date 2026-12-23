@@ -1,4 +1,4 @@
-// The dark mode switch as a manhole: its face is the cover, which slides aside to let the black
+// The dark mode switch as a manhole: the record on it is the cover, which slides aside to let the black
 // liquid out of the hole or back in. This is only the picture; theme-toggle.js runs it and spreads
 // the liquid over the page.
 
@@ -58,8 +58,6 @@ const appear = (ms, before, after) => [
   { offset: at(ms), opacity: after },
 ];
 
-const NOTCHES = Array.from({ length: 6 }, (_, index) => `<path d="M23 7.5v2.5" transform="rotate(${index * 60 + 30} 23 23)" />`).join("");
-
 /** @param {HTMLButtonElement} toggle  @returns {HTMLElement} the hole and its cover, over the switch */
 export function createManhole(toggle) {
   const box = toggle.getBoundingClientRect();
@@ -67,7 +65,7 @@ export function createManhole(toggle) {
   manhole.ariaHidden = "true";
   manhole.style.left = `${box.left + box.width / 2}px`;
   manhole.style.top = `${box.top + box.height / 2}px`;
-  const face = (mode) => `<span class="manhole-face" data-face="${mode}"><svg class="manhole-notches" viewBox="0 0 46 46">${NOTCHES}</svg></span>`;
+  const face = (mode) => `<span class="manhole-face" data-face="${mode}"></span>`;
   manhole.innerHTML = `
     <span class="manhole-hole"><span class="manhole-wet"></span><span class="manhole-level"></span><span class="manhole-glint"></span></span>
     <span class="manhole-rim"></span>
@@ -89,7 +87,7 @@ export function animateManhole(manhole, theme) {
     play(part(".manhole-glint"), glintKeyframes(TIMES[theme])),
     play(part(".manhole-hole"), [{ offset: 0, opacity: 0 }, { offset: at(30), opacity: 1 }, ...appear(SHUT, 1, 0), { offset: 1, opacity: 0 }]),
     play(part(".manhole-rim"), rimKeyframes(TIMES[theme])),
-    // Shut, the cover fades to leave the plain switch underneath.
+    // Shut, the cover fades to leave the switch itself underneath.
     play(manhole, [{ offset: 0, opacity: 0 }, { offset: at(30), opacity: 1 }, { offset: at(SHUT), opacity: 1 }, { offset: 1, opacity: 0 }]),
     play(part('[data-face="dark"]'), faceKeyframes(theme)),
   ];

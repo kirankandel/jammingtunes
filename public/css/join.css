@@ -29,13 +29,11 @@
   color: inherit;
 }
 
-/* On paper of its own, since the record passes behind it. */
 .sleeve .theme-toggle {
   position: absolute;
   z-index: 1;
   top: 14px;
   right: var(--space-5);
-  background: var(--paper);
 }
 
 .title {

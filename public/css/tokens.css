@@ -230,25 +230,36 @@ textarea {
 /* The dark mode switch: one round button showing the mode it's in. */
 .theme-toggle {
   flex: none;
-  display: grid;
-  place-items: center;
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--ink) 45%, transparent);
-  border-radius: 50%;
-  background: transparent;
-  color: var(--ink);
+  border: 0;
   cursor: pointer;
 }
 
-.theme-toggle:hover {
-  border-color: var(--ink);
+/* A record with the sun or moon on its label: the switch, and the cover that slides off it. */
+.theme-toggle,
+.manhole-face {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle closest-side, var(--signal) 57%, transparent 59%),
+    conic-gradient(from 20deg, transparent 8%, rgb(255 255 255 / 22%) 13%, transparent 19% 56%, rgb(255 255 255 / 16%) 62%, transparent 69%),
+    repeating-radial-gradient(circle, #1a1918 0 1.1px, #33312e 1.2px 1.9px);
+  /* Its edge on the dark page. */
+  box-shadow: 0 0 0 1px rgb(255 246 233 / 45%);
+  color: var(--signal-ink);
 }
 
-.theme-toggle svg {
-  width: 20px;
-  height: 20px;
+.theme-toggle:hover {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.theme-toggle svg,
+.manhole-face svg {
+  width: 17px;
+  height: 17px;
   fill: currentColor;
   stroke: currentColor;
   stroke-width: 2;
@@ -364,39 +375,13 @@ textarea {
 
 /* Both faces are there at once, so each has its own mode's colours rather than the page's. */
 .manhole-face {
-  --metal: #e8e1d3;
-  --mark: #1b1a17;
+  --signal: #b83218;
+  --signal-ink: #fff7ef;
   position: absolute;
-  inset: -1px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--metal);
-  box-shadow:
-    inset 0 0 0 2px var(--mark),
-    inset 0 0 0 4px var(--metal),
-    inset 0 0 0 5px color-mix(in srgb, var(--mark) 45%, transparent);
-  color: var(--mark);
+  inset: 0;
 }
 
 .manhole-face[data-face="dark"] {
-  --metal: #3a332b;
-  --mark: #fff6e9;
-}
-
-.manhole-face > svg {
-  grid-area: 1 / 1;
-  width: 20px;
-  height: 20px;
-  fill: currentColor;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.manhole-face > .manhole-notches {
-  width: 100%;
-  height: 100%;
-  stroke-width: 3;
+  --signal: #ff6a45;
+  --signal-ink: #1e0b05;
 }
