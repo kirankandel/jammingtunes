@@ -192,7 +192,7 @@ export class App {
     else this.removeHost(session.seatId);
   }
 
-  /** Whether an open deck on another device still belongs to a seated host. */
+  /** Whether this browser, or the deck it has open, still belongs to a seated host. */
   isHostDeck(deck: { seatId: string; tokenHash: string }): boolean {
     return this.hosts.includes(deck) && this.sessions.isSeated(deck.tokenHash);
   }

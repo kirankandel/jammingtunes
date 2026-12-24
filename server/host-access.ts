@@ -10,7 +10,7 @@ import type { RequestContext } from "./routes/context";
 
 /** Whether this request has the host's full powers. */
 export function actsAsHost({ request, ip, session, app }: Pick<RequestContext, "request" | "ip" | "session" | "app">): boolean {
-  return isHostRequest(request, ip) || (session !== null && app.hosts.includes(session));
+  return isHostRequest(request, ip) || (session !== null && app.isHostDeck(session));
 }
 
 const COHOST_ALLOWED: RegExp[] = [

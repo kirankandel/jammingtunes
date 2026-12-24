@@ -342,10 +342,22 @@ describe("people made hosts", () => {
     answerAfter(() => call("DELETE", `/api/host/hosts/${emma.seatId}`, null));
     expect((await call("POST", "/api/host/queue/playlist", emma, { link })).status).toBe(409);
 
+    // Out of their seat, with the host record not cleared yet.
+    await makeHost(emma);
+    answerAfter(async () => app.sessions.kick(emma.seatId));
+    expect((await call("POST", "/api/host/queue/playlist", emma, { link })).status).toBe(409);
+
+    const addAsGuest = async (session: Session) => {
+      const request = new Request("http://192.168.1.51:3000/api/queue/playlist", { method: "POST", body: JSON.stringify({ link }) });
+      return (await guestRoutes({ request, pathname: "/api/queue/playlist", ip: session.ip, seatToken: undefined, session, app }))?.status;
+    };
     answerAfter(() => call("POST", `/api/host/people/${jack.seatId}/kick`, null));
-    const request = new Request("http://192.168.1.51:3000/api/queue/playlist", { method: "POST", body: JSON.stringify({ link }) });
-    const refused = await guestRoutes({ request, pathname: "/api/queue/playlist", ip: jack.ip, seatToken: undefined, session: jack, app });
-    expect(refused?.status).toBe(409);
+    expect(await addAsGuest(jack)).toBe(409);
+
+    // The seat still exists, but another device holds it now.
+    const olivia = await joinWithNewInvite("Olivia", "192.168.1.60");
+    answerAfter(() => join("/api/join", "192.168.1.61", { code: olivia.code }));
+    expect(await addAsGuest(olivia.session)).toBe(409);
     expect(app.queue.tracks).toHaveLength(0);
   });
 
