@@ -720,6 +720,36 @@ check("the message for a song that can't play here fits smaller windows", cutOff
 await deck.ev(`document.getElementById("handoff-card").hidden = true`);
 await deck.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
+// --- Playlists and albums --------------------------------------------------------------------------
+await host("POST", "/api/host/new-session"); await Bun.sleep(4500);
+await ph.cdp("Page.navigate", { url: `${GUEST}/` }); await Bun.sleep(3500);
+type Page = typeof ph;
+const album = "https://www.youtube.com/playlist?list=OLAK5uy_l1m0thk3g31NmIIz_vMIbWtyv7eZixlH0";
+const rows = (page: Page) => page.ev(`[...document.querySelectorAll("#link-results .search-result")].map(r=>r.querySelector(".search-meta").textContent+" > "+r.querySelector(".search-action").textContent).join(" | ")`);
+const pasteLink = async (page: Page, link: string) => {
+  await page.ev(`(()=>{const i=document.getElementById("link"); i.focus(); i.value=${JSON.stringify(link)}; i.dispatchEvent(new Event("input"));})()`);
+  for (let i = 0; i < 40 && !(await rows(page)); i++) await Bun.sleep(250);
+  return rows(page);
+};
+const submitLink = async (page: Page) => { await page.ev(`document.getElementById("add-form").requestSubmit()`); await Bun.sleep(1500); };
+const addNote = (page: Page) => page.ev(`document.getElementById("add-message").textContent`);
+
+const albumRow = await pasteLink(ph, album);
+check("a guest pasting an album sees how many songs it adds", albumRow === "Playlist · 50 songs > Add 50 songs", albumRow);
+await submitLink(ph);
+const emmaLists = await ph.ev(`document.querySelectorAll("#tracks .track").length + " queued, " + document.querySelectorAll("#saved-tracks > li").length + " saved"`);
+check("the album fills the guest's own places, and the rest is saved for later", /^Added 50 songs/.test(await addNote(ph)) && /^4 queued, 4[56] saved$/.test(emmaLists), `${emmaLists}: ${await addNote(ph)}`);
+
+const bothRows = await pasteLink(deck, `https://www.youtube.com/watch?v=${vids[0]}&list=RD${vids[0]}`);
+check("a song link with a mix offers the song first, then the mix", /^Just this song > Add \| Playlist · \d+ songs > Add \d+ songs$/.test(bothRows), bothRows);
+await submitLink(deck); await Bun.sleep(1500);
+check("Enter on it adds only the song", /^Added “.*Bohemian Rhapsody/.test(await addNote(deck)), await addNote(deck));
+await pasteLink(deck, `https://www.youtube.com/watch?v=${vids[0]}&list=RD${vids[0]}`);
+await deck.ev(`document.querySelector("#link-results .search-result:last-child").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }))`); await Bun.sleep(1500);
+check("the host can add the whole mix", /^Added \d+ songs from “Mix/.test(await addNote(deck)) && (await deck.ev(`document.querySelectorAll("#deck-saved-list > li").length`)) > 10, await addNote(deck));
+const unreadable = await pasteLink(ph, `https://www.youtube.com/watch?v=${vids[1]}&list=RDMM${vids[1]}`);
+check("a song whose playlist can't be read can still be added", unreadable === "Its playlist can't be read > Add", unreadable);
+
 } finally {
   proc?.kill();
   await stop();

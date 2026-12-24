@@ -1,4 +1,3 @@
-import { BackgroundList } from "./background";
 import { describeResult, Polls, type CreateResult, type PollInput } from "./polls";
 import { OpenQuizzes, type OpenQuizCreateResult, type OpenQuizInput } from "./open-quiz";
 import { describeWinner, Quizzes, type QuizCreateResult, type QuizInput, type QuizView } from "./quiz";
@@ -50,8 +49,7 @@ export class App {
   readonly sockets = new SocketRegistry();
   readonly queue = new TrackQueue();
   readonly saved = new SavedForLater();
-  readonly background = new BackgroundList();
-  readonly playback = new Playback(this.queue, Date.now, this.background, (videoId) => this.reactions.view(videoId).love.length);
+  readonly playback = new Playback(this.queue, Date.now, (videoId) => this.reactions.view(videoId).love.length);
   readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES, shoutOuts: true, queueOrder: "fair", lyrics: true, guestPolls: false };
   readonly devices = new DeviceNames(() => this.pushPeople());
   readonly joinRequests = new JoinRequests();
@@ -102,7 +100,6 @@ export class App {
     this.sessions.reset(createAccessCode());
     this.queue.clear();
     this.saved.clear();
-    this.background.clear();
     this.playback.clear();
     this.chat.clear();
     this.shoutOuts.clear();
@@ -142,7 +139,6 @@ export class App {
       queue: this.queue.tracks,
       nowPlaying: this.playback.current,
       history: this.playback.history,
-      background: this.background.view(),
       reactions: this.reactions.view(this.playback.current?.track.videoId ?? null),
       skipVotes: this.skipVotes.view(this.playback.current?.track.id ?? null, this.sockets.onlineSeatIds()),
       mode: this.playback.mode,
@@ -570,7 +566,6 @@ export class App {
       saved: this.saved.toSnapshot(),
       playback: this.playback.toSnapshot(),
       settings: { ...this.settings },
-      background: this.background.toSnapshot(),
       chat: this.chat.toSnapshot(),
       shoutOuts: this.shoutOuts.toSnapshot(),
       polls: this.polls.toSnapshot(),
@@ -590,7 +585,6 @@ export class App {
     this.playback.restore(snapshot.playback);
     Object.assign(this.settings, snapshot.settings);
     this.queue.setOrder(this.settings.queueOrder, this.playback.current?.track.addedBy.seatId ?? null);
-    this.background.restore(snapshot.background);
     this.chat.restore(snapshot.chat);
     this.shoutOuts.restore(snapshot.shoutOuts);
     this.polls.restore(snapshot.polls);

@@ -406,6 +406,7 @@
   text-transform: none;
   color: var(--signal);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .search-result[aria-disabled="true"] .search-action {

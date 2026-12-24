@@ -15,7 +15,7 @@ export const FAVOURITE_MIN_LOVES = 5;
 const MIN_LOVES = 2;
 const LOVED_SHARE = 0.25;
 
-// The host's own songs and background music are the host's, and don't take part.
+// The host's own songs don't take part.
 const HOST_SEAT_ID = "host";
 
 export interface FinishedSong {

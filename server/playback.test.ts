@@ -224,7 +224,7 @@ describe("Playback history loves", () => {
   test("records the love count a song had when it finished", () => {
     const queue = new TrackQueue();
     queue.add({ videoId: "lv000000001", title: "Loved", channel: "A", embeddable: true }, { seatId: "emma", name: "Emma" });
-    const playback = new Playback(queue, Date.now, null, () => 4);
+    const playback = new Playback(queue, Date.now, () => 4);
     playback.startIfIdle();
     playback.finish(playback.current!.track.id);
     expect(playback.history[0]?.loves).toBe(4);

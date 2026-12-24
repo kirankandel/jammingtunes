@@ -666,6 +666,27 @@ async function addTrack(event) {
   }
 }
 
+async function addPlaylist(link) {
+  addButton.disabled = true;
+  showAddMessage("Adding the songs…");
+  try {
+    const response = await fetch("/api/queue/playlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ link }),
+    });
+    const body = await response.json();
+    if (!response.ok) return showAddMessage(body.error, "error");
+    linkInput.value = "";
+    showAddMessage(body.message);
+  } catch (error) {
+    console.error(error);
+    showAddMessage("Couldn't reach the host. Check you're on the same Wi-Fi.", "error");
+  } finally {
+    addButton.disabled = false;
+  }
+}
+
 function removeTrack(event) {
   const button = event.target.closest(".track-remove");
   if (!button) return;
@@ -856,7 +877,7 @@ async function checkIn() {
 }
 
 attachSeeLater({ hint: document.getElementById("see-later"), scroller: document.querySelector(".tracklist"), list: tracksEl });
-attachSearch({ form: addForm, input: linkInput, queuedIds: () => queuedVideoIds });
+attachSearch({ form: addForm, input: linkInput, queuedIds: () => queuedVideoIds, playlistUrl: "/api/playlist", addPlaylist });
 addForm.addEventListener("submit", addTrack);
 rearrangeToggle.addEventListener("click", () => {
   rearranging = !rearranging;

@@ -9,10 +9,24 @@ export function looksLikeLink(text) {
   return LINKISH.test(text.trim());
 }
 
+const countSongs = (count) => (count === 1 ? "1 song" : `${count} songs`);
+
+/** Whether a link carries a playlist, album or mix, alone or along with one song. */
+export function hasPlaylist(text) {
+  return looksLikeLink(text) && /[?&]list=[\w-]/.test(text);
+}
+
+/** The one song a playlist link points at, if any. */
+function songIn(link) {
+  const videoId = /(?:[?&]v=|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(link)?.[1];
+  return videoId ? { videoId, title: "The song in this link", channel: "Just this song" } : null;
+}
+
 /**
- * @param {{ form: HTMLFormElement, input: HTMLInputElement, queuedIds: () => Set<string> }} options
+ * @param {{ form: HTMLFormElement, input: HTMLInputElement, queuedIds: () => Set<string>, playlistUrl: string, addPlaylist: (link: string) => void }} options
+ *   playlistUrl says what a playlist link holds; addPlaylist adds all of its songs.
  */
-export function attachSearch({ form, input, queuedIds }) {
+export function attachSearch({ form, input, queuedIds, playlistUrl, addPlaylist }) {
   const list = document.createElement("ul");
   list.className = "search-results";
   list.id = `${input.id}-results`;
@@ -48,17 +62,24 @@ export function attachSearch({ form, input, queuedIds }) {
     input.setAttribute("aria-expanded", "true");
   }
 
+  // Songs already queued, and playlists there's no room for.
+  const cannotAdd = (result) => (result.playlist ? result.playlist.fits === 0 : queuedIds().has(result.videoId));
+
+  function actionLabel(result) {
+    if (result.playlist) return result.playlist.fits === 0 ? "No room" : `Add ${countSongs(result.playlist.fits)}`;
+    return cannotAdd(result) ? "In queue" : "Add";
+  }
+
   function render() {
-    const queued = queuedIds();
     list.replaceChildren(
       ...results.map((result, index) => {
-        const inQueue = queued.has(result.videoId);
+        const disabled = cannotAdd(result);
         const item = document.createElement("li");
         item.className = "search-result";
         item.id = `${list.id}-${index}`;
         item.setAttribute("role", "option");
         item.setAttribute("aria-selected", String(index === active));
-        item.setAttribute("aria-disabled", String(inQueue));
+        item.setAttribute("aria-disabled", String(disabled));
         item.dataset.index = String(index);
 
         const thumb = Object.assign(document.createElement("img"), {
@@ -76,7 +97,7 @@ export function attachSearch({ form, input, queuedIds }) {
         );
         const action = Object.assign(document.createElement("span"), {
           className: "search-action",
-          textContent: inQueue ? "In queue" : "Add",
+          textContent: actionLabel(result),
         });
         item.append(thumb, text, action);
         return item;
@@ -88,30 +109,67 @@ export function attachSearch({ form, input, queuedIds }) {
     else input.removeAttribute("aria-activedescendant");
   }
 
-  async function runSearch(query) {
+  /** Fetches rows for the list; toResults turns the answer into them, and fallback stands in when there's none. */
+  async function load(url, { loading, failed, unreachable, none, toResults, fallback = null }) {
     inflight?.abort();
     const controller = new AbortController();
     inflight = controller;
-    showNote("Searching YouTube…");
+    results = [];
+    active = -1;
+    const fail = (note) => {
+      if (!fallback) return showNote(note);
+      results = [fallback];
+      render();
+    };
+    showNote(loading);
     try {
-      const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+      const response = await fetch(url, { signal: controller.signal });
       const body = await response.json();
       if (controller.signal.aborted) return;
-      if (!response.ok) return showNote(body.error ?? "Search isn't working right now. Paste a YouTube link instead.");
-      results = body.results;
-      active = -1;
-      if (results.length === 0) return showNote(`Nothing found for “${query}”.`);
+      if (!response.ok) return fail(body.error ?? failed);
+      results = toResults(body);
+      if (results.length === 0) return showNote(none);
       render();
     } catch (error) {
       if (error.name === "AbortError") return;
       console.error(error);
-      showNote("Couldn't reach the host to search. Paste a YouTube link instead.");
+      fail(unreachable);
     }
+  }
+
+  const runSearch = (query) =>
+    load(`/api/search?q=${encodeURIComponent(query)}`, {
+      loading: "Searching YouTube…",
+      failed: "Search isn't working right now. Paste a YouTube link instead.",
+      unreachable: "Couldn't reach the host to search. Paste a YouTube link instead.",
+      none: `Nothing found for “${query}”.`,
+      toResults: (body) => body.results,
+    });
+
+  function previewPlaylist(link) {
+    const linkedSong = songIn(link);
+    return load(`${playlistUrl}?link=${encodeURIComponent(link)}`, {
+      loading: "Reading the playlist…",
+      failed: "Couldn't read that playlist.",
+      unreachable: "Couldn't reach the host to read that playlist.",
+      none: "Couldn't find any songs in that playlist.",
+      // Private lists and personal mixes can't be read, but the song still can be added.
+      fallback: linkedSong && { ...linkedSong, channel: "Its playlist can't be read" },
+      toResults: ({ title, count, fits, coverId, song }) => {
+        const playlist = { videoId: coverId, title, channel: "Playlist", duration: countSongs(count), playlist: { link, fits } };
+        // Links copied from YouTube often carry a mix nobody meant to add, so the song comes first.
+        return linkedSong ? [{ ...linkedSong, title: song?.title ?? linkedSong.title }, playlist] : [playlist];
+      },
+    });
   }
 
   function pick(index) {
     const result = results[index];
-    if (!result || queuedIds().has(result.videoId)) return;
+    if (!result || cannotAdd(result)) return;
+    if (result.playlist) {
+      close();
+      return addPlaylist(result.playlist.link);
+    }
     input.value = `https://www.youtube.com/watch?v=${result.videoId}`;
     close();
     // Deferred: Enter reaches here from inside a submit event, and browsers ignore a submit
@@ -122,6 +180,10 @@ export function attachSearch({ form, input, queuedIds }) {
   input.addEventListener("input", () => {
     clearTimeout(timer);
     const query = input.value.trim();
+    if (hasPlaylist(query)) {
+      timer = setTimeout(() => previewPlaylist(query), DEBOUNCE_MS);
+      return;
+    }
     if (query.length < MIN_QUERY_LENGTH || looksLikeLink(query)) return close();
     timer = setTimeout(() => runSearch(query), DEBOUNCE_MS);
   });
@@ -146,12 +208,18 @@ export function attachSearch({ form, input, queuedIds }) {
     "submit",
     (event) => {
       const query = input.value.trim();
-      if (looksLikeLink(query)) return close();
+      const playlist = hasPlaylist(query);
+      if (looksLikeLink(query) && !playlist) return close();
       event.preventDefault();
       event.stopImmediatePropagation();
       if (active >= 0) return pick(active);
-      if (results.length > 0) return pick(results.findIndex((r) => !queuedIds().has(r.videoId)));
-      if (query.length >= MIN_QUERY_LENGTH) runSearch(query);
+      // Beside a song, a whole playlist goes in only when it's chosen, never by default.
+      if (results.length > 0) return pick(results.findIndex((result) => !cannotAdd(result) && (!result.playlist || results.length === 1)));
+      clearTimeout(timer);
+      // Tapping Add takes the focus, and losing it closes the list.
+      input.focus();
+      if (playlist) previewPlaylist(query);
+      else if (query.length >= MIN_QUERY_LENGTH) runSearch(query);
     },
     true,
   );
@@ -164,5 +232,9 @@ export function attachSearch({ form, input, queuedIds }) {
     pick(Number(item.dataset.index));
   });
 
-  input.addEventListener("blur", () => setTimeout(close, 150));
+  input.addEventListener("blur", () =>
+    setTimeout(() => {
+      if (document.activeElement !== input) close();
+    }, 150),
+  );
 }

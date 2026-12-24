@@ -83,11 +83,12 @@ page (pasting a link still works). For the official route, create a YouTube Data
 Google Cloud and start with `JT_YOUTUBE_API_KEY=<key>`; the free quota covers about 100
 searches a day.
 
-### Background music
+### Playlists and albums
 
-On the host deck, open **Background music** and paste a YouTube playlist link (up to 100 songs).
-Those songs play only when nobody has a song waiting, so guests always come first. The API key
-above is used for playlists too.
+Anyone can paste a YouTube playlist, album or mix link into **Add a song** and add all of its songs
+(up to 100 are read). They count as that person's own: the first 4 go into Up next and up to 50 wait
+in Saved for later, moving up as songs play. A link to a song inside a playlist offers both. Private
+playlists and personal mixes can't be read. The API key above is used for playlists too.
 
 ## Fair play
 

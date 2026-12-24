@@ -1,4 +1,4 @@
-import { initHostTools, renderInvites, renderBackground, showMessage } from "./host-tools.js";
+import { initHostTools, renderInvites, showMessage } from "./host-tools.js";
 import { confirmAction, showNotice } from "./dialogs.js";
 import { attachActingHosts } from "./acting-hosts.js";
 import { attachAsks } from "./asks.js";
@@ -324,7 +324,6 @@ function applyRoom(next) {
   renderQueueOrder(room.queueOrder ?? "fair");
   ui.lyricsToggle.setAttribute("aria-checked", String(room.lyricsOn));
   ui.guestPollsToggle.setAttribute("aria-checked", String(room.guestPolls));
-  renderBackground(room.background);
   syncPlayer();
   if (!IS_SPEAKER) {
     remote.show(room.nowPlaying);

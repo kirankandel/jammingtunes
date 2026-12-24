@@ -6,6 +6,7 @@ import { isAskKind, type AskKind } from "../playback-asks";
 import { buildInvite, inviteBaseUrl } from "../invite";
 import { actsAsHost } from "../host-access";
 import { joinUrls } from "../network";
+import { handleAddPlaylist, handlePreviewPlaylist } from "../playlist-api";
 import { BAD_MOVE_MESSAGE, handleAddTrack, handleMoveSaved, handleRemoveSaved, handleRemoveTrack, readMoveTarget, swapResponse } from "../queue-api";
 import { isVoteOrder } from "../queue";
 import { isReaction } from "../reactions";
@@ -52,6 +53,11 @@ export async function guestRoutes(context: RequestContext): Promise<Response | n
     const isHost = actsAsHost(context);
     if (!session && !isHost) return JOIN_FIRST();
     return search(app, new URL(request.url).searchParams.get("q") ?? "", session?.seatId ?? "host");
+  }
+
+  if (pathname === "/api/playlist" && request.method === "GET") {
+    if (!session) return JOIN_FIRST();
+    return handlePreviewPlaylist(request, { seatId: session.seatId, name: session.name }, app);
   }
 
   if (pathname === "/api/react" && request.method === "POST") {
@@ -110,6 +116,9 @@ export async function guestRoutes(context: RequestContext): Promise<Response | n
   if (pathname === "/api/queue" && request.method === "POST") {
     const addedBy = { seatId: session.seatId, name: session.name };
     return handleAddTrack(request, addedBy, app.queue, app.saved, app.playback.current?.track ?? null, app.onQueueChanged);
+  }
+  if (pathname === "/api/queue/playlist" && request.method === "POST") {
+    return handleAddPlaylist(request, { seatId: session.seatId, name: session.name }, app);
   }
   const trackId = TRACK_PATH.exec(pathname)?.[1];
   if (trackId && request.method === "DELETE") {
