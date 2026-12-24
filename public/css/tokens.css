@@ -84,7 +84,6 @@
   --signal: #b83218;
   --signal-ink: #fff7ef;
   --right: #2b6e3f;
-  --symbiote: #060504;
 
   /* One colour per person; see .name-tone-* in components.css. */
   --name-0: #9a3b12;
@@ -229,161 +228,20 @@ textarea {
   margin: 0 var(--space-2);
 }
 
-/* The dark mode switch: one round button showing the mode it's in. */
+/* The dark mode switch, <manhole-toggle>: a record with the sun or moon on its label. */
 .theme-toggle {
+  --manhole-size: 44px;
+  --manhole-label-light: #b83218;
+  --manhole-label-dark: #ff6a45;
+  --manhole-focus: var(--signal);
+  display: block;
   flex: none;
   width: 44px;
   height: 44px;
-  padding: 0;
-  border: 0;
-  cursor: pointer;
 }
 
-/* A record with the sun or moon on its label: the switch, and the cover that slides off it. */
-.theme-toggle,
-.manhole-face {
-  display: grid;
-  place-items: center;
+/* A plain record until its script has loaded. */
+.theme-toggle:not(:defined) {
   border-radius: 50%;
-  background:
-    radial-gradient(circle closest-side, var(--signal) 57%, transparent 59%),
-    conic-gradient(from 20deg, transparent 8%, rgb(255 255 255 / 22%) 13%, transparent 19% 56%, rgb(255 255 255 / 16%) 62%, transparent 69%),
-    repeating-radial-gradient(circle, #1a1918 0 1.1px, #33312e 1.2px 1.9px);
-  /* Its edge on the dark page. */
-  box-shadow: 0 0 0 1px rgb(255 246 233 / 45%);
-  color: var(--signal-ink);
-}
-
-.theme-toggle:hover {
-  box-shadow: 0 0 0 2px var(--ink);
-}
-
-.theme-toggle svg,
-.manhole-face svg {
-  width: 17px;
-  height: 17px;
-  fill: currentColor;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.theme-toggle[aria-checked="false"] .theme-moon,
-.theme-toggle[aria-checked="true"] .theme-sun {
-  display: none;
-}
-
-/* While theme-toggle.js runs its effect, each mode's page is a layer of its own, with dark on top. */
-:root[data-symbiote="light"] {
-  view-transition-name: light-page;
-}
-
-:root[data-symbiote="dark"] {
-  view-transition-name: dark-page;
-}
-
-:root[data-symbiote]::view-transition-group(*),
-:root[data-symbiote]::view-transition-old(*),
-:root[data-symbiote]::view-transition-new(*) {
-  animation: none;
-}
-
-:root[data-symbiote]::view-transition-group(dark-page) {
-  z-index: 1;
-  background: var(--symbiote);
-}
-
-/* The hole and its cover stay above both pages. */
-:root[data-symbiote] .manhole {
-  view-transition-name: manhole;
-}
-
-:root[data-symbiote]::view-transition-group(manhole) {
-  z-index: 2;
-}
-
-/* Solid black that covers the change in browsers without view transitions. */
-.symbiote {
-  position: fixed;
-  z-index: 100;
-  inset: 0;
-  background: var(--symbiote);
-  pointer-events: none;
-}
-
-/* The switch as a manhole, while it's open (manhole.js). Placed by its centre; big enough to hold the
-   cover beside the hole, since only what's inside the box is sure to be in the transition's picture. */
-.manhole {
-  position: fixed;
-  z-index: 101;
-  width: 120px;
-  height: 120px;
-  margin: -40px 0 0 -65px;
-  pointer-events: none;
-}
-
-.manhole > * {
-  position: absolute;
-  top: 18px;
-  left: 43px;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-}
-
-/* The wall gets darker with depth, and the deeper it is the lower it sits. */
-.manhole-hole {
-  overflow: hidden;
-  background: radial-gradient(
-    circle at 50% 60%,
-    var(--symbiote) 0 20%,
-    #1c1712 21% 29%,
-    #2f2720 30% 39%,
-    #4b4035 40% 49%,
-    #6d6051 50% 59%,
-    #93846f 60%
-  );
-}
-
-.manhole-rim {
-  box-shadow: 0 0 0 2px #b3a48f;
-}
-
-.manhole-level,
-.manhole-wet {
-  position: absolute;
-  inset: 0;
-  background: var(--symbiote);
-}
-
-/* A lighter copy just above the liquid, for a wet edge. */
-.manhole-wet {
-  top: -1px;
-  height: 46px;
-  background: #a3947f;
-}
-
-.manhole-glint {
-  position: absolute;
-  top: 13px;
-  left: 14px;
-  width: 7px;
-  height: 3px;
-  border-radius: 50%;
-  background: #efe6d8;
-  rotate: -28deg;
-}
-
-/* Both faces are there at once, so each has its own mode's colours rather than the page's. */
-.manhole-face {
-  --signal: #b83218;
-  --signal-ink: #fff7ef;
-  position: absolute;
-  inset: 0;
-}
-
-.manhole-face[data-face="dark"] {
-  --signal: #ff6a45;
-  --signal-ink: #1e0b05;
+  background: #1a1918;
 }

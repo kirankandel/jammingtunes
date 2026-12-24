@@ -18,6 +18,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
+    "manhole-toggle": "^0.1.0",
     "qrcode-generator": "^2.0.4"
   }
 }

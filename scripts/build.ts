@@ -3,6 +3,7 @@
 //   bun run build:all    → macOS (arm64, x64), Windows x64, Linux (x64, arm64)
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
+import { packageFiles } from "../server/static";
 
 const ROOT = resolve(import.meta.dir, "..");
 const PUBLIC_DIR = join(ROOT, "public");
@@ -22,12 +23,13 @@ async function listFiles(dir: string): Promise<string[]> {
   return entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name)).sort();
 }
 
-// The entry imports every public file with `type: "file"`, which packs it into the binary, then
+// The entry imports every public file, and those from packages, with `type: "file"`, which packs it into the binary, then
 // registers them before the server module runs (imports evaluate in order).
 async function writeEntry(): Promise<string> {
-  const files = await listFiles(PUBLIC_DIR);
-  const imports = files.map((file, index) => `import asset${index} from ${JSON.stringify(file)} with { type: "file" };`);
-  const entries = files.map((file, index) => `  ${JSON.stringify(relative(PUBLIC_DIR, file).split(sep).join("/"))}: asset${index},`);
+  const fromPublic = (await listFiles(PUBLIC_DIR)).map((file) => ({ served: relative(PUBLIC_DIR, file).split(sep).join("/"), file }));
+  const files = [...fromPublic, ...packageFiles()];
+  const imports = files.map(({ file }, index) => `import asset${index} from ${JSON.stringify(file)} with { type: "file" };`);
+  const entries = files.map(({ served }, index) => `  ${JSON.stringify(served)}: asset${index},`);
 
   await mkdir(STAGING_DIR, { recursive: true });
   await Bun.write(
@@ -43,7 +45,7 @@ async function writeEntry(): Promise<string> {
   );
   const entry = join(STAGING_DIR, "entry.ts");
   await Bun.write(entry, `import "./assets.ts";\nimport ${JSON.stringify(join(ROOT, "server/index.ts"))};\n`);
-  console.log(`Embedding ${files.length} files from public/`);
+  console.log(`Embedding ${files.length} files for the pages`);
   return entry;
 }
 

@@ -1066,7 +1066,7 @@ function rememberFolds() {
 // Ignored while typing, and with modifier keys so browser shortcuts keep working.
 function onDeckShortcut(event) {
   if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (event.target.closest("input, textarea, select, button, summary, [contenteditable]")) return;
+  if (event.target.closest("input, textarea, select, button, manhole-toggle, summary, [contenteditable]")) return;
   const target = event.code === "Space" ? ui.playPause : event.key.toLowerCase() === "n" ? ui.skip : null;
   if (!target || target.disabled) return;
   event.preventDefault();
