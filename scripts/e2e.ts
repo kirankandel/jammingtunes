@@ -125,6 +125,14 @@ check("turning lyrics off hides them everywhere", jackRoom.lyricsOn === false &&
 await deck.ev(`document.getElementById("lyrics-toggle").click()`); await Bun.sleep(1000);
 check("turning them back on brings them back", jackRoom.lyrics?.kind === "synced");
 
+// On a laptop the lyrics give up their room first, so the column with the song and its buttons never scrolls.
+for (const [width, height] of [[1440, 900], [1440, 790], [1280, 720]]) {
+  await ph.cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }); await Bun.sleep(300);
+  const [fits, lyricsHeight, columnHeight, contentHeight] = await ph.ev(`(()=>{const d=document.querySelector(".deck"), l=document.getElementById("lyrics-lines"); return [d.scrollHeight<=d.clientHeight, l.clientHeight, d.clientHeight, d.scrollHeight]})()`);
+  check(`the song column fits a ${width}x${height} window, lyrics included`, fits && lyricsHeight >= 60, `${contentHeight} in ${columnHeight}, lyrics ${lyricsHeight}`);
+}
+await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await Bun.sleep(300);
+
 await deck.ev(`document.getElementById("tab-join").click()`); await Bun.sleep(200);
 
 // --- Flicker: list rows survive progress updates --------------------------------------------
