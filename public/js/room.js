@@ -14,7 +14,9 @@ import { groupByRound, hasRounds, LATER } from "./rounds.js";
 import { describeTurn } from "./turn.js";
 import { attachRoomViews } from "./room-views.js";
 import { attachSideFold, keepOneOpen } from "./side-fold.js";
-import { attachSeeLater } from "./see-later.js";
+import { attachQueueShelves } from "./queue-shelves.js";
+import { attachRecordShelf } from "./record-shelf.js";
+import { spine } from "./spine.js";
 import { attachPositionMoves, positionInput } from "./move-position.js";
 import { attachSwapButtons, swapButton } from "./swap-button.js";
 import { attachHistory } from "./history.js";
@@ -86,6 +88,20 @@ const renderHistory = attachHistory({
   count: document.getElementById("history-count"),
   form: document.getElementById("add-form"),
   input: document.getElementById("link"),
+  renderSong: ({ played, time, meta, again }) =>
+    spine({
+      className: "played",
+      videoId: played.videoId,
+      title: displayTitle(played.title),
+      fullTitle: played.title,
+      note: `${played.addedBy.name}, ${time}`,
+      control: again,
+      details: [meta],
+    }),
+  onRender: (songs) => {
+    shelves.setCount("history", songs);
+    playedShelf.refresh();
+  },
 });
 let lastRoom = null;
 // How many songs this person has saved: a song of theirs in Up next can swap with the first one.
@@ -166,6 +182,30 @@ const chatList = document.getElementById("chat-list");
 const roomPage = document.querySelector(".room");
 // Matches the three-column layout in room.css.
 const THREE_COLUMNS = "(min-width: 1100px)";
+const queueColumn = { column: document.getElementById("queue-side"), paged: window.matchMedia(THREE_COLUMNS) };
+const upNextShelf = attachRecordShelf({
+  ...queueColumn,
+  list: tracksEl,
+  pager: document.getElementById("tracks-pager"),
+  // Rearranging needs every song in reach.
+  showsAll: () => rearranging,
+});
+const savedShelf = attachRecordShelf({
+  ...queueColumn,
+  list: document.getElementById("saved-tracks"),
+  pager: document.getElementById("saved-pager"),
+});
+const playedShelf = attachRecordShelf({
+  ...queueColumn,
+  list: document.getElementById("history-list"),
+  pager: document.getElementById("history-pager"),
+});
+const shelves = attachQueueShelves({
+  ...queueColumn,
+  nav: document.getElementById("shelves"),
+  played: document.getElementById("history"),
+  onShow: (shown) => ({ up: upNextShelf, saved: savedShelf, history: playedShelf })[shown].refresh(),
+});
 const attachFold = (side) =>
   attachSideFold({
     button: document.getElementById(`fold-${side}`),
@@ -359,6 +399,8 @@ function renderQueue({ queue, badges = {}, queueOrder: order = "fair", nowPlayin
     },
   });
   renderLaterToggle(rows.filter((row) => row.later).length);
+  shelves.setCount("up", queue.length);
+  upNextShelf.refresh();
   trackCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
   foldedQueueSummary.textContent = queue.length === 0 ? "Nothing queued yet" : `${trackCount.textContent} · Next: ${displayTitle(queue[0].title)}`;
 }
@@ -368,6 +410,7 @@ let laterOpen = false;
 function renderLaterToggle(count) {
   laterToggle.hidden = count === 0 || rearranging;
   // Rearranging needs every song in reach.
+  tracksEl.dataset.rearranging = String(rearranging);
   tracksEl.dataset.later = laterOpen || rearranging ? "open" : "folded";
   laterToggle.setAttribute("aria-expanded", String(laterOpen));
   laterToggle.textContent = laterOpen ? "Show fewer songs" : `Show ${count} later ${count === 1 ? "song" : "songs"}`;
@@ -385,49 +428,45 @@ function renderRoundHeading(title) {
 }
 
 function renderTrack(track, movable, ownerBadges, order) {
-  const item = element("li", track.addedBy.seatId === mySeatId ? "track is-mine" : "track");
-
-  const art = element("img", "track-art");
-  art.src = `https://i.ytimg.com/vi/${encodeURIComponent(track.videoId)}/mqdefault.jpg`;
-  art.alt = "";
-  art.loading = "lazy";
-
-  const text = element("div");
   const isMine = track.addedBy.seatId === mySeatId;
+  const voting = VOTE_ORDERS.has(order);
+  const ownerName = isMine ? "you" : track.addedBy.name;
   const meta = element("p", "track-meta", track.channel);
   const owner = element("span", "track-owner", "added by ");
-  owner.append(element("span", `track-owner-name ${nameTone(track.addedBy.seatId)}`, isMine ? "you" : track.addedBy.name), ...badgeMarks(ownerBadges));
+  owner.append(element("span", "track-owner-name", ownerName), ...badgeMarks(ownerBadges));
   meta.append(owner);
-  const title = element("p", "track-title", displayTitle(track.title));
-  title.title = track.title;
-  if (track.pinned && VOTE_ORDERS.has(order)) meta.append(element("span", "track-pinned", "pinned by the host"));
-  text.append(title, meta);
+  if (track.pinned && voting) meta.append(element("span", "track-pinned", "pinned by the host"));
+  return spine({
+    className: isMine ? "is-mine" : "",
+    videoId: track.videoId,
+    title: displayTitle(track.title),
+    fullTitle: track.title,
+    note: ownerName,
+    control: voting ? voteControl(track, isMine) : null,
+    details: isMine || rearranging ? [meta, trackActions(track, movable, isMine)] : [meta],
+  });
+}
 
-  item.append(art, text);
-  if (VOTE_ORDERS.has(order)) item.append(voteControl(track, isMine));
-
-  if (isMine || rearranging) {
-    const remove = element("button", "track-remove", "Remove");
-    remove.type = "button";
-    remove.dataset.trackId = track.id;
-    remove.setAttribute("aria-label", `Remove ${track.title}`);
-    const position = movable.indexOf(track.id);
-    const actions = element("div", "track-actions");
-    // While voting is on, a guest's own songs aren't movable: the votes set the order.
-    if (position !== -1) {
-      actions.append(
-        moveButton(track, "up", position === 0),
-        positionInput({ id: track.id, position: position + 1, total: movable.length, label: `Position of ${track.title}` }),
-        moveButton(track, "down", position === movable.length - 1),
-      );
-    }
-    if (isMine && mySavedSongs > 0) {
-      actions.append(swapButton({ id: track.id, text: "Later", label: `Swap ${track.title} with your next saved song`, className: "track-remove" }));
-    }
-    actions.append(remove);
-    item.append(actions);
+function trackActions(track, movable, isMine) {
+  const remove = element("button", "track-remove", "Remove");
+  remove.type = "button";
+  remove.dataset.trackId = track.id;
+  remove.setAttribute("aria-label", `Remove ${track.title}`);
+  const position = movable.indexOf(track.id);
+  const actions = element("div", "track-actions");
+  // While voting is on, a guest's own songs aren't movable: the votes set the order.
+  if (position !== -1) {
+    actions.append(
+      moveButton(track, "up", position === 0),
+      positionInput({ id: track.id, position: position + 1, total: movable.length, label: `Position of ${track.title}` }),
+      moveButton(track, "down", position === movable.length - 1),
+    );
   }
-  return item;
+  if (isMine && mySavedSongs > 0) {
+    actions.append(swapButton({ id: track.id, text: "Later", label: `Swap ${track.title} with your next saved song`, className: "track-remove" }));
+  }
+  actions.append(remove);
+  return actions;
 }
 
 // --- Lyrics: open in the now-playing card unless this guest folded them. Timed lines follow the song; plain ones just scroll. ---
@@ -569,23 +608,11 @@ function renderSaved(saved) {
     signature: (track, index) => [track, index, saved.length],
     render: (track, index) => renderSavedTrack(track, index, saved.length),
   });
+  shelves.setCount("saved", saved.length);
+  savedShelf.refresh();
 }
 
 function renderSavedTrack(track, index, total) {
-  const item = element("li", "track saved-track");
-  // The first one is what goes in next, so it says so; the rest only need their place.
-  const marker = index === 0 ? element("span", "track-number saved-next", "Next") : element("span", "track-number", String(index + 1).padStart(2, "0"));
-
-  const art = element("img", "track-art");
-  art.src = `https://i.ytimg.com/vi/${encodeURIComponent(track.videoId)}/mqdefault.jpg`;
-  art.alt = "";
-  art.loading = "lazy";
-
-  const text = element("div");
-  const title = element("p", "track-title", displayTitle(track.title));
-  title.title = track.title;
-  text.append(title, element("p", "track-meta", track.channel));
-
   const remove = element("button", "track-remove", "Remove");
   remove.type = "button";
   remove.dataset.savedRemove = track.id;
@@ -595,12 +622,17 @@ function renderSavedTrack(track, index, total) {
     savedMoveButton(track, "up", index === 0),
     positionInput({ id: track.id, position: index + 1, total, label: `Position of ${track.title} in saved for later` }),
     savedMoveButton(track, "down", index === total - 1),
-    swapButton({ id: track.id, text: "Now", label: `Swap ${track.title} into Up next for your last song there`, className: "track-remove" }),
+    swapButton({ id: track.id, text: "Play sooner", label: `Play sooner: swap ${track.title} into Up next for your last song there`, className: "track-remove" }),
     remove,
   );
-
-  item.append(marker, art, text, actions);
-  return item;
+  return spine({
+    className: "saved-track",
+    videoId: track.videoId,
+    title: displayTitle(track.title),
+    fullTitle: track.title,
+    note: index === 0 ? "goes in next" : "",
+    details: [element("p", "track-meta", track.channel), actions],
+  });
 }
 
 function savedMoveButton(track, direction, atEnd) {
@@ -899,7 +931,6 @@ async function checkIn() {
   if (!(await stillSeated())) leaveRoom();
 }
 
-attachSeeLater({ hint: document.getElementById("see-later"), scroller: document.querySelector(".tracklist"), list: tracksEl });
 attachSearch({ form: addForm, input: linkInput, queuedIds: () => queuedVideoIds, playlistUrl: "/api/playlist", addPlaylist });
 addForm.addEventListener("submit", addTrack);
 rearrangeToggle.addEventListener("click", () => {

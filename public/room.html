@@ -131,7 +131,12 @@
         <span class="side-fold-label" aria-hidden="true">Up next</span>
         <span class="side-fold-summary" id="fold-queue-summary"></span>
       </button>
-      <section class="tracklist" id="queue-side" aria-labelledby="up-next">
+      <section class="tracklist" id="queue-side" data-shelf="up" aria-labelledby="up-next">
+        <nav class="shelves" id="shelves" aria-label="Song lists">
+          <button type="button" data-shelf="up" aria-current="true">Up next <span data-count>0</span></button>
+          <button type="button" data-shelf="saved" aria-current="false" hidden>Saved <span data-count>0</span></button>
+          <button type="button" data-shelf="history" aria-current="false" hidden>Played <span data-count>0</span></button>
+        </nav>
         <h2 class="section-label" id="up-next">
           <span>Up next</span>
           <span class="side"><span class="queue-order-chip" id="queue-order-chip" hidden></span><span id="track-count">Side A</span><button class="rearrange-toggle" id="rearrange" type="button" aria-pressed="false" hidden>Rearrange</button></span>
@@ -140,20 +145,21 @@
         <p class="fair-note" id="fair-note" hidden>Fair order: one song per person each round.</p>
         <ol class="tracks" id="tracks"></ol>
         <p class="empty" id="empty">Nothing queued yet. The first track you add opens the side.</p>
+        <nav class="shelf-pager" id="tracks-pager" aria-label="Pages of Up next" hidden></nav>
         <button class="chip later-toggle" id="later-toggle" type="button" aria-controls="tracks" aria-expanded="false" hidden></button>
 
         <section class="saved" id="saved" aria-labelledby="saved-label" hidden>
           <h3 class="section-label" id="saved-label"><span>Saved for later</span><span class="side" id="saved-count"></span></h3>
           <p class="saved-note">Only you and the host see these. The top one joins Up next as soon as one of your songs has played.</p>
           <ol class="tracks saved-tracks" id="saved-tracks"></ol>
+          <nav class="shelf-pager" id="saved-pager" aria-label="Pages of saved songs" hidden></nav>
         </section>
 
         <details class="fold history" id="history" data-fold="history" hidden>
           <summary class="section-label"><span>Recently played</span><span class="side" id="history-count"></span></summary>
           <ol class="history-list" id="history-list"></ol>
+          <nav class="shelf-pager" id="history-pager" aria-label="Pages of played songs" hidden></nav>
         </details>
-
-        <div class="see-later" id="see-later"><button class="chip" type="button">See later songs</button></div>
       </section>
 
       <button class="side-fold" id="fold-talk" type="button" data-side="right" data-label="Chat and polls" aria-label="Chat and polls" aria-controls="talk-side" aria-expanded="true">

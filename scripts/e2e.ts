@@ -206,17 +206,29 @@ await ph.ev(`document.getElementById("chat-input").value=""`);
 // --- Guest page on a laptop ----------------------------------------------------------------------
 // Emma's page in a short, wide window, where a handful of songs is already more than fits.
 await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 600, deviceScaleFactor: 1, mobile: false }); await Bun.sleep(500);
-const queueScroll = () => ph.ev(`(()=>{const q=document.querySelector(".tracklist"); return [q.scrollTop, q.clientHeight, q.scrollHeight].map(Math.round)})()`);
-const seeLater = () => ph.ev(`document.getElementById("see-later")?.checkVisibility({visibilityProperty:true}) ?? false`);
+const shelf = (): Promise<{ range: string; songs: string[]; open: number; back: boolean; more: boolean }> => ph.ev(`(()=>{const can=(turn)=>{const b=document.querySelector('#tracks-pager [data-turn="'+turn+'"]'); return b.checkVisibility() && !b.disabled}; return {range:document.querySelector("#tracks-pager [data-range]").textContent, songs:[...document.querySelectorAll("#tracks .spine")].filter(s=>s.checkVisibility()).map(s=>s.dataset.key), open:document.querySelectorAll("#tracks .spine.is-open").length, back:can("back"), more:can("more")}})()`);
+const turnShelf = async (turn: string) => { await ph.ev(`document.querySelector('#tracks-pager [data-turn="${turn}"]').click()`); await Bun.sleep(150); return shelf(); };
 const onScreen = (id: string) => ph.ev(`(()=>{const r=document.getElementById("${id}").getBoundingClientRect(); return r.top>=0 && r.bottom<=innerHeight})()`);
 check("a laptop shows the turn, queue and chat together", (await shownViews()) === "turn,up-next,chat-label");
-check("the laptop page itself doesn't scroll, the queue does", (await ph.ev(`document.documentElement.scrollHeight <= innerHeight`)) === true && (await queueScroll())[2] > (await queueScroll())[1], (await queueScroll()).join("/"));
-check("a queue that runs off the screen says there's more", (await seeLater()) === true);
-await ph.ev(`document.querySelector(".tracklist").scrollTop=120`); await Bun.sleep(200);
+check("the laptop page itself doesn't scroll", (await ph.ev(`document.documentElement.scrollHeight <= innerHeight`)) === true);
+const firstPage = await shelf();
+check("a queue too long for the screen is split into pages, one song pulled out", firstPage.more && !firstPage.back && firstPage.open === 1 && firstPage.songs.length < jackRoom.queue.length, firstPage.range);
+const secondPage = await turnShelf("more");
+check("More songs carries on where the first page stopped", secondPage.back && secondPage.songs[0] === jackRoom.queue[firstPage.songs.length]?.id, secondPage.range);
 await K("POST", "/api/chat", { text: "still here" }); await Bun.sleep(700);
-check("the search box, chat box and queue position hold while the queue is scrolled", (await onScreen("link")) && (await onScreen("chat-input")) && (await queueScroll())[0] === 120);
-await ph.ev(`document.querySelector(".tracklist").scrollTop=99999`); await Bun.sleep(300);
-check("at the end of the queue the hint goes away", (await seeLater()) === false);
+check("the search box, chat box and queue page hold when the room updates", (await onScreen("link")) && (await onScreen("chat-input")) && (await shelf()).range === secondPage.range);
+let lastPage = secondPage;
+const turned = [...firstPage.songs, ...secondPage.songs];
+while (lastPage.more && turned.length <= jackRoom.queue.length) { lastPage = await turnShelf("more"); turned.push(...lastPage.songs); }
+check("turning every page shows each song once, in order", turned.join() === jackRoom.queue.map((t: any) => t.id).join(), lastPage.range);
+while ((await shelf()).back) await turnShelf("back");
+await ph.ev(`[...document.querySelectorAll("#tracks .spine-toggle")].filter(b=>b.checkVisibility())[1].click()`); await Bun.sleep(300);
+check("clicking a spine pulls out that song instead", (await ph.ev(`[...document.querySelectorAll("#tracks .spine.is-open")].map(s=>s.dataset.key).join()`)) === firstPage.songs[1]);
+const shownShelves = () => ph.ev(`["tracks","saved-tracks","history-list"].filter(id=>document.getElementById(id).checkVisibility()).join()`);
+await ph.ev(`document.querySelector('#shelves [data-shelf="history"]').click()`); await Bun.sleep(200);
+check("Played takes the queue's place, with Add again in reach", (await shownShelves()) === "history-list" && (await ph.ev(`document.querySelector("#history-list .text-button").checkVisibility({visibilityProperty:true})`)) === true, await shownShelves());
+await ph.ev(`document.querySelector('#shelves [data-shelf="up"]').click()`); await Bun.sleep(200);
+check("Up next comes back in its place", (await shownShelves()) === "tracks", await shownShelves());
 const unreachable = await ph.ev(`[...document.querySelectorAll(".room button, .room input")].filter(b=>b.checkVisibility({visibilityProperty:true})).filter(b=>{b.scrollIntoView({block:"center"}); const r=b.getBoundingClientRect(); return r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth}).map(b=>b.id||b.textContent).join()`);
 check("every control can be reached in a short window", unreachable === "", unreachable);
 await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await Bun.sleep(300);
