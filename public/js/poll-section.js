@@ -1,14 +1,15 @@
 // Quiz & polls, on the guest page and the deck: the open poll or question on top, earlier ones folded below.
 // Every vote in the room re-sends the polls, so cards that haven't changed are kept, and an
-// expanded result, keyboard focus and a link's glow all survive the ones that have.
+// expanded result, keyboard focus and a link's highlight all survive the ones that have.
 import { renderKeyed } from "./keyed-list.js";
 import { openQuizCard } from "./open-quiz-card.js";
 import { pollCard } from "./poll-card.js";
 import { summarisePoll } from "./poll-summary.js";
 import { quizCard } from "./quiz-card.js";
 
-// Matches the poll-aurora animations in components.css.
-const SPOTLIGHT_MS = 5000;
+// Matches the poll-picked animation in components.css, where each sleeve has its colours.
+const SPOTLIGHT_MS = 3000;
+const SLEEVES = 4;
 
 /**
  * @param {{
@@ -78,8 +79,21 @@ export function attachPollSection({ openList, earlier, earlierList, empty, canCl
 
   function light(element) {
     element.classList.add("is-lit");
-    // A card redrawn mid-glow carries on from where the last one was.
+    element.append(sleeves());
+    // A card redrawn halfway carries on from where the last one was.
     element.style.setProperty("--lit-delay", `${lit.since - performance.now()}ms`);
+  }
+
+  function sleeves() {
+    const stack = Object.assign(document.createElement("div"), { className: "poll-sleeves" });
+    stack.setAttribute("aria-hidden", "true");
+    stack.style.setProperty("--sleeves", String(SLEEVES));
+    for (let index = 0; index < SLEEVES; index++) {
+      const sleeve = Object.assign(document.createElement("span"), { className: "poll-sleeve" });
+      sleeve.style.setProperty("--sleeve", String(index));
+      stack.append(sleeve);
+    }
+    return stack;
   }
 
   const entryOf = (pollId) => [...openList.children, ...earlierList.children].find((entry) => entry.dataset.key === pollId);
@@ -104,19 +118,27 @@ export function attachPollSection({ openList, earlier, earlierList, empty, canCl
     return entry;
   }
 
+  function unlight() {
+    lit = null;
+    for (const element of document.querySelectorAll(".poll.is-lit")) {
+      element.classList.remove("is-lit");
+      element.querySelector(".poll-sleeves")?.remove();
+    }
+  }
+
   /** Brings a poll into view and lights it up for a few seconds. False if it's no longer here. */
   function reveal(pollId) {
     const entry = entryOf(pollId);
     if (!entry) return false;
     const details = entry.querySelector("details");
     if (details) details.open = true;
+    unlight();
     const since = performance.now();
     lit = { pollId, since };
     light(entry.querySelector(".poll"));
     setTimeout(() => {
       if (lit?.since !== since) return;
-      lit = null;
-      for (const element of document.querySelectorAll(".poll.is-lit")) element.classList.remove("is-lit");
+      unlight();
     }, SPOTLIGHT_MS);
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     entry.scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "auto" });

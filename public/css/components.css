@@ -1275,68 +1275,93 @@
   cursor: pointer;
 }
 
-/* A poll opened from its link: an aurora in the sleeve's reds and ambers travels round the card's
-   edge and washes softly inside it. Drawn within the card, since the chat's scroll would clip it. */
-@property --aurora-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-
 .poll-entry:focus {
   outline: none;
 }
 
+/* A poll opened from its link: record sleeves flip past, as if through a crate, and stop at this one,
+   which stays outlined a little longer. The whole of it lasts SPOTLIGHT_MS in poll-section.js. */
 .poll.is-lit {
   position: relative;
-  isolation: isolate;
-  overflow: clip;
+  animation: poll-picked 3s var(--lit-delay, 0ms) linear;
 }
 
-.poll.is-lit::before,
-.poll.is-lit::after {
+.poll-sleeves {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  border-radius: inherit;
+  perspective: 1800px;
+  /* The poll can be answered before the last sleeve is down. */
+  pointer-events: none;
+}
+
+.poll-sleeve {
+  position: absolute;
+  inset: 0;
+  z-index: calc(var(--sleeves) - var(--sleeve));
+  border-radius: inherit;
+  background: var(--cover);
+  transform-origin: bottom;
+  backface-visibility: hidden;
+  /* The first waits a moment, while the page scrolls to the poll. */
+  animation: poll-sleeve-flip 420ms calc(var(--lit-delay, 0ms) + 180ms + var(--sleeve) * 125ms) cubic-bezier(0.5, 0, 0.75, 0.4) both;
+}
+
+.poll-sleeve::after {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: conic-gradient(from var(--aurora-angle), transparent 0 12%, var(--signal) 28%, #f2a33a 42%, #d24a6a 56%, transparent 72%);
-  opacity: 0;
-  pointer-events: none;
-  animation:
-    poll-aurora-turn 2.5s linear 2,
-    poll-aurora-glow 5s var(--ease-out);
-  animation-delay: var(--lit-delay, 0ms);
+  width: min(46%, 180px);
+  aspect-ratio: 1;
+  margin: auto;
+  border-radius: 50%;
+  background: var(--print);
 }
 
-.poll.is-lit::before {
-  --aurora-strength: 1;
-  padding: 2px;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+.poll-sleeve:nth-child(1) {
+  --cover: var(--ink);
+  --print: var(--signal);
 }
 
-.poll.is-lit::after {
-  --aurora-strength: 0.32;
-  filter: blur(22px);
+.poll-sleeve:nth-child(2) {
+  --cover: var(--signal);
+  --print: var(--paper);
 }
 
-@keyframes poll-aurora-turn {
+.poll-sleeve:nth-child(3) {
+  --cover: var(--rule);
+  --print: var(--ink);
+}
+
+.poll-sleeve:nth-child(4) {
+  --cover: var(--paper-deep);
+  --print: var(--signal);
+}
+
+@keyframes poll-sleeve-flip {
   to {
-    --aurora-angle: 360deg;
+    transform: rotateX(-96deg);
   }
 }
 
-@keyframes poll-aurora-glow {
-  12%,
-  70% {
-    opacity: var(--aurora-strength);
+@keyframes poll-picked {
+  0%,
+  65% {
+    box-shadow: inset 0 0 0 2px var(--signal);
+  }
+  100% {
+    box-shadow: inset 0 0 0 2px transparent;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .poll.is-lit {
-    border-color: var(--signal);
-    box-shadow: inset 0 0 0 1px var(--signal);
+    box-shadow: inset 0 0 0 2px var(--signal);
+  }
+
+  .poll-sleeves {
+    display: none;
   }
 }
 
