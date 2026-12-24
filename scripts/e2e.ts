@@ -126,11 +126,13 @@ await deck.ev(`document.getElementById("lyrics-toggle").click()`); await Bun.sle
 check("turning them back on brings them back", jackRoom.lyrics?.kind === "synced");
 
 // On a laptop the lyrics give up their room first, so the column with the song and its buttons never scrolls.
-for (const [width, height] of [[1440, 900], [1440, 790], [1280, 720]]) {
+for (const queueFolded of [false, true]) for (const [width, height] of [[1440, 900], [1440, 790], [1280, 720]]) {
   await ph.cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }); await Bun.sleep(300);
+  await ph.ev(`(()=>{const b=document.getElementById("fold-queue"); if((b.getAttribute("aria-expanded")==="false")!==${queueFolded}) b.click()})()`); await Bun.sleep(200);
   const [fits, lyricsHeight, columnHeight, contentHeight] = await ph.ev(`(()=>{const d=document.querySelector(".deck"), l=document.getElementById("lyrics-lines"); return [d.scrollHeight<=d.clientHeight, l.clientHeight, d.clientHeight, d.scrollHeight]})()`);
-  check(`the song column fits a ${width}x${height} window, lyrics included`, fits && lyricsHeight >= 60, `${contentHeight} in ${columnHeight}, lyrics ${lyricsHeight}`);
+  check(`the song column fits a ${width}x${height} window, lyrics included${queueFolded ? ", under a folded queue" : ""}`, fits && lyricsHeight >= 60, `${contentHeight} in ${columnHeight}, lyrics ${lyricsHeight}`);
 }
+await ph.ev(`document.getElementById("fold-queue").click()`);
 await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await Bun.sleep(300);
 
 await deck.ev(`document.getElementById("tab-join").click()`); await Bun.sleep(200);
@@ -378,6 +380,13 @@ const waitingCard = String(await ph.ev(`document.getElementById("needs-you")?.in
 check("one card holds everyone waiting for an answer", waitingCard === "Waiting for you Noah wants to join Let in Turn away Jack asks to pause Pause Dismiss" && (await hasDot("turn")) === false, waitingCard);
 await ph.ev(`document.querySelector('#asks button[data-ask-action="dismiss"]')?.click()`); await Bun.sleep(700);
 check("the card stays while someone still waits", (await pageShows("#needs-you")) === true);
+await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); await Bun.sleep(300);
+await ph.ev(`document.getElementById("fold-queue").click()`); await Bun.sleep(200);
+const stacked = await ph.ev(`(()=>{const [card,bar,song]=["needs-you","fold-queue","song-side"].map(id=>document.getElementById(id).getBoundingClientRect()); const label=document.querySelector("#fold-queue .side-fold-label").getBoundingClientRect(); return {inOrder: card.height>0 && card.bottom<=bar.top && bar.bottom<=song.top && song.bottom<=innerHeight, offCentre: Math.abs((label.top+label.bottom)-(bar.top+bar.bottom))/2}})()`);
+check("a co-host who folds the queue still sees who's waiting, above it", stacked.inOrder === true, JSON.stringify(stacked));
+check("the folded queue's text sits in the middle of its bar", stacked.offCentre <= 1.5, `${stacked.offCentre}px off`);
+await ph.ev(`document.getElementById("fold-queue").click()`);
+await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await Bun.sleep(300);
 await showWaiting([]);
 check("the card goes once everyone has an answer", (await pageShows("#needs-you")) === false);
 const controlRows = () => ph.ev(`document.querySelectorAll("#tracks .track-actions").length`);
@@ -475,6 +484,53 @@ await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, d
 check("Quiz stays open when the screen gets wider", (await shownViews()) === "turn,up-next,quiz-label", await shownViews());
 await ph.ev(`document.querySelector('#side-switch [data-view="chat"]')?.click()`);
 check("a laptop's switch swaps to chat and says a poll is open", (await shownViews()) === "turn,up-next,chat-label" && (await ph.ev(`document.getElementById("quiz-open-badge").checkVisibility()`)) === true, await shownViews());
+// Folding a side gives its room to the queue; what arrives behind a fold is marked, never opened by itself.
+const queueWidth = () => ph.ev(`Math.round(document.querySelector(".tracklist").getBoundingClientRect().width)`);
+const fold = (id: string) => ph.ev(`document.getElementById("${id}").click()`);
+const foldHasNews = () => ph.ev(`document.getElementById("fold-talk").dataset.news === "true"`);
+const openWidth = await queueWidth();
+await fold("fold-talk"); await Bun.sleep(200);
+const oneFoldedWidth = await queueWidth();
+check("folding the chat side leaves the song and a wider queue", (await shownViews()) === "turn,up-next" && oneFoldedWidth > openWidth, `${openWidth} → ${oneFoldedWidth}`);
+await K("POST", "/api/chat", { text: "Anyone behind the fold?" }); await Bun.sleep(500);
+check("a message behind the fold marks the strip and doesn't open it", (await foldHasNews()) === true && (await shownViews()) === "turn,up-next");
+await fold("fold-song"); await Bun.sleep(200);
+check("the song side folds too, and the queue stays", (await shownViews()) === "up-next" && (await queueWidth()) > oneFoldedWidth);
+for (const width of [1100, 1440]) {
+  await ph.cdp("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false }); await Bun.sleep(300);
+  const clear = await ph.ev(`(()=>{const a=document.getElementById("add-form").getBoundingClientRect(); const over=[...document.querySelectorAll(".masthead > *")].filter(e=>e.checkVisibility()).some(e=>{const r=e.getBoundingClientRect(); return r.left<a.right && r.right>a.left && r.top<a.bottom && r.bottom>a.top}); return !over && document.documentElement.scrollWidth<=innerWidth})()`);
+  check(`with both sides folded at ${width}px, the add box is clear of the top bar`, clear === true);
+}
+await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 900, height: 900, deviceScaleFactor: 1, mobile: false }); await Bun.sleep(300);
+check("a tablet has no folds", (await shownViews()) === "turn,up-next,chat-label" && (await ph.ev(`document.getElementById("fold-song").checkVisibility()`)) === false, await shownViews());
+await ph.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+await ph.ev(`location.reload()`); await Bun.sleep(2500);
+check("folded sides stay folded after a reload", (await shownViews()) === "up-next", await shownViews());
+await followLink(`${GUEST}/#poll=${guestPollId}`);
+check("a poll's link opens the side it's on", (await shownViews()) === "up-next,quiz-label" && (await litPoll()) === `${guestPollId} in view`, await shownViews());
+await fold("fold-talk"); await K("POST", "/api/chat", { text: "And now?" }); await Bun.sleep(500);
+const newsWhileFolded = await foldHasNews();
+await fold("fold-talk"); await ph.ev(`document.querySelector('#side-switch [data-view="chat"]').click()`); await Bun.sleep(200);
+check("opening the side and reading the chat clears the mark", newsWhileFolded === true && (await foldHasNews()) === false);
+await fold("fold-song"); await Bun.sleep(200);
+check("both sides open again", (await shownViews()) === "turn,up-next,chat-label" && (await queueWidth()) === openWidth, await shownViews());
+// The queue folds up into a bar. Whatever is left fills the page, and the last section open can't be folded.
+const widthOf = (selector: string) => ph.ev(`Math.round(document.querySelector("${selector}").getBoundingClientRect().width)`);
+const hasHandle = (id: string) => ph.ev(`document.getElementById("${id}").checkVisibility()`);
+const pageWidth = await widthOf(".masthead");
+await fold("fold-queue"); await Bun.sleep(200);
+const halves = [await widthOf(".deck"), await widthOf(".side-panel")];
+check("folding the queue leaves song and chat sharing the width", (await shownViews()) === "turn,chat-label" && Math.abs(halves[0] - halves[1]) <= 1 && halves[0] + halves[1] > pageWidth - 40, `${halves.join(" + ")} of ${pageWidth}`);
+check("the folded queue says how much is in it and what's next", (await ph.ev(`(()=>{const text=document.getElementById("fold-queue-summary").textContent, title=document.querySelector("#tracks .track-title").textContent.trim(); return text.startsWith("${jackRoom.queue.length} track") && text.endsWith("Next: " + title)})()`)) === true, await ph.ev(`document.getElementById("fold-queue-summary").innerText`));
+check("the song's and chat's handles don't overlap", (await ph.ev(`(()=>{const [a,b]=["fold-song","fold-talk"].map(id=>document.getElementById(id).getBoundingClientRect()); return a.bottom<=b.top})()`)) === true);
+await fold("fold-talk"); await Bun.sleep(200);
+check("the song alone fills the width, and can't be folded", (await shownViews()) === "turn" && (await widthOf(".deck")) > pageWidth - 100 && (await hasHandle("fold-song")) === false, `${await widthOf(".deck")} of ${pageWidth}`);
+await fold("fold-talk"); await fold("fold-song"); await Bun.sleep(200);
+check("the chat alone fills the width, and can't be folded", (await shownViews()) === "chat-label" && (await widthOf(".side-panel")) > pageWidth - 100 && (await hasHandle("fold-talk")) === false, `${await widthOf(".side-panel")} of ${pageWidth}`);
+await ph.ev(`localStorage.setItem("jammingtunes.talkFolded","true"); location.reload()`); await Bun.sleep(2500);
+check("if all three were saved as folded, the queue opens", (await shownViews()) === "up-next" && (await hasHandle("fold-queue")) === false, await shownViews());
+await fold("fold-talk"); await fold("fold-song"); await Bun.sleep(200);
+check("all three sections open again, each with its handle", (await shownViews()) === "turn,up-next,chat-label" && (await queueWidth()) === openWidth && (await hasHandle("fold-queue")) === true, await shownViews());
 // With the shared QR off there's no Invite button beside it, and the add box sits over the middle of the bar.
 const switchOnTop = () => ph.ev(`(()=>{scrollTo(0,0); const b=document.getElementById("theme-toggle"), r=b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2))})()`);
 const withInvite = await switchOnTop();
