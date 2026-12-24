@@ -1591,3 +1591,136 @@
 :is(.quiz-form-step, .quiz-form-buttons, .poll-field)[hidden] {
   display: none;
 }
+
+/* Folds a section of a wide page: a handle in the gap beside an open side, the whole strip once folded.
+   Each page shows it at the width where it has sides, and places it over the side's column. */
+.side-fold {
+  --fold-gap: var(--space-6);
+  position: relative;
+  display: none;
+  place-items: center;
+  align-self: center;
+  width: 24px;
+  height: 64px;
+  margin-inline: calc((var(--fold-gap) + 24px) / -2);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.side-fold[data-side="left"] {
+  justify-self: end;
+}
+
+.side-fold[data-side="right"] {
+  justify-self: start;
+}
+
+.side-fold[data-side="top"] {
+  place-self: start center;
+  width: 64px;
+  height: 24px;
+  margin-inline: 0;
+}
+
+.side-fold[hidden] {
+  display: none;
+}
+
+.side-fold:hover,
+.side-fold:focus-visible {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
+.side-fold-arrow {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.side-fold-label,
+.side-fold-summary {
+  display: none;
+}
+
+.side-fold[aria-expanded="false"] {
+  place-self: stretch;
+  grid-template-rows: auto auto;
+  align-content: start;
+  gap: var(--space-4);
+  width: var(--fold-strip);
+  height: auto;
+  margin-inline: 0;
+  padding-block: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
+.side-fold[aria-expanded="false"]:hover {
+  background: color-mix(in srgb, var(--ink) 10%, var(--paper-deep));
+}
+
+/* Folded, it points the way the side will open. */
+.side-fold[aria-expanded="false"] .side-fold-arrow {
+  transform: scaleX(-1);
+}
+
+.side-fold[aria-expanded="false"] .side-fold-label {
+  display: block;
+  writing-mode: vertical-rl;
+}
+
+/* The one that folds upwards leaves a bar, with room to say what's in it. */
+.side-fold[data-side="top"][aria-expanded="false"] {
+  place-self: stretch;
+  grid-template-rows: auto;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  gap: var(--space-3);
+  width: auto;
+  min-height: 36px;
+  padding: 0 var(--space-4);
+}
+
+.side-fold[data-side="top"][aria-expanded="false"] .side-fold-arrow {
+  transform: scaleY(-1);
+}
+
+.side-fold[data-side="top"][aria-expanded="false"] .side-fold-label {
+  writing-mode: horizontal-tb;
+}
+
+.side-fold[aria-expanded="false"] .side-fold-summary {
+  display: block;
+  overflow: hidden;
+  justify-self: stretch;
+  color: var(--ink-soft);
+  font-weight: 400;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-fold[aria-expanded="false"][data-news="true"]::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--signal);
+}

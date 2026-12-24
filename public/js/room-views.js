@@ -1,6 +1,6 @@
 // What the guest page shows. A phone has one part on screen at a time, chosen with the tabs. A wide
 // screen shows everything, except that chat, Quiz & polls and a co-host's People take turns in the
-// side panel. Both choices live on the room element, where room.css reads them.
+// side panel, which can be folded away. The choices live on the room element, where room.css reads them.
 
 const WIDE_SCREEN = window.matchMedia("(min-width: 720px)");
 const SIDE_VIEWS = ["chat", "quiz", "people"];
@@ -9,9 +9,10 @@ const SIDE_VIEWS = ["chat", "quiz", "people"];
  * @param {HTMLElement} tabs  the phone's tabs; buttons with data-view
  * @param {HTMLElement} sideSwitch  a wide screen's switch; buttons with data-view for SIDE_VIEWS
  * @param {HTMLElement} room  gets data-view (phone) and data-side (wide)
+ * @param {{ isFolded: () => boolean, open: () => void, setNews: (hasNews: boolean) => void }} sideFold  folds the side panel
  * @param {(view: string) => void} onShow  called after a view comes on screen
  */
-export function attachRoomViews(tabs, sideSwitch, room, onShow) {
+export function attachRoomViews(tabs, sideSwitch, room, sideFold, onShow) {
   const tabButtons = [...tabs.querySelectorAll("button[data-view]")];
   const sideButtons = [...sideSwitch.querySelectorAll("button[data-view]")];
   const buttons = [...tabButtons, ...sideButtons];
@@ -20,7 +21,7 @@ export function attachRoomViews(tabs, sideSwitch, room, onShow) {
 
   function isShown(view) {
     if (!WIDE_SCREEN.matches) return room.dataset.view === view;
-    return !SIDE_VIEWS.includes(view) || room.dataset.side === view;
+    return !SIDE_VIEWS.includes(view) || (room.dataset.side === view && !sideFold.isFolded());
   }
 
   const shownViews = () => new Set(viewNames.filter(isShown));
@@ -33,6 +34,7 @@ export function attachRoomViews(tabs, sideSwitch, room, onShow) {
       if (marked) button.setAttribute("aria-label", `${labelOf.get(button)}, something new`);
       else button.removeAttribute("aria-label");
     }
+    sideFold.setNews(sideButtons.some((button) => button.dataset.unread === "true"));
   }
 
   function refresh() {
@@ -50,7 +52,10 @@ export function attachRoomViews(tabs, sideSwitch, room, onShow) {
   function show(view) {
     const changed = room.dataset.view !== view;
     room.dataset.view = view;
-    if (SIDE_VIEWS.includes(view)) room.dataset.side = view;
+    if (SIDE_VIEWS.includes(view)) {
+      room.dataset.side = view;
+      sideFold.open();
+    }
     if (changed && !WIDE_SCREEN.matches) window.scrollTo(0, 0);
     refresh();
   }
@@ -74,5 +79,5 @@ export function attachRoomViews(tabs, sideSwitch, room, onShow) {
   // Turning a phone sideways or resizing a window changes how much fits.
   WIDE_SCREEN.addEventListener("change", refresh);
 
-  return { show, setUnread, setAvailable, isShown };
+  return { show, setUnread, setAvailable, isShown, refresh };
 }

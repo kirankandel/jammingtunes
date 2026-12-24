@@ -13,6 +13,7 @@ import { renderKeyed } from "./keyed-list.js";
 import { groupByRound, hasRounds, LATER } from "./rounds.js";
 import { describeTurn } from "./turn.js";
 import { attachRoomViews } from "./room-views.js";
+import { attachSideFold, keepOneOpen } from "./side-fold.js";
 import { attachSeeLater } from "./see-later.js";
 import { attachPositionMoves, positionInput } from "./move-position.js";
 import { attachSwapButtons, swapButton } from "./swap-button.js";
@@ -34,6 +35,7 @@ const turnDetail = document.getElementById("turn-detail");
 const movedOverlay = document.getElementById("moved");
 const tracksEl = document.getElementById("tracks");
 const trackCount = document.getElementById("track-count");
+const foldedQueueSummary = document.getElementById("fold-queue-summary");
 const rearrangeToggle = document.getElementById("rearrange");
 const addForm = document.getElementById("add-form");
 const linkInput = document.getElementById("link");
@@ -161,7 +163,26 @@ function renderPollStart() {
 }
 
 const chatList = document.getElementById("chat-list");
-const views = attachRoomViews(document.getElementById("room-nav"), document.getElementById("side-switch"), document.querySelector(".room"), (view) => {
+const roomPage = document.querySelector(".room");
+// Matches the three-column layout in room.css.
+const THREE_COLUMNS = "(min-width: 1100px)";
+const attachFold = (side) =>
+  attachSideFold({
+    button: document.getElementById(`fold-${side}`),
+    page: roomPage,
+    side,
+    wideScreen: THREE_COLUMNS,
+    storageKey: `jammingtunes.${side}Folded`,
+    onChange: onFoldChange,
+  });
+const songFold = attachFold("song");
+const queueFold = attachFold("queue");
+const talkFold = attachFold("talk");
+function onFoldChange() {
+  keepOneOpen([songFold, queueFold, talkFold], queueFold);
+  views.refresh();
+}
+const views = attachRoomViews(document.getElementById("room-nav"), document.getElementById("side-switch"), roomPage, talkFold, (view) => {
   // An answer to something done in one tab is stale by the time another opens.
   addMessage.hidden = true;
   queueMessage.hidden = true;
@@ -172,6 +193,7 @@ const views = attachRoomViews(document.getElementById("room-nav"), document.getE
   chatList.scrollTop = chatList.scrollHeight;
   renderChat(lastChat);
 });
+keepOneOpen([songFold, queueFold, talkFold], queueFold);
 
 const renderChat = attachChat({
   list: chatList,
@@ -338,6 +360,7 @@ function renderQueue({ queue, badges = {}, queueOrder: order = "fair", nowPlayin
   });
   renderLaterToggle(rows.filter((row) => row.later).length);
   trackCount.textContent = queue.length === 1 ? "1 track" : `${queue.length} tracks`;
+  foldedQueueSummary.textContent = queue.length === 0 ? "Nothing queued yet" : `${trackCount.textContent} · Next: ${displayTitle(queue[0].title)}`;
 }
 
 // On a phone, songs more than a round away stay folded until asked for (see .is-later in room.css).
