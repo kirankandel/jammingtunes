@@ -527,8 +527,9 @@ const widthOf = (selector: string) => ph.ev(`Math.round(document.querySelector("
 const hasHandle = (id: string) => ph.ev(`document.getElementById("${id}").checkVisibility()`);
 const pageWidth = await widthOf(".masthead");
 await fold("fold-queue"); await Bun.sleep(200);
-const halves = [await widthOf(".deck"), await widthOf(".side-panel")];
-check("folding the queue leaves song and chat sharing the width", (await shownViews()) === "turn,chat-label" && Math.abs(halves[0] - halves[1]) <= 1 && halves[0] + halves[1] > pageWidth - 40, `${halves.join(" + ")} of ${pageWidth}`);
+// The columns themselves: the song's box reaches a little into the gap, for its scrollbar.
+const [songColumn = 0, talkColumn = 0, ...otherColumns]: number[] = await ph.ev(`getComputedStyle(document.querySelector(".room")).gridTemplateColumns.split(" ").map(parseFloat)`);
+check("folding the queue leaves song and chat sharing the width", (await shownViews()) === "turn,chat-label" && otherColumns.length === 0 && Math.abs(songColumn - talkColumn) <= 1 && songColumn + talkColumn > pageWidth - 40, `${songColumn} + ${talkColumn} of ${pageWidth}`);
 check("the folded queue says how much is in it and what's next", (await ph.ev(`(()=>{const text=document.getElementById("fold-queue-summary").textContent, title=document.querySelector("#tracks .track-title").textContent.trim(); return text.startsWith("${jackRoom.queue.length} track") && text.endsWith("Next: " + title)})()`)) === true, await ph.ev(`document.getElementById("fold-queue-summary").innerText`));
 check("the song's and chat's handles don't overlap", (await ph.ev(`(()=>{const [a,b]=["fold-song","fold-talk"].map(id=>document.getElementById(id).getBoundingClientRect()); return a.bottom<=b.top})()`)) === true);
 await fold("fold-talk"); await Bun.sleep(200);

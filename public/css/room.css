@@ -1127,7 +1127,10 @@ button.track-vote:focus-visible {
     scrollbar-color: var(--rule) transparent;
   }
 
+  /* Keeps the scrollbar off the cards, as in the queue. */
   .deck {
+    margin-right: calc(-1 * var(--space-1));
+    padding-right: var(--space-3);
     overflow-y: auto;
   }
 
