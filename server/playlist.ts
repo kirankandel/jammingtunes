@@ -140,11 +140,22 @@ export class PlaylistReader {
     this.#now = options.now ?? Date.now;
   }
 
+  /** Whether reading this link needs nothing from YouTube. */
+  isCached(link: string): boolean {
+    const id = parsePlaylistId(link);
+    return id !== null && this.#fromCache(id) !== null;
+  }
+
+  #fromCache(id: string): Playlist | null {
+    const cached = this.#cache.get(id);
+    return cached && this.#now() - cached.at < CACHE_TTL_MS ? cached.playlist : null;
+  }
+
   async read(link: string): Promise<PlaylistOutcome> {
     const id = parsePlaylistId(link);
     if (!id) return { ok: false, reason: "invalid-link" };
-    const cached = this.#cache.get(id);
-    if (cached && this.#now() - cached.at < CACHE_TTL_MS) return { ok: true, playlist: cached.playlist };
+    const cached = this.#fromCache(id);
+    if (cached) return { ok: true, playlist: cached };
     try {
       const playlist = await this.#readFresh(id);
       if (!playlist) return { ok: false, reason: "not-found" };

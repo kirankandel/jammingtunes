@@ -18,7 +18,7 @@ export function hasPlaylist(text) {
 
 /** The one song a playlist link points at, if any. */
 function songIn(link) {
-  const videoId = /(?:[?&]v=|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(link)?.[1];
+  const videoId = /(?:[?&]v=|youtu\.be\/|\/(?:shorts|embed|live|v)\/)([A-Za-z0-9_-]{11})/.exec(link)?.[1];
   return videoId ? { videoId, title: "The song in this link", channel: "Just this song" } : null;
 }
 
@@ -66,7 +66,11 @@ export function attachSearch({ form, input, queuedIds, playlistUrl, addPlaylist 
   const cannotAdd = (result) => (result.playlist ? result.playlist.fits === 0 : queuedIds().has(result.videoId));
 
   function actionLabel(result) {
-    if (result.playlist) return result.playlist.fits === 0 ? "No room" : `Add ${countSongs(result.playlist.fits)}`;
+    if (result.playlist) {
+      const { fits, unowned } = result.playlist;
+      if (unowned === 0) return "All added";
+      return fits === 0 ? "No room" : `Add ${countSongs(fits)}`;
+    }
     return cannotAdd(result) ? "In queue" : "Add";
   }
 
@@ -155,12 +159,24 @@ export function attachSearch({ form, input, queuedIds, playlistUrl, addPlaylist 
       none: "Couldn't find any songs in that playlist.",
       // Private lists and personal mixes can't be read, but the song still can be added.
       fallback: linkedSong && { ...linkedSong, channel: "Its playlist can't be read" },
-      toResults: ({ title, count, fits, coverId, song }) => {
-        const playlist = { videoId: coverId, title, channel: "Playlist", duration: countSongs(count), playlist: { link, fits } };
+      toResults: ({ title, count, unowned, fits, coverId, song }) => {
+        const playlist = { videoId: coverId, title, channel: "Playlist", duration: countSongs(count), playlist: { link, fits, unowned } };
         // Links copied from YouTube often carry a mix nobody meant to add, so the song comes first.
         return linkedSong ? [{ ...linkedSong, title: song?.title ?? linkedSong.title }, playlist] : [playlist];
       },
     });
+  }
+
+  /** Says why Enter added nothing, under the rows it couldn't add. */
+  function explainNothingToAdd() {
+    const playlist = results.find((result) => result.playlist)?.playlist;
+    let reason = "Already playing or in Up next.";
+    if (playlist?.fits > 0) reason = "That song is already playing or in Up next. Choose the playlist to add its songs.";
+    else if (playlist && results.length === 1) {
+      reason = playlist.unowned === 0 ? "You already have every song in that playlist." : "Your lists are full. Add more once some songs have played.";
+    }
+    render();
+    list.append(Object.assign(document.createElement("li"), { className: "search-note", textContent: reason }));
   }
 
   function pick(index) {
@@ -181,6 +197,8 @@ export function attachSearch({ form, input, queuedIds, playlistUrl, addPlaylist 
     clearTimeout(timer);
     const query = input.value.trim();
     if (hasPlaylist(query)) {
+      // Enter mustn't pick from what the last search found while this link is being read.
+      close();
       timer = setTimeout(() => previewPlaylist(query), DEBOUNCE_MS);
       return;
     }
@@ -214,7 +232,10 @@ export function attachSearch({ form, input, queuedIds, playlistUrl, addPlaylist 
       event.stopImmediatePropagation();
       if (active >= 0) return pick(active);
       // Beside a song, a whole playlist goes in only when it's chosen, never by default.
-      if (results.length > 0) return pick(results.findIndex((result) => !cannotAdd(result) && (!result.playlist || results.length === 1)));
+      if (results.length > 0) {
+        const first = results.findIndex((result) => !cannotAdd(result) && (!result.playlist || results.length === 1));
+        return first === -1 ? explainNothingToAdd() : pick(first);
+      }
       clearTimeout(timer);
       // Tapping Add takes the focus, and losing it closes the list.
       input.focus();

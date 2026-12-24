@@ -3,6 +3,7 @@
 import type { App } from "./app";
 import type { PlaylistOutcome } from "./playlist";
 import { MAX_QUEUED_PER_PERSON, type QueuedTrack, type TrackQueue } from "./queue";
+import { HOST_IDENTITY } from "./queue-api";
 import { MAX_SAVED_PER_PERSON, type SavedForLater } from "./saved";
 import { parseVideoId, type VideoDetails } from "./youtube";
 
@@ -60,6 +61,14 @@ export function describeAdded(title: string, { added, saved, repeated, leftOut }
   return parts.join(" ");
 }
 
+/** The songs this person would be adding: not playing, in Up next or in their saved list yet. */
+function songsNotYetIn(app: App, videos: readonly VideoDetails[], seatId: string): Set<string> {
+  const unowned = new Set(videos.map((video) => video.videoId));
+  for (const track of [...app.queue.tracks, ...app.saved.listFor(seatId)]) unowned.delete(track.videoId);
+  if (app.playback.current) unowned.delete(app.playback.current.track.videoId);
+  return unowned;
+}
+
 function roomLeft(app: App, seatId: string): number {
   const queued = app.queue.tracks.filter((track) => track.addedBy.seatId === seatId).length;
   const saved = app.saved.listFor(seatId).length;
@@ -68,7 +77,7 @@ function roomLeft(app: App, seatId: string): number {
 
 async function readPlaylist(app: App, link: unknown, seatId: string): Promise<PlaylistOutcome | Response> {
   if (typeof link !== "string" || link.length > MAX_LINK_LENGTH) return { ok: false, reason: "invalid-link" };
-  if (!app.searchLimiter.allow(seatId)) {
+  if (!app.playlists.isCached(link) && !app.searchLimiter.allow(seatId)) {
     return Response.json({ error: "That's a lot of searching. Give it a minute." }, { status: 429 });
   }
   return app.playlists.read(link);
@@ -87,10 +96,12 @@ export async function handlePreviewPlaylist(request: Request, addedBy: AddedBy, 
   if (!outcome.ok) return failure(outcome.reason);
   const { title, videos } = outcome.playlist;
   const songId = parseVideoId(link);
+  const unowned = songsNotYetIn(app, videos, addedBy.seatId).size;
   return Response.json({
     title,
     count: videos.length,
-    fits: Math.min(videos.length, roomLeft(app, addedBy.seatId)),
+    unowned,
+    fits: Math.min(unowned, roomLeft(app, addedBy.seatId)),
     coverId: videos[0]!.videoId,
     song: videos.find((video) => video.videoId === songId) ?? null,
   });
@@ -98,9 +109,16 @@ export async function handlePreviewPlaylist(request: Request, addedBy: AddedBy, 
 
 export async function handleAddPlaylist(request: Request, addedBy: AddedBy, app: App): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { link?: unknown } | null;
+  const sessionCode = app.sessions.accessCode;
   const outcome = await readPlaylist(app, body?.link, addedBy.seatId);
   if (outcome instanceof Response) return outcome;
   if (!outcome.ok) return failure(outcome.reason);
+
+  // They may have been removed, or the session started over, while YouTube was answering.
+  const stillHere = addedBy.seatId === HOST_IDENTITY.seatId || app.sessions.listPeople().some((person) => person.seatId === addedBy.seatId);
+  if (!stillHere || app.sessions.accessCode !== sessionCode) {
+    return Response.json({ error: "The session changed before the songs were added." }, { status: 409 });
+  }
 
   const { title, videos } = outcome.playlist;
   const count = addPlaylistSongs(videos, addedBy, app.queue, app.saved, app.playback.current?.track ?? null);
