@@ -4,6 +4,7 @@
 // A question is a poll with a right answer: the first answer is final, and what's right stays on
 // the server until a person has answered or the question closes.
 import { randomUUID } from "node:crypto";
+import { MESSAGE_LIFETIME_MS } from "./chat";
 
 export const MAX_QUESTION_LENGTH = 120;
 export const MAX_OPTION_LENGTH = 60;
@@ -13,6 +14,14 @@ export const MAX_OPTIONS = 4;
 export const POLL_DURATIONS_MINUTES = [2, 5, 10] as const;
 // Enough to cover the chat a guest can still scroll back through.
 export const MAX_KEPT_POLLS = 20;
+
+// Counted from when a poll or quiz closed. The same as chat, so a message there never outlives its poll.
+export const CLOSED_POLL_LIFETIME_MS = MESSAGE_LIFETIME_MS;
+
+/** Whether something that closed then has been kept long enough. Open ones, with null, never have. */
+export function hasOutlived(closedAt: number | null, now: number): boolean {
+  return closedAt !== null && closedAt <= now - CLOSED_POLL_LIFETIME_MS;
+}
 
 export type PollDuration = (typeof POLL_DURATIONS_MINUTES)[number] | null;
 
@@ -143,6 +152,15 @@ export class Polls {
     return expired.map((poll) => toView(poll, null));
   }
 
+  /** Drops polls that closed long enough ago; true when any went. */
+  prune(): boolean {
+    const now = this.#now();
+    const kept = this.#polls.filter((poll) => !hasOutlived(poll.closedAt, now));
+    if (kept.length === this.#polls.length) return false;
+    this.#polls = kept;
+    return true;
+  }
+
   // Used on ban, like chat: a banned person's votes stop counting.
   removeVotesBy(seatId: string): boolean {
     let changed = false;
@@ -170,6 +188,7 @@ export class Polls {
       // A vote for an option that isn't there (a damaged file) would break the counts.
       votes: new Map(Object.entries(poll.votes).filter(([, option]) => Number.isInteger(option) && option >= 0 && option < poll.options.length)),
     }));
+    this.prune();
   }
 
   #openPoll(): Poll | undefined {

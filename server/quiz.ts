@@ -2,7 +2,7 @@
 // room plays together, so the right answer shows to everyone at once when a question's time is up,
 // never earlier: the deck is on a screen the whole room can see.
 import { randomUUID } from "node:crypto";
-import { isValidQuestion, type Answer } from "./polls";
+import { hasOutlived, isValidQuestion, type Answer } from "./polls";
 
 export const MIN_QUIZ_QUESTIONS = 2;
 export const MAX_QUIZ_QUESTIONS = 10;
@@ -42,6 +42,7 @@ interface Quiz {
   // The question being asked or answered; the last one once finished.
   index: number;
   phaseEndsAt: number | null;
+  finishedAt: number | null;
   players: Map<string, Player>;
 }
 
@@ -75,7 +76,9 @@ export interface QuizView {
   standings: Standing[];
 }
 
-export interface QuizSnapshot extends Omit<Quiz, "players"> {
+export interface QuizSnapshot extends Omit<Quiz, "players" | "finishedAt"> {
+  // Missing in sessions saved before quizzes were cleared by age.
+  finishedAt?: number | null;
   players: { seatId: string; name: string; answers: [number, { option: number; ms: number }][] }[];
 }
 
@@ -119,6 +122,7 @@ export class Quizzes {
       phase: "starting",
       index: 0,
       phaseEndsAt: now + STARTING_MS,
+      finishedAt: null,
       players: new Map(),
     };
     this.#quizzes = [...this.#quizzes, quiz].slice(-MAX_KEPT_QUIZZES);
@@ -153,7 +157,7 @@ export class Quizzes {
       quiz.phase = "answer";
       quiz.phaseEndsAt = now + ANSWER_SHOWN_MS;
     } else if (quiz.phase === "answer" && quiz.index === quiz.questions.length - 1) {
-      finish(quiz);
+      finish(quiz, now);
     } else {
       if (quiz.phase === "answer") quiz.index++;
       quiz.phase = "question";
@@ -166,8 +170,17 @@ export class Quizzes {
   end(quizId: string): QuizView | null {
     const quiz = this.#open();
     if (quiz?.id !== quizId) return null;
-    finish(quiz);
+    finish(quiz, this.#now());
     return toView(quiz, null);
+  }
+
+  /** Drops quizzes that ended long enough ago; true when any went. */
+  prune(): boolean {
+    const now = this.#now();
+    const kept = this.#quizzes.filter((quiz) => !hasOutlived(quiz.finishedAt, now));
+    if (kept.length === this.#quizzes.length) return false;
+    this.#quizzes = kept;
+    return true;
   }
 
   // Used on ban, as with votes: a banned person leaves the standings.
@@ -195,8 +208,10 @@ export class Quizzes {
   restore(snapshot: readonly QuizSnapshot[] = []): void {
     this.#quizzes = snapshot.slice(-MAX_KEPT_QUIZZES).map((quiz) => ({
       ...quiz,
+      finishedAt: quiz.finishedAt ?? quiz.createdAt,
       players: new Map(quiz.players.map(({ seatId, name, answers }) => [seatId, { name, answers: new Map(answers) }])),
     }));
+    this.prune();
   }
 
   #open(): Quiz | undefined {
@@ -230,8 +245,9 @@ export function describeWinner(quiz: Pick<QuizView, "standings" | "count">): str
   return `Quiz finished: ${winner.name} won with ${winner.points} of ${quiz.count}${onTime}.`;
 }
 
-function finish(quiz: Quiz): void {
+function finish(quiz: Quiz, now: number): void {
   quiz.phase = "finished";
+  quiz.finishedAt = now;
   quiz.phaseEndsAt = null;
 }
 

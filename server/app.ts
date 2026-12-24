@@ -538,6 +538,8 @@ export class App {
       if (this.chat.prune()) this.publishChat();
       if (this.asks.prune()) this.pushAsks();
       this.#closeExpiredPolls();
+      const cleared = [this.polls.prune(), this.quizzes.prune(), this.openQuizzes.prune()];
+      if (cleared.includes(true)) this.publishPolls();
     }, EXPIRY_CHECK_MS).unref();
   }
 

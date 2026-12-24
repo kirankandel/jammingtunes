@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { CLOSED_POLL_LIFETIME_MS } from "./polls";
 import { ANSWER_SHOWN_MS, describeWinner, MAX_QUIZ_QUESTIONS, Quizzes, STARTING_MS, type QuizInput } from "./quiz";
 
 const host = { seatId: "host", name: "Host" };
@@ -146,8 +147,39 @@ describe("the result", () => {
   test("survives a restart once finished; one in progress doesn't", () => {
     const { quizzes, view } = finished(5000, 1000);
     quizzes.create(host, input);
-    const restored = new Quizzes();
+    const restored = new Quizzes(() => 1_000_000);
     restored.restore(JSON.parse(JSON.stringify(quizzes.toSnapshot())));
     expect(restored.viewFor("emma")).toEqual([view()]);
+  });
+});
+
+describe("clearing finished quizzes", () => {
+  test("a quiz goes some hours after it ends, and a running one stays", () => {
+    let now = 1_000_000;
+    const quizzes = new Quizzes(() => now);
+    const created = quizzes.create(host, input);
+    if (!created.ok) throw new Error(created.reason);
+    now += 2 * CLOSED_POLL_LIFETIME_MS;
+    expect(quizzes.prune()).toBe(false);
+    quizzes.end(created.quiz.id);
+    now += CLOSED_POLL_LIFETIME_MS - 1;
+    expect(quizzes.prune()).toBe(false);
+    now += 1;
+    expect(quizzes.prune()).toBe(true);
+    expect(quizzes.viewFor("emma")).toEqual([]);
+  });
+
+  test("one saved before the end time was kept counts from its start", () => {
+    let now = 1_000_000;
+    const quizzes = new Quizzes(() => now);
+    const created = quizzes.create(host, input);
+    if (!created.ok) throw new Error(created.reason);
+    quizzes.end(created.quiz.id);
+    const saved = quizzes.toSnapshot().map(({ finishedAt, ...older }) => older);
+    const restored = new Quizzes(() => now);
+    restored.restore(saved);
+    expect(restored.viewFor("emma")).toHaveLength(1);
+    now += CLOSED_POLL_LIFETIME_MS;
+    expect(restored.prune()).toBe(true);
   });
 });

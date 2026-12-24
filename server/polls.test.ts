@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { describeResult, MAX_EXPLANATION_LENGTH, MAX_KEPT_POLLS, MAX_OPTIONS, MAX_QUESTION_LENGTH, Polls, type PollInput } from "./polls";
+import { CLOSED_POLL_LIFETIME_MS, describeResult, MAX_EXPLANATION_LENGTH, MAX_KEPT_POLLS, MAX_OPTIONS, MAX_QUESTION_LENGTH, Polls, type PollInput } from "./polls";
 
 const host = { seatId: "host", name: "Host" };
 const emma = { seatId: "emma", name: "Emma" };
@@ -126,6 +126,30 @@ describe("closing", () => {
     time.advance(24 * 60 * 60_000);
     expect(polls.closeExpired()).toEqual([]);
     expect(polls.open).not.toBeNull();
+  });
+
+  test("clears a poll some hours after it closes, counted from then, and never an open one", () => {
+    const { now, advance } = clock();
+    const { polls, id } = started(new Polls(now));
+    advance(2 * CLOSED_POLL_LIFETIME_MS);
+    expect(polls.prune()).toBe(false);
+    polls.close(id);
+    advance(CLOSED_POLL_LIFETIME_MS - 1);
+    expect(polls.prune()).toBe(false);
+    advance(1);
+    expect(polls.prune()).toBe(true);
+    expect(polls.viewFor("emma")).toEqual([]);
+  });
+
+  test("a restart leaves out polls that ran out while it was off", () => {
+    const { now, advance } = clock();
+    const { polls, id } = started(new Polls(now));
+    polls.close(id);
+    const saved = polls.toSnapshot();
+    advance(CLOSED_POLL_LIFETIME_MS);
+    const restored = new Polls(now);
+    restored.restore(saved);
+    expect(restored.viewFor("emma")).toEqual([]);
   });
 
   test("keeps only the latest polls", () => {

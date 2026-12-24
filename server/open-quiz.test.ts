@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { OpenQuizzes, type OpenQuizInput } from "./open-quiz";
+import { CLOSED_POLL_LIFETIME_MS } from "./polls";
 import { describeWinner } from "./quiz";
 
 const host = { seatId: "host", name: "Host" };
@@ -130,5 +131,17 @@ describe("an open quiz", () => {
     expect(restored.answer(id, emma, 0, 0)).toBe("counted");
     expect(restored.removePlayer("jack")).toBe(true);
     expect(restored.end(id)!.standings.map((entry) => entry.name)).toEqual(["Emma"]);
+  });
+
+  test("goes some hours after it closes, and stays while it's open", () => {
+    const { quizzes, id, wait } = opened({ minutes: null });
+    wait(2 * CLOSED_POLL_LIFETIME_MS);
+    expect(quizzes.prune()).toBe(false);
+    quizzes.end(id);
+    wait(CLOSED_POLL_LIFETIME_MS - 1);
+    expect(quizzes.prune()).toBe(false);
+    wait(1);
+    expect(quizzes.prune()).toBe(true);
+    expect(quizzes.has(id)).toBe(false);
   });
 });

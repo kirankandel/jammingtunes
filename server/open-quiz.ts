@@ -2,7 +2,7 @@
 // stays open. Everyone has their own clock, which starts when a question is shown to them. Right
 // answers stay on the server until the quiz closes, so whoever finishes first can't pass them on.
 import { randomUUID } from "node:crypto";
-import type { Answer } from "./polls";
+import { hasOutlived, type Answer } from "./polls";
 import { checkQuiz, rank, type QuizAnswerResult, type QuizFailure, type QuizInput, type QuizQuestion, type Standing } from "./quiz";
 
 export const OPEN_QUIZ_MINUTES = [30, 60, 120] as const;
@@ -156,6 +156,15 @@ export class OpenQuizzes {
     return this.#view(quiz, null);
   }
 
+  /** Drops quizzes that ended long enough ago; true when any went. */
+  prune(): boolean {
+    const now = this.#now();
+    const kept = this.#quizzes.filter((quiz) => !hasOutlived(quiz.closedAt, now));
+    if (kept.length === this.#quizzes.length) return false;
+    this.#quizzes = kept;
+    return true;
+  }
+
   // Used on ban, as with votes: a banned person leaves the standings.
   removePlayer(seatId: string): boolean {
     let changed = false;
@@ -181,6 +190,7 @@ export class OpenQuizzes {
       ...quiz,
       players: new Map(quiz.players.map(({ seatId, ...player }) => [seatId, player])),
     }));
+    this.prune();
   }
 
   #find(quizId: string): OpenQuiz | undefined {
