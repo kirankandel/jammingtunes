@@ -7,9 +7,10 @@ import { pollCard } from "./poll-card.js";
 import { summarisePoll } from "./poll-summary.js";
 import { quizCard } from "./quiz-card.js";
 
-// Matches the poll-picked animation in components.css, where each sleeve has its colours.
-const SPOTLIGHT_MS = 3000;
-const SLEEVES = 4;
+// House lights: the rest of the page dims around a poll opened from its link, then comes back up.
+const LIGHTS_DOWN_MS = 1300;
+// Matches the fade in components.css.
+const LIGHTS_UP_MS = 700;
 
 /**
  * @param {{
@@ -79,21 +80,10 @@ export function attachPollSection({ openList, earlier, earlierList, empty, canCl
 
   function light(element) {
     element.classList.add("is-lit");
-    element.append(sleeves());
     // A card redrawn halfway carries on from where the last one was.
     element.style.setProperty("--lit-delay", `${lit.since - performance.now()}ms`);
-  }
-
-  function sleeves() {
-    const stack = Object.assign(document.createElement("div"), { className: "poll-sleeves" });
-    stack.setAttribute("aria-hidden", "true");
-    stack.style.setProperty("--sleeves", String(SLEEVES));
-    for (let index = 0; index < SLEEVES; index++) {
-      const sleeve = Object.assign(document.createElement("span"), { className: "poll-sleeve" });
-      sleeve.style.setProperty("--sleeve", String(index));
-      stack.append(sleeve);
-    }
-    return stack;
+    // The bars fill one after another.
+    element.querySelectorAll(".poll-option").forEach((option, index) => option.style.setProperty("--turn", String(index)));
   }
 
   const entryOf = (pollId) => [...openList.children, ...earlierList.children].find((entry) => entry.dataset.key === pollId);
@@ -120,13 +110,11 @@ export function attachPollSection({ openList, earlier, earlierList, empty, canCl
 
   function unlight() {
     lit = null;
-    for (const element of document.querySelectorAll(".poll.is-lit")) {
-      element.classList.remove("is-lit");
-      element.querySelector(".poll-sleeves")?.remove();
-    }
+    delete document.documentElement.dataset.houseLights;
+    for (const element of document.querySelectorAll(".poll.is-lit")) element.classList.remove("is-lit");
   }
 
-  /** Brings a poll into view and lights it up for a few seconds. False if it's no longer here. */
+  /** Brings a poll into view and dims everything around it for a moment. False if it's no longer here. */
   function reveal(pollId) {
     const entry = entryOf(pollId);
     if (!entry) return false;
@@ -136,10 +124,11 @@ export function attachPollSection({ openList, earlier, earlierList, empty, canCl
     const since = performance.now();
     lit = { pollId, since };
     light(entry.querySelector(".poll"));
-    setTimeout(() => {
-      if (lit?.since !== since) return;
-      unlight();
-    }, SPOTLIGHT_MS);
+    document.documentElement.dataset.houseLights = "down";
+    // Another poll may have been opened since.
+    const ifStillLit = (then) => () => lit?.since === since && then();
+    setTimeout(ifStillLit(() => (document.documentElement.dataset.houseLights = "up")), LIGHTS_DOWN_MS);
+    setTimeout(ifStillLit(unlight), LIGHTS_DOWN_MS + LIGHTS_UP_MS);
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     entry.scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "auto" });
     // Keyboard and screen reader users land on the poll too.

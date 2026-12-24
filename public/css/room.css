@@ -167,7 +167,13 @@
   transition: width 900ms linear;
 }
 
-/* Up next: a card per song, with your own outlined. */
+/* Up next: a shelf of records (see record-shelf.js). */
+.spine[hidden],
+.round-heading[hidden],
+.shelf-pager[hidden] {
+  display: none;
+}
+
 .round-heading {
   padding: var(--space-5) 0 var(--space-1);
 }
@@ -197,12 +203,6 @@
 
 .track.is-mine {
   border-color: var(--signal);
-}
-
-.track-number {
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-soft);
 }
 
 .track-art {
@@ -312,9 +312,197 @@
   visibility: hidden;
 }
 
-/* Saved for later: the rest of your side, not pressed yet. Same row anatomy as Up next so the
-   controls work the same, but quieter: dashed outlines and dimmed art read as "waiting", and only
-   the song that goes in next keeps the signal colour. */
+.spine {
+  --cover: var(--ink);
+  --print: var(--paper);
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0;
+  margin-bottom: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--cover);
+  color: var(--print);
+}
+
+/* Counted among everyone else's songs, so neighbours differ whatever the rounds look like. */
+#tracks .spine:nth-child(3n + 2 of .spine:not(.is-mine)) {
+  --cover: color-mix(in srgb, var(--ink) 72%, var(--paper));
+}
+
+#tracks .spine:nth-child(3n of .spine:not(.is-mine)) {
+  --cover: color-mix(in srgb, var(--ink) 18%, var(--paper));
+  --print: var(--ink);
+}
+
+.spine.is-mine {
+  --cover: var(--signal);
+  --print: var(--signal-ink);
+}
+
+.spine :focus-visible {
+  outline-color: var(--print);
+  outline-offset: -3px;
+}
+
+.spine-toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.spine .track-title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Pulled out, a long title gets a second line. */
+.spine.is-open .track-title {
+  display: -webkit-box;
+  white-space: normal;
+}
+
+.spine-note {
+  max-width: 14ch;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Said in full below, once it's pulled out. */
+#tracks .spine.is-open .spine-note {
+  display: none;
+}
+
+.sleeve-fold {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+}
+
+[data-pulling="true"] .sleeve-fold {
+  transition:
+    grid-template-rows 260ms var(--ease-out),
+    visibility 260ms;
+}
+
+.spine.is-open .sleeve-fold {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+
+.sleeve {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: center;
+  min-height: 0;
+  padding: 0 14px;
+  overflow: hidden;
+}
+
+.sleeve::after {
+  content: "";
+  grid-column: 1 / -1;
+  height: 12px;
+}
+
+.sleeve .track-art {
+  width: 100%;
+  border-radius: 4px;
+}
+
+.spine .track-meta,
+.spine :is(.track-move, .track-remove, .move-position, .track-pinned) {
+  color: inherit;
+}
+
+.spine .track-pinned {
+  display: block;
+  margin: 0;
+}
+
+.spine .track-actions {
+  grid-column: 1 / -1;
+  margin: 0 0 0 calc(-1 * var(--space-2));
+}
+
+.spine :is(.track-move, .track-remove):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--print) 16%, transparent);
+}
+
+.spine .track-move {
+  border-radius: var(--radius-pill);
+}
+
+/* Only one record shows its controls, so there are no columns to keep and a gap would look odd. */
+.spine .track-move:disabled {
+  visibility: visible;
+  opacity: 0.35;
+  background: none;
+  cursor: default;
+}
+
+@container (min-width: 480px) {
+  .sleeve:has(.track-actions) .track-art {
+    grid-row: span 2;
+  }
+
+  .spine .track-actions {
+    grid-column: 2;
+  }
+}
+
+/* Rearranging: every song's controls at once, without the pictures. */
+#tracks[data-rearranging="true"] .sleeve-fold {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+
+#tracks[data-rearranging="true"] :is(.sleeve .track-art, .sleeve .track-meta, .sleeve::after) {
+  display: none;
+}
+
+#tracks[data-rearranging="true"] .track-actions {
+  grid-column: 1 / -1;
+}
+
+.shelf-pager {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding-top: var(--space-2);
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.shelf-pager [data-range] {
+  margin-right: auto;
+}
+
+.shelf-pager .chip:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Saved for later: records that haven't been pressed yet, so only outlines. */
 .saved {
   margin-top: var(--space-6);
 }
@@ -328,40 +516,55 @@
 }
 
 .saved-track {
-  grid-template-columns: auto 72px minmax(0, 1fr) auto;
-  border: 2px dashed var(--rule);
-  background: none;
+  --cover: transparent;
+  --print: var(--ink);
+  outline: 1.5px dashed var(--outline);
+  outline-offset: -1.5px;
 }
 
-.saved-track .track-actions {
-  grid-column: 2 / -1;
+.saved-track .spine-note {
+  max-width: none;
+  color: var(--signal);
 }
 
-.saved-track .track-art {
-  opacity: 0.55;
-  filter: saturate(0.4);
-  transition:
-    opacity 200ms var(--ease-out),
-    filter 200ms var(--ease-out);
+/* Played: back in a plain sleeve. */
+.history-list {
+  container-type: inline-size;
 }
 
-.saved-track .track-title {
-  font-weight: 500;
+.played {
+  --cover: var(--paper-deep);
+  --print: var(--ink);
+}
+
+.played .spine-note {
+  max-width: 22ch;
   color: var(--ink-soft);
 }
 
-.saved-track:first-child .track-art {
-  opacity: 0.85;
-  filter: saturate(0.8);
+.played .text-button {
+  align-self: start;
+  height: 36px;
+  min-height: 0;
+  margin: 4px 6px 4px 0;
+  padding: 0 var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent);
+  border-radius: 4px;
 }
 
-.saved-track:first-child .track-title {
-  color: var(--ink);
+.played .text-button:disabled {
+  border-color: transparent;
 }
 
-.saved-next {
-  font-weight: 600;
-  color: var(--signal);
+/* Who and when moves into the sleeve, so a narrow spine keeps room for its title. */
+@container (max-width: 479.98px) {
+  .played .spine-note {
+    display: none;
+  }
+}
+
+.shelves {
+  display: none;
 }
 
 .room {
@@ -845,6 +1048,28 @@ button.track-vote:focus-visible {
   border-style: dashed;
 }
 
+.spine .track-vote {
+  flex-direction: row;
+  gap: 5px;
+  align-self: start;
+  min-width: 52px;
+  height: 36px;
+  min-height: 0;
+  margin: 4px 6px 4px 0;
+  border-color: color-mix(in srgb, var(--print) 50%, transparent);
+  border-radius: 4px;
+  color: var(--print);
+}
+
+.spine button.track-vote:is(:hover, :focus-visible) {
+  border-color: var(--print);
+}
+
+.spine .track-vote[aria-pressed="true"] {
+  background: var(--print);
+  color: var(--cover);
+}
+
 .track-pinned {
   margin-left: var(--space-2);
   color: var(--signal);
@@ -976,8 +1201,7 @@ button.track-vote:focus-visible {
 /* Phone tabs. The breakpoint matches WIDE_SCREEN in room-views.js. */
 .room-nav,
 .queue-message,
-.later-toggle,
-.see-later {
+.later-toggle {
   display: none;
 }
 
@@ -1358,6 +1582,13 @@ button.track-vote:focus-visible {
     overflow-y: auto;
   }
 
+  /* The controls sit beside the picture. */
+  @container (min-width: 480px) {
+    .spine {
+      --open-height: 163px;
+    }
+  }
+
   .round-heading {
     position: sticky;
     z-index: 1;
@@ -1366,8 +1597,94 @@ button.track-vote:focus-visible {
     background: var(--paper);
   }
 
-  .track + .round-heading {
-    margin-top: var(--space-3);
+  .shelves {
+    display: flex;
+    gap: var(--space-5);
+    align-items: baseline;
+  }
+
+  .shelves button {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: var(--font-display);
+    font-size: 18px;
+    color: var(--ink-soft);
+    cursor: pointer;
+  }
+
+  .shelves button[hidden] {
+    display: none;
+  }
+
+  .shelves button:hover {
+    color: var(--ink);
+  }
+
+  .shelves button[aria-current="true"] {
+    font-size: 22px;
+    color: var(--ink);
+  }
+
+  .shelves [data-count] {
+    margin-left: 2px;
+    font-family: var(--font-text);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  /* One shelf at a time, and its heading is already in the row above. */
+  .tracklist:not([data-shelf="up"]) > :not(.shelves, .saved, .history),
+  .tracklist:not([data-shelf="saved"]) > .saved,
+  .tracklist:not([data-shelf="history"]) > .history,
+  :is(#up-next > span:first-child, #track-count, #saved-label, .history > summary) {
+    display: none;
+  }
+
+  /* The order's name and what it means share a line where they fit. */
+  #up-next {
+    float: left;
+    margin: 0 var(--space-3) 0 0;
+  }
+
+  .fair-note {
+    line-height: 26px;
+  }
+
+  #tracks,
+  .empty {
+    clear: both;
+  }
+
+  .saved,
+  .history {
+    margin-top: 0;
+  }
+
+  .history-sort {
+    margin-top: 0;
+  }
+
+  /* What record-shelf.js fills a page with. Plain pixels, since it reads them as numbers. */
+  .tracklist {
+    --heading-height: 40px;
+    /* 44 and the 3 between spines. */
+    --spine-height: 47px;
+    /* A two-line title, then the picture, a row of controls and the space below them. */
+    --open-height: 195px;
+    --pager-height: 52px;
+  }
+
+  #tracks .round-heading {
+    display: flex;
+    align-items: end;
+    height: var(--heading-height);
+    padding-block: 0 6px;
+  }
+
+  #tracks .round-heading[hidden] {
+    display: none;
   }
 
   .side-panel {
@@ -1434,29 +1751,6 @@ button.track-vote:focus-visible {
   .needs-you {
     max-height: 40dvh;
     overflow-y: auto;
-  }
-
-  /* Drawn over the last row, taking no space of its own, so hiding it never moves the list. */
-  .see-later {
-    position: sticky;
-    z-index: 2;
-    bottom: 0;
-    display: grid;
-    place-items: end center;
-    height: 96px;
-    margin-top: -96px;
-    padding-bottom: var(--space-1);
-    background: linear-gradient(transparent, var(--paper) 70%);
-    pointer-events: none;
-  }
-
-  .see-later .chip {
-    background: var(--paper);
-    pointer-events: auto;
-  }
-
-  .see-later:not([data-shown="true"]) {
-    visibility: hidden;
   }
 }
 

@@ -10,9 +10,12 @@ const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute:
 const SKIPPED_LABELS = { host: "Skipped by host", "co-host": "Skipped by co-host", vote: "Skipped" };
 
 /**
- * @param {{ section: HTMLElement, list: HTMLOListElement, count: HTMLElement, form: HTMLFormElement, input: HTMLInputElement }} parts
+ * @param {{ section: HTMLElement, list: HTMLOListElement, count: HTMLElement, form: HTMLFormElement, input: HTMLInputElement,
+ *   renderSong?: (parts: { played: any, time: string, meta: HTMLElement, again: HTMLButtonElement }) => HTMLElement,
+ *   onRender?: (songs: number) => void }} parts
+ *   renderSong lays out one song's row; onRender follows every redraw, including a new sort.
  */
-export function attachHistory({ section, list, count, form, input }) {
+export function attachHistory({ section, list, count, form, input, renderSong = plainRow, onRender = () => {} }) {
   let sortBy = "latest";
   let last = { history: [], queuedIds: new Set(), playingId: null };
   const sorter = createSortToggle((choice) => {
@@ -38,27 +41,6 @@ export function attachHistory({ section, list, count, form, input }) {
       key: (played) => `${played.videoId}@${played.playedAt}`,
       signature: (played) => [played, played.videoId === playingId, queuedIds.has(played.videoId)],
       render: (played) => {
-        const item = document.createElement("li");
-        item.className = "history-item";
-        const text = document.createElement("div");
-        text.append(
-          Object.assign(document.createElement("div"), {
-            className: "history-title",
-            textContent: displayTitle(played.title),
-            title: played.title,
-          }),
-          Object.assign(document.createElement("div"), {
-            className: "history-meta",
-            textContent: [
-              played.addedBy.name,
-              timeFormat.format(played.playedAt),
-              played.loves > 0 ? `❤️ ${played.loves}` : null,
-              SKIPPED_LABELS[played.skippedBy],
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          }),
-        );
         const playing = played.videoId === playingId;
         const queued = queuedIds.has(played.videoId);
         const again = Object.assign(document.createElement("button"), {
@@ -69,13 +51,30 @@ export function attachHistory({ section, list, count, form, input }) {
         });
         again.dataset.videoId = played.videoId;
         again.setAttribute("aria-label", `Add ${played.title} again`);
-        item.append(text, again);
-        return item;
+        const time = timeFormat.format(played.playedAt);
+        const meta = Object.assign(document.createElement("div"), {
+          className: "history-meta",
+          textContent: [played.addedBy.name, time, played.loves > 0 ? `❤️ ${played.loves}` : null, SKIPPED_LABELS[played.skippedBy]]
+            .filter(Boolean)
+            .join(" · "),
+        });
+        return renderSong({ played, time, meta, again });
       },
     });
+    onRender(history.length);
   }
 
   return render;
+}
+
+function plainRow({ played, meta, again }) {
+  const item = document.createElement("li");
+  item.className = "history-item";
+  const text = document.createElement("div");
+  const title = Object.assign(document.createElement("div"), { className: "history-title", textContent: displayTitle(played.title), title: played.title });
+  text.append(title, meta);
+  item.append(text, again);
+  return item;
 }
 
 // Array.sort is stable, so songs with equal loves keep newest first.
