@@ -111,7 +111,7 @@ describe("ShoutOuts", () => {
     expect(shoutOuts.songEnded(song(emma, 0))).toContainEqual({ kind: "milestone", seatId: "emma", name: "Emma", songs: 50, allTime: true });
   });
 
-  test("leaves out the host's songs and background music", () => {
+  test("leaves out the host's songs", () => {
     const shoutOuts = new ShoutOuts();
     for (let n = 0; n < 5; n++) expect(shoutOuts.songEnded(song({ seatId: "host", name: "Host" }, 9))).toEqual([]);
     expect(shoutOuts.badges()).toEqual({});

@@ -55,30 +55,22 @@ export interface PlaybackSnapshot {
 
 // Every command names the track it is about. Two "ended" events for one song (a double
 // fire, or a second host tab) then advance once instead of silently skipping a track.
-/** Where songs come from when the queue is empty: the host's background playlist. */
-export interface FallbackSource {
-  takeNext(): QueuedTrack | null;
-}
-
 export class Playback {
   readonly #queue: TrackQueue;
   #mode: PlayMode = "embedded";
   #current: NowPlaying | null = null;
   #history: PlayedTrack[] = [];
   readonly #now: () => number;
-  readonly #fallback: FallbackSource | null;
   readonly #lovesFor: (videoId: string) => number;
   #onEnded: (song: PlayedTrack) => void = () => {};
 
   constructor(
     queue: TrackQueue,
     now: () => number = Date.now,
-    fallback: FallbackSource | null = null,
     lovesFor: (videoId: string) => number = () => 0,
   ) {
     this.#queue = queue;
     this.#now = now;
-    this.#fallback = fallback;
     this.#lovesFor = lovesFor;
   }
 
@@ -175,8 +167,7 @@ export class Playback {
 
   #advance(skippedBy: SkippedBy | null = null): void {
     if (this.#current) this.#onEnded(this.#record(this.#current.track, skippedBy));
-    // Guests' songs always come first; background music only fills an empty queue.
-    const next = this.#queue.takeNext() ?? this.#fallback?.takeNext() ?? null;
+    const next = this.#queue.takeNext();
     this.#current = next ? this.#resolveStart(next) : null;
   }
 

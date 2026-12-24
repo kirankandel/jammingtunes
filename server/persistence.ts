@@ -1,7 +1,6 @@
 import type { ShoutOutsSnapshot } from "./shout-outs";
 import type { QueueOrder } from "./queue";
 import type { RememberedDevice } from "./remembered-devices";
-import type { BackgroundSnapshot } from "./background";
 import type { ChatMessage } from "./chat";
 import type { PollSnapshot } from "./polls";
 import type { OpenQuizSnapshot } from "./open-quiz";
@@ -41,8 +40,6 @@ export interface Snapshot {
   queue: QueuedTrack[];
   playback: PlaybackSnapshot;
   settings: HostSettings;
-  // Missing in sessions saved before background music existed.
-  background?: BackgroundSnapshot | null;
   // Missing in sessions saved before chat existed.
   chat?: ChatMessage[];
   // Co-host seats in rank order; missing in sessions saved before co-hosts existed.

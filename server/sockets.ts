@@ -1,4 +1,3 @@
-import type { BackgroundView } from "./background";
 import type { ChatMessage } from "./chat";
 import type { PollView } from "./polls";
 import type { OpenQuizView } from "./open-quiz";
@@ -23,8 +22,6 @@ export interface RoomState {
   queue: readonly QueuedTrack[];
   nowPlaying: NowPlaying | null;
   history: readonly PlayedTrack[];
-  // The host's background playlist, while one is loaded. Only the deck shows it.
-  background: BackgroundView | null;
   skipVotes: SkipVoteView;
   reactions: ReactionTallyView;
   mode: PlayMode;

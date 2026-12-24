@@ -5,6 +5,7 @@ import { actsAsHost, cohostRefusal } from "../host-access";
 import { withoutDeviceDetails } from "../people-api";
 import { MAX_SONG_MINUTES_LIMIT } from "../persistence";
 import { isAskKind } from "../playback-asks";
+import { handleAddPlaylist, handlePreviewPlaylist } from "../playlist-api";
 import { handleBan, handleKick, handleRename, handleUnban } from "../people-api";
 import { BAD_MOVE_MESSAGE, handleAddTrack, handleHostRemoveTrack, handleMoveSaved, handleRemoveSaved, HOST_IDENTITY, readMoveTarget, swapResponse } from "../queue-api";
 import type { App } from "../app";
@@ -129,19 +130,13 @@ export function hostRoutes(context: RequestContext): Promise<Response> | Respons
   if (pathname === "/api/host/queue" && method === "POST") {
     return handleAddTrack(request, HOST_IDENTITY, app.queue, app.saved, app.playback.current?.track ?? null, app.onQueueChanged);
   }
+  if (pathname === "/api/host/playlist" && method === "GET") return handlePreviewPlaylist(request, HOST_IDENTITY, app);
+  if (pathname === "/api/host/queue/playlist" && method === "POST") return handleAddPlaylist(request, HOST_IDENTITY, app, () => actsAsHost(context));
   if (pathname === "/api/host/invites" && method === "GET") {
     return Response.json({ invites: listInviteViews(app.sessions, app.hostInviteBaseUrl()) });
   }
   if (pathname === "/api/host/invites" && method === "POST") {
     return handleCreateInvite(request, app.sessions, app.hostInviteBaseUrl(), app.onSessionsChanged);
-  }
-  if (pathname === "/api/host/background" && method === "POST") {
-    return loadBackground(app, request);
-  }
-  if (pathname === "/api/host/background" && method === "DELETE") {
-    app.background.clear();
-    app.publishRoom();
-    return new Response(null, { status: 204 });
   }
   if (pathname === "/api/host/people" && method === "GET") {
     return Response.json(isHost ? app.peopleView() : withoutDeviceDetails(app.peopleView()));
@@ -191,27 +186,6 @@ export function hostRoutes(context: RequestContext): Promise<Response> | Respons
     );
   }
   return Response.json({ error: "Unknown host action." }, { status: 404 });
-}
-
-const PLAYLIST_FAILURES = {
-  "invalid-link": { status: 400, error: "That doesn't look like a YouTube playlist link." },
-  "not-found": { status: 404, error: "Couldn't find any songs in that playlist. Is it public?" },
-  unavailable: { status: 503, error: "Couldn't reach YouTube to read the playlist. Try again in a moment." },
-} as const;
-
-async function loadBackground(app: App, request: Request): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as { link?: unknown } | null;
-  if (typeof body?.link !== "string" || body.link.length > 500) {
-    return Response.json({ error: PLAYLIST_FAILURES["invalid-link"].error }, { status: 400 });
-  }
-  const outcome = await app.playlists.read(body.link);
-  if (!outcome.ok) {
-    const failure = PLAYLIST_FAILURES[outcome.reason];
-    return Response.json({ error: failure.error }, { status: failure.status });
-  }
-  app.background.load(outcome.playlist.title, outcome.playlist.videos, HOST_IDENTITY);
-  app.onQueueChanged();
-  return Response.json({ title: outcome.playlist.title, count: outcome.playlist.videos.length });
 }
 
 async function moveTrack(app: App, request: Request, trackId: string): Promise<Response> {

@@ -328,6 +328,39 @@ describe("people made hosts", () => {
     expect(app.sockets.remoteDeckSeats().size).toBe(0);
   });
 
+  test("a playlist adds nothing for a host or guest removed while YouTube is answering", async () => {
+    const songs = [{ videoId: "djV11Xbc914", title: "Take On Me", channel: "a-ha", embeddable: true }];
+    const link = "https://www.youtube.com/playlist?list=PLCD0445C57F2B7F41";
+    const answerAfter = (change: () => Promise<unknown>) => {
+      app.playlists.read = async () => {
+        await change();
+        return { ok: true, playlist: { title: "Party", videos: songs } };
+      };
+    };
+
+    await makeHost(emma);
+    answerAfter(() => call("DELETE", `/api/host/hosts/${emma.seatId}`, null));
+    expect((await call("POST", "/api/host/queue/playlist", emma, { link })).status).toBe(409);
+
+    // Out of their seat, with the host record not cleared yet.
+    await makeHost(emma);
+    answerAfter(async () => app.sessions.kick(emma.seatId));
+    expect((await call("POST", "/api/host/queue/playlist", emma, { link })).status).toBe(409);
+
+    const addAsGuest = async (session: Session) => {
+      const request = new Request("http://192.168.1.51:3000/api/queue/playlist", { method: "POST", body: JSON.stringify({ link }) });
+      return (await guestRoutes({ request, pathname: "/api/queue/playlist", ip: session.ip, seatToken: undefined, session, app }))?.status;
+    };
+    answerAfter(() => call("POST", `/api/host/people/${jack.seatId}/kick`, null));
+    expect(await addAsGuest(jack)).toBe(409);
+
+    // The seat still exists, but another device holds it now.
+    const olivia = await joinWithNewInvite("Olivia", "192.168.1.60");
+    answerAfter(() => join("/api/join", "192.168.1.61", { code: olivia.code }));
+    expect(await addAsGuest(olivia.session)).toBe(409);
+    expect(app.queue.tracks).toHaveLength(0);
+  });
+
   test("hosts last through a restart", async () => {
     await makeHost(emma);
     app.saver.flush();

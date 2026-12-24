@@ -10,7 +10,7 @@ import type { RequestContext } from "./routes/context";
 
 /** Whether this request has the host's full powers. */
 export function actsAsHost({ request, ip, session, app }: Pick<RequestContext, "request" | "ip" | "session" | "app">): boolean {
-  return isHostRequest(request, ip) || (session !== null && app.hosts.includes(session));
+  return isHostRequest(request, ip) || (session !== null && app.isHostDeck(session));
 }
 
 const COHOST_ALLOWED: RegExp[] = [
@@ -25,7 +25,6 @@ const COHOST_ALLOWED: RegExp[] = [
   /^POST \/api\/host\/people\/[\w-]+\/(rename|kick|ban)$/,
   /^POST \/api\/host\/requests\/[\w-]+\/(approve|decline)$/,
   /^DELETE \/api\/host\/bans\/[\w-]+$/,
-  /^(POST|DELETE) \/api\/host\/background$/,
 ];
 
 const PERSON_ACTION = /^POST \/api\/host\/people\/([\w-]+)\/(rename|kick|ban)$/;
@@ -35,7 +34,7 @@ const HOST_ONLY_REASONS: { pattern: RegExp; reason: string }[] = [
   { pattern: /^[A-Z]+ \/api\/host\/cohosts(\/|$)/, reason: "Only the host can choose co-hosts." },
   { pattern: /^[A-Z]+ \/api\/host\/hosts(\/|$)/, reason: "Only the host can choose hosts." },
   // These act as "Host"; a co-host chats, reacts and adds songs as themselves from the guest page.
-  { pattern: /^POST \/api\/host\/(chat|react|queue|poll)$/, reason: "Use your own chat, reactions and add box for that." },
+  { pattern: /^POST \/api\/host\/(chat|react|queue|queue\/playlist|poll)$/, reason: "Use your own chat, reactions and add box for that." },
   { pattern: /^POST \/api\/host\/poll\/[\w-]+\/vote$/, reason: "Vote in polls from your own chat." },
 ];
 

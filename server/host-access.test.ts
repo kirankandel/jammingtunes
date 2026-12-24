@@ -35,7 +35,7 @@ describe("cohostRefusal", () => {
   });
 
   test("doesn't let a co-host speak or add songs as the host", () => {
-    for (const path of ["/api/host/chat", "/api/host/react", "/api/host/queue"]) {
+    for (const path of ["/api/host/chat", "/api/host/react", "/api/host/queue", "/api/host/queue/playlist"]) {
       expect(cohostRefusal("POST", path, isCohost)).not.toBeNull();
     }
   });

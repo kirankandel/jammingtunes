@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { BackgroundList } from "./background";
-import { Playback } from "./playback";
-import { MAX_PLAYLIST_SONGS, parsePlaylistApiItems, parsePlaylistId, parsePlaylistPage, PlaylistReader } from "./playlist";
-import { TrackQueue } from "./queue";
+import { MAX_PLAYLIST_SONGS, parseMixPage, parsePlaylistApiItems, parsePlaylistId, parsePlaylistPage, PlaylistReader } from "./playlist";
 
 const lockup = (id: string, title: string, channel: string, type = "LOCKUP_CONTENT_TYPE_VIDEO") => ({
   lockupViewModel: {
@@ -22,6 +19,11 @@ const playlistPage = (title: string | null, items: unknown[]) =>
   `<script>var ytInitialData = ${JSON.stringify({
     contents: { list: items },
     metadata: title === null ? {} : { playlistMetadataRenderer: { title } },
+  })};</script>`;
+
+const mixPage = (title: string, videos: unknown[]) =>
+  `<script>var ytInitialData = ${JSON.stringify({
+    contents: { twoColumnWatchNextResults: { playlist: { playlist: { title, contents: videos.map((video) => ({ playlistPanelVideoRenderer: video })) } } } },
   })};</script>`;
 
 describe("parsePlaylistId", () => {
@@ -92,39 +94,44 @@ describe("PlaylistReader", () => {
     const offline = new PlaylistReader({ fetchImpl: (async () => Promise.reject(new TypeError("offline"))) as unknown as typeof fetch });
     expect(await offline.read("PLCD0445C57F2B7F41")).toEqual({ ok: false, reason: "unavailable" });
   });
-});
 
-describe("Background music", () => {
-  const host = { seatId: "host", name: "Host" };
-  const song = (n: number) => ({ videoId: `bg${String(n).padStart(9, "0")}`, title: `Background ${n}`, channel: "A", embeddable: true });
-
-  test("plays only when no guest song is waiting", () => {
-    const queue = new TrackQueue();
-    const background = new BackgroundList();
-    background.load("Chill", [song(1), song(2)], host);
-    const playback = new Playback(queue, Date.now, background);
-
-    playback.startIfIdle();
-    expect(playback.current?.track.title).toBe("Background 1");
-
-    queue.add({ videoId: "djV11Xbc914", title: "Emma's pick", channel: "a-ha", embeddable: true }, { seatId: "emma", name: "Emma" });
-    playback.finish(playback.current!.track.id);
-    expect(playback.current?.track.title).toBe("Emma's pick");
-
-    playback.finish(playback.current!.track.id);
-    expect(playback.current?.track.title).toBe("Background 2");
-    expect(background.view()).toBeNull();
+  test("reads a song's mix from the song's own page, even with an API key", async () => {
+    const asked: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      asked.push(url);
+      return new Response(mixPage("Mix - Take On Me", [{ videoId: "djV11Xbc914", title: { simpleText: "Take On Me" } }]));
+    }) as unknown as typeof fetch;
+    const outcome = await new PlaylistReader({ fetchImpl, apiKey: "key" }).read("https://www.youtube.com/watch?v=djV11Xbc914&list=RDdjV11Xbc914");
+    expect(outcome).toMatchObject({ ok: true, playlist: { title: "Mix - Take On Me" } });
+    expect(asked).toEqual(["https://www.youtube.com/watch?v=djV11Xbc914&list=RDdjV11Xbc914"]);
   });
 
-  test("shows what's left, and survives a restart", () => {
-    const background = new BackgroundList();
-    background.load("Chill", [song(1), song(2), song(3)], host);
-    background.takeNext();
-    expect(background.view()).toEqual({ title: "Chill", remaining: 2 });
-    const restored = new BackgroundList();
-    restored.restore(background.toSnapshot());
-    expect(restored.view()).toEqual({ title: "Chill", remaining: 2 });
-    restored.clear();
-    expect(restored.view()).toBeNull();
+  test("gives the same songs again for ten minutes, then reads afresh", async () => {
+    let reads = 0;
+    let now = 0;
+    const fetchImpl = (async () => new Response(playlistPage(`Read ${++reads}`, [lockup("djV11Xbc914", "Song", "A")]))) as unknown as typeof fetch;
+    const reader = new PlaylistReader({ fetchImpl, now: () => now });
+    const title = async () => {
+      const outcome = await reader.read("PLCD0445C57F2B7F41");
+      return outcome.ok ? outcome.playlist.title : outcome.reason;
+    };
+    expect([await title(), await title()]).toEqual(["Read 1", "Read 1"]);
+    now = 10 * 60_000;
+    expect(await title()).toBe("Read 2");
+  });
+});
+
+describe("parseMixPage", () => {
+  test("reads the title and songs, skipping entries without a title", () => {
+    const html = mixPage("Mix", [
+      { videoId: "djV11Xbc914", title: { simpleText: "Take On Me" }, longBylineText: { runs: [{ text: "a-ha" }] } },
+      { videoId: "Zi_XLOBDo_Y" },
+    ]);
+    expect(parseMixPage(html)).toEqual({ title: "Mix", videos: [{ videoId: "djV11Xbc914", title: "Take On Me", channel: "a-ha", embeddable: true }] });
+  });
+
+  test("returns null when the page shows no mix", () => {
+    expect(parseMixPage(playlistPage("A playlist", []))).toBeNull();
+    expect(parseMixPage("<html>Before you continue</html>")).toBeNull();
   });
 });
