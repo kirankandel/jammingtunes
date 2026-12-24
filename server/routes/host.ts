@@ -131,7 +131,7 @@ export function hostRoutes(context: RequestContext): Promise<Response> | Respons
     return handleAddTrack(request, HOST_IDENTITY, app.queue, app.saved, app.playback.current?.track ?? null, app.onQueueChanged);
   }
   if (pathname === "/api/host/playlist" && method === "GET") return handlePreviewPlaylist(request, HOST_IDENTITY, app);
-  if (pathname === "/api/host/queue/playlist" && method === "POST") return handleAddPlaylist(request, HOST_IDENTITY, app);
+  if (pathname === "/api/host/queue/playlist" && method === "POST") return handleAddPlaylist(request, HOST_IDENTITY, app, () => actsAsHost(context));
   if (pathname === "/api/host/invites" && method === "GET") {
     return Response.json({ invites: listInviteViews(app.sessions, app.hostInviteBaseUrl()) });
   }

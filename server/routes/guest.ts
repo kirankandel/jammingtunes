@@ -118,7 +118,8 @@ export async function guestRoutes(context: RequestContext): Promise<Response | n
     return handleAddTrack(request, addedBy, app.queue, app.saved, app.playback.current?.track ?? null, app.onQueueChanged);
   }
   if (pathname === "/api/queue/playlist" && request.method === "POST") {
-    return handleAddPlaylist(request, { seatId: session.seatId, name: session.name }, app);
+    const stillSeated = () => app.sessions.listPeople().some((person) => person.seatId === session.seatId);
+    return handleAddPlaylist(request, { seatId: session.seatId, name: session.name }, app, stillSeated);
   }
   const trackId = TRACK_PATH.exec(pathname)?.[1];
   if (trackId && request.method === "DELETE") {

@@ -34,9 +34,9 @@ function playlistHolds(count: number): void {
   app.playlists.read = async (): Promise<PlaylistOutcome> => ({ ok: true, playlist: { title: "Party", videos: videos(count) } });
 }
 
-async function add(person: typeof emma): Promise<{ status: number; body: any }> {
+async function add(person: typeof emma, stillAllowed = () => true): Promise<{ status: number; body: any }> {
   const request = new Request("http://localhost/api/queue/playlist", { method: "POST", body: JSON.stringify({ link: LINK }) });
-  const response = await handleAddPlaylist(request, person, app);
+  const response = await handleAddPlaylist(request, person, app, stillAllowed);
   return { status: response.status, body: await response.json() };
 }
 
@@ -89,19 +89,15 @@ describe("adding a playlist", () => {
     expect(await add(emma)).toMatchObject({ status: 409, body: { error: expect.stringContaining("full") } });
   });
 
-  test("adds nothing for someone removed, or after a new session, while YouTube was answering", async () => {
-    const cases = [
-      { person: emma, change: () => app.sessions.kick(emma.seatId) },
-      { person: HOST_IDENTITY, change: () => app.startNewSession() },
-    ];
-    for (const { person, change } of cases) {
-      app.playlists.read = async (): Promise<PlaylistOutcome> => {
-        change();
-        return { ok: true, playlist: { title: "Party", videos: videos(5) } };
-      };
-      expect((await add(person)).status).toBe(409);
-      expect(app.queue.tracks).toHaveLength(0);
-    }
+  test("adds nothing when the session starts over, or they lose their place, while YouTube is answering", async () => {
+    playlistHolds(5);
+    expect((await add(emma, () => false)).status).toBe(409);
+    app.playlists.read = async (): Promise<PlaylistOutcome> => {
+      app.startNewSession();
+      return { ok: true, playlist: { title: "Party", videos: videos(5) } };
+    };
+    expect((await add(HOST_IDENTITY)).status).toBe(409);
+    expect(app.queue.tracks).toHaveLength(0);
   });
 
   test("a playlist already read doesn't count as another search", async () => {

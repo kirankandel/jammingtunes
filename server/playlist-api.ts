@@ -3,7 +3,6 @@
 import type { App } from "./app";
 import type { PlaylistOutcome } from "./playlist";
 import { MAX_QUEUED_PER_PERSON, type QueuedTrack, type TrackQueue } from "./queue";
-import { HOST_IDENTITY } from "./queue-api";
 import { MAX_SAVED_PER_PERSON, type SavedForLater } from "./saved";
 import { parseVideoId, type VideoDetails } from "./youtube";
 
@@ -107,16 +106,16 @@ export async function handlePreviewPlaylist(request: Request, addedBy: AddedBy, 
   });
 }
 
-export async function handleAddPlaylist(request: Request, addedBy: AddedBy, app: App): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as { link?: unknown } | null;
+/** stillAllowed asks again, once YouTube has answered, whether whoever sent this may add as addedBy. */
+export async function handleAddPlaylist(request: Request, addedBy: AddedBy, app: App, stillAllowed: () => boolean): Promise<Response> {
   const sessionCode = app.sessions.accessCode;
+  const body = (await request.json().catch(() => null)) as { link?: unknown } | null;
   const outcome = await readPlaylist(app, body?.link, addedBy.seatId);
   if (outcome instanceof Response) return outcome;
   if (!outcome.ok) return failure(outcome.reason);
 
   // They may have been removed, or the session started over, while YouTube was answering.
-  const stillHere = addedBy.seatId === HOST_IDENTITY.seatId || app.sessions.listPeople().some((person) => person.seatId === addedBy.seatId);
-  if (!stillHere || app.sessions.accessCode !== sessionCode) {
+  if (!stillAllowed() || app.sessions.accessCode !== sessionCode) {
     return Response.json({ error: "The session changed before the songs were added." }, { status: 409 });
   }
 
