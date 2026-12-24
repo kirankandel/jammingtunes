@@ -469,16 +469,20 @@ check("Copy link on the phone gives a link to the poll, without the session code
 check("Copy link on the deck uses the Wi-Fi address, not localhost", (await copiedLink(deck)) === pollLink, await copiedLink(deck));
 const followLink = async (url: string) => {
   await ph.cdp("Page.navigate", { url: "about:blank" }); await Bun.sleep(300);
-  await ph.cdp("Page.navigate", { url }); await Bun.sleep(2000);
+  await ph.cdp("Page.navigate", { url });
+  // The highlight is short, so look as soon as it starts.
+  for (let i = 0; i < 40 && !(await ph.ev(`Boolean(document.querySelector(".poll.is-lit"))`)); i++) await Bun.sleep(100);
+  await Bun.sleep(300);
 };
 const litPoll = () => ph.ev(`(()=>{const c=document.querySelector(".poll.is-lit"); if(!c) return ""; const r=c.getBoundingClientRect(); return c.closest(".poll-entry").dataset.key + (r.top>=0 && r.bottom<=innerHeight ? " in view" : " off screen")})()`);
 await followLink(pollLink);
 check("opening a poll's link lights it up, in view", (await litPoll()) === `${pollId} in view`, await litPoll());
+check("everything around the linked poll dims, and the poll doesn't", (await ph.ev(`[".masthead","#room-nav","#quiz-open .poll.is-lit"].map(s=>Number(getComputedStyle(document.querySelector(s)).opacity)<1).join()`)) === "true,true,false");
 check("a poll's link opens the Quiz tab", (await shownViews()) === "quiz-label", await shownViews());
 await ph.ev(`document.querySelector('#quiz-open button[data-poll-vote][data-option="1"]').click()`); await Bun.sleep(400);
-check("the glow outlasts the card being redrawn", (await litPoll()) === `${pollId} in view`);
+check("the highlight outlasts the card being redrawn", (await litPoll()) === `${pollId} in view`);
 await Bun.sleep(4500);
-check("the glow ends, and reloading won't bring it back", (await litPoll()) === "" && (await ph.ev("location.hash")) === "");
+check("the highlight ends, and reloading won't bring it back", (await litPoll()) === "" && (await ph.ev("location.hash")) === "");
 await ph.cdp("Network.deleteCookies", { name: "jt_seat", url: GUEST + "/" });
 await followLink(pollLink);
 check("someone who has to come back in still lands on the poll", (await litPoll()) === `${pollId} in view`, await ph.ev("location.pathname"));

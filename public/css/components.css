@@ -1279,89 +1279,41 @@
   outline: none;
 }
 
-/* A poll opened from its link: record sleeves flip past, as if through a crate, and stop at this one,
-   which stays outlined a little longer. The whole of it lasts SPOTLIGHT_MS in poll-section.js. */
-.poll.is-lit {
-  position: relative;
-  animation: poll-picked 3s var(--lit-delay, 0ms) linear;
+/* A poll opened from its link: the house lights go down around it and its bars fill, then the lights
+   come back up. The timing is in poll-section.js. On the deck only the side panel dims, since the
+   room is watching the video. */
+@property --filled {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
 }
 
-.poll-sleeves {
-  position: absolute;
-  inset: 0;
-  overflow: clip;
-  border-radius: inherit;
-  perspective: 1800px;
-  /* The poll can be answered before the last sleeve is down. */
-  pointer-events: none;
-}
+@media (prefers-reduced-motion: no-preference) {
+  [data-house-lights] :is(.room, .room *, .sidebar, .sidebar *):has(.poll.is-lit) > :not(.poll.is-lit, :has(.poll.is-lit), .poll-earlier > summary) {
+    transition: opacity 700ms ease;
+  }
 
-.poll-sleeve {
-  position: absolute;
-  inset: 0;
-  z-index: calc(var(--sleeves) - var(--sleeve));
-  border-radius: inherit;
-  background: var(--cover);
-  transform-origin: bottom;
-  backface-visibility: hidden;
-  /* The first waits a moment, while the page scrolls to the poll. */
-  animation: poll-sleeve-flip 420ms calc(var(--lit-delay, 0ms) + 180ms + var(--sleeve) * 125ms) cubic-bezier(0.5, 0, 0.75, 0.4) both;
-}
+  [data-house-lights="down"] :is(.room, .room *, .sidebar, .sidebar *):has(.poll.is-lit) > :not(.poll.is-lit, :has(.poll.is-lit), .poll-earlier > summary) {
+    opacity: 0.22;
+    transition: opacity 180ms ease-out;
+  }
 
-.poll-sleeve::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: min(46%, 180px);
-  aspect-ratio: 1;
-  margin: auto;
-  border-radius: 50%;
-  background: var(--print);
-}
-
-.poll-sleeve:nth-child(1) {
-  --cover: var(--ink);
-  --print: var(--signal);
-}
-
-.poll-sleeve:nth-child(2) {
-  --cover: var(--signal);
-  --print: var(--paper);
-}
-
-.poll-sleeve:nth-child(3) {
-  --cover: var(--rule);
-  --print: var(--ink);
-}
-
-.poll-sleeve:nth-child(4) {
-  --cover: var(--paper-deep);
-  --print: var(--signal);
-}
-
-@keyframes poll-sleeve-flip {
-  to {
-    transform: rotateX(-96deg);
+  .poll.is-lit .poll-option {
+    --reach: calc(var(--share, 0%) * var(--filled));
+    background: linear-gradient(to right, var(--bar) var(--reach), transparent var(--reach));
+    animation: poll-bar-fill 520ms calc(var(--lit-delay, 0ms) + 120ms + var(--turn, 0) * 70ms) cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
 }
 
-@keyframes poll-picked {
-  0%,
-  65% {
-    box-shadow: inset 0 0 0 2px var(--signal);
-  }
-  100% {
-    box-shadow: inset 0 0 0 2px transparent;
+@keyframes poll-bar-fill {
+  from {
+    --filled: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .poll.is-lit {
     box-shadow: inset 0 0 0 2px var(--signal);
-  }
-
-  .poll-sleeves {
-    display: none;
   }
 }
 
