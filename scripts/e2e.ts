@@ -141,7 +141,15 @@ await deck.ev(`document.getElementById("tab-join").click()`); await Bun.sleep(20
 await ph.ev(`window.__added=0;new MutationObserver(r=>r.forEach(x=>window.__added+=x.addedNodes.length)).observe(document.getElementById("tracks"),{childList:true})`);
 await deck.ev(`window.__added=0;new MutationObserver(r=>r.forEach(x=>window.__added+=x.addedNodes.length)).observe(document.getElementById("upnext"),{childList:true})`);
 const before = { p: progressMessages, r: roomMessages };
-await Bun.sleep(12000);
+// The same wait watches the video for YouTube's captions; its lines come and go, so it looks often.
+const videoTarget = (await (await fetch("http://127.0.0.1:9751/json")).json()).find((x: any) => x.type === "iframe" && /youtube/.test(x.url));
+const video = videoTarget && (await tab(videoTarget.webSocketDebuggerUrl));
+const captionsSeen = new Set<string>();
+for (const until = Date.now() + 12000; Date.now() < until; await Bun.sleep(300)) {
+  const caption = await video?.ev(`[...document.querySelectorAll(".ytp-caption-segment")].map(e=>e.textContent).join(" ")`);
+  if (caption) captionsSeen.add(caption);
+}
+check("YouTube's own captions don't show under our lyrics", Boolean(video) && captionsSeen.size === 0, video ? [...captionsSeen].join(" / ") : "couldn't look inside the video");
 check("progress arrives as small messages, not full rooms", progressMessages - before.p >= 2 && roomMessages - before.r <= 1, `${progressMessages - before.p} progress, ${roomMessages - before.r} room`);
 check("no list rows rebuilt during playback (no flicker)", (await ph.ev("window.__added")) === 0 && (await deck.ev("window.__added")) === 0);
 

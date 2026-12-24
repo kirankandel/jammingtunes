@@ -34,6 +34,7 @@ const PROGRESS_REPORT_MS = 5000;
 // While timed lyrics show, phones need the position often enough to change lines on time.
 const LYRICS_PROGRESS_REPORT_MS = 1000;
 const LYRICS_TICK_MS = 200;
+const HIDE_CAPTIONS_MS = 1000;
 const YT_STATE = { ENDED: 0, PLAYING: 1, PAUSED: 2 };
 // 2 bad id · 5 HTML5 error · 100 removed/private · 101/150 embedding blocked · 153 missing referrer
 const YT_UNPLAYABLE = new Set([2, 5, 100, 101, 150, 153]);
@@ -412,11 +413,24 @@ function lyricIndexAt(lines, position) {
   return index;
 }
 
-function renderDeckLyrics() {
-  const layer = $("lyrics-layer");
+/** The timed lyrics of the song this deck is playing, or null. */
+function playingLyrics() {
   const lyrics = room?.lyrics;
   const playing = lyrics?.kind === "synced" && lyrics.trackId === currentTrackId() && loadedTrackId === lyrics.trackId && ytPlayer?.getCurrentTime;
-  if (!playing) {
+  return playing ? lyrics : null;
+}
+
+// YouTube turns its own captions on for each video, which would show the words twice. Unloading them
+// too soon after a song starts does nothing, and no event says when it would work, so this repeats.
+// Songs without timed lyrics keep YouTube's captions.
+function hideYouTubeCaptions() {
+  if (playingLyrics()) ytPlayer.unloadModule("captions");
+}
+
+function renderDeckLyrics() {
+  const layer = $("lyrics-layer");
+  const lyrics = playingLyrics();
+  if (!lyrics) {
     layer.hidden = true;
     return;
   }
@@ -1026,6 +1040,7 @@ setInterval(() => {
   reportProgress();
 }, LYRICS_PROGRESS_REPORT_MS);
 setInterval(renderDeckLyrics, LYRICS_TICK_MS);
+setInterval(hideYouTubeCaptions, HIDE_CAPTIONS_MS);
 
 // Each foldable sidebar section remembers whether the host left it open, per browser.
 function rememberFolds() {
