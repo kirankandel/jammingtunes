@@ -106,11 +106,14 @@ The host can delete any message, and blocking someone removes theirs.
 Type **@** to mention someone: their name shows bold in their colour, and they see the message
 highlighted.
 
-Now and then the room teases someone, in chat and over the video. Anyone can earn it by loving,
-disliking or skipping their own song, having one voted off within 30 seconds, or sending 5 messages
-in a row. The host also gets it for skipping song after song, or one people loved, pausing again and
-again, moving their own song up, or having it voted off; guests for two songs in a row voted off,
-bringing one of those back, asking for the volume over and over, or a quiz they'd rather forget.
+Now and then the room teases someone, in chat and over the video. Anyone can earn it: by loving,
+disliking or skipping their own song, adding 20 at once, playing the same one again, disliking
+everything, loving everything, changing their mind about a song, writing in capitals, or sending 5
+messages in a row. Songs earn it too, when they're voted off, or nobody notices them. The host also
+gets it for skipping or pausing too much, or moving their own song up, and guests for a quiz they'd
+rather forget. There are 24 things to get caught at, with 15 lines for each, and none comes back
+until the rest have been used. To add your own, edit `server/banter-lines.ts`.
+
 It's at most one line every 5 minutes, and
 one every 30 minutes about the same guest. Under **Banter** in the deck's settings, the host can turn
 off either kind.

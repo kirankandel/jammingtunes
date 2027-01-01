@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { Banter, COOLDOWN_MS, GUEST_COOLDOWN_MS, LINES } from "./banter";
+import { Banter, BULK_ADD_SONGS, COOLDOWN_MS, GUEST_COOLDOWN_MS, type EndedSong } from "./banter";
+import { LINES, type Occasion } from "./banter-lines";
+import type { Reaction } from "./reactions";
 
 const MINUTE = 60_000;
 const emma = { seatId: "emma", name: "Emma" };
 const host = { seatId: "host", name: "Host" };
-const skipped = { videoId: "a", addedBy: emma, loves: 0, listeners: 4, skippedBy: "host", unplayable: false, positionSeconds: 90 } as const;
+const skipped: EndedSong = { videoId: "a", addedBy: emma, loves: 0, listeners: 4, skippedBy: "host", unplayable: false, positionSeconds: 90, reactions: { love: [], dislike: [], angry: [], laugh: ["jack"] } };
 
 function room(mayTease: (who: "host" | "guests") => boolean = () => true) {
   let now = 1_000_000;
@@ -47,15 +49,24 @@ describe("banter about the host", () => {
     expect(LINES.pauses).toContain(banter.paused()!.text);
   });
 
-  test("keeps quiet for a while after each line, then says something different", () => {
+  test("keeps quiet for a while after each line", () => {
     const { banter, wait } = room();
-    const first = banter.movedOwnSongUp();
-    expect(LINES.queueJump).toContain(first!.text);
+    expect(LINES.queueJump).toContain(banter.movedOwnSongUp()!.text);
+    wait(COOLDOWN_MS - 1);
     expect(banter.movedOwnSongUp()).toBeNull();
+    wait(1);
+    expect(banter.movedOwnSongUp()).not.toBeNull();
+  });
+
+  test("uses every line once before any comes back", () => {
+    const { banter, wait } = room();
+    const heard = LINES.queueJump.map(() => {
+      wait(COOLDOWN_MS);
+      return banter.movedOwnSongUp()!.text;
+    });
+    expect(heard.sort()).toEqual([...LINES.queueJump].sort());
     wait(COOLDOWN_MS);
-    const second = banter.movedOwnSongUp();
-    expect(LINES.queueJump).toContain(second!.text);
-    expect(second!.text).not.toBe(first!.text);
+    expect(banter.movedOwnSongUp()).not.toBeNull();
   });
 });
 
@@ -115,39 +126,108 @@ describe("banter about guests", () => {
 
 describe("banter about anyone", () => {
   const jack = { seatId: "jack", name: "Jack" };
-  const lines = (about: typeof emma) => [
-    room().banter.reactedToOwnSong(about, "love"),
-    room().banter.reactedToOwnSong(about, "dislike"),
-    room().banter.skippedOwnSong(about),
-    room().banter.songEnded({ ...skipped, addedBy: about, skippedBy: "vote", positionSeconds: 18 }),
-    room().banter.chatted(about, ["jack", ...Array(5).fill(about.seatId)]),
-  ];
+  const by = (person: typeof emma, ...texts: string[]) => texts.map((text) => ({ ...person, text }));
+  const isFrom = (occasion: Occasion, line: { text: string } | null, name = "Emma") =>
+    line !== null && LINES[occasion].some((template) => template.replaceAll("{name}", name).replace(/\{seconds\}/g, "18") === line.text);
+  const played = (videoId: string, reactions: Partial<EndedSong["reactions"]> = {}): EndedSong => ({
+    ...skipped,
+    videoId,
+    skippedBy: null,
+    reactions: { love: [], dislike: [], angry: [], laugh: [], ...reactions },
+  });
+  const reactTo = (banter: Banter, songs: number, reaction: Reaction) =>
+    Array.from({ length: songs }, (_, n) => banter.reacted(emma, reaction, { videoId: `v${n}`, addedBy: jack })).at(-1)!;
 
-  test("for their own song, a quick exit, or five messages in a row, by name", () => {
-    for (const line of lines(emma)) {
-      expect(line!.about).toEqual(emma);
-      expect(line!.text).toContain("Emma");
-      expect(line!.text).not.toMatch(/[{}]/);
-    }
+  test("loving, disliking or skipping their own song, and a quick exit", () => {
+    const own = { videoId: "a", addedBy: emma };
+    expect(isFrom("ownLove", room().banter.reacted(emma, "love", own))).toBe(true);
+    expect(isFrom("ownDislike", room().banter.reacted(emma, "dislike", own))).toBe(true);
+    expect(room().banter.reacted(emma, "laugh", own)).toBeNull();
+    expect(isFrom("ownSkip", room().banter.votedToSkip(emma, { id: "t", addedBy: emma }))).toBe(true);
+    expect(isFrom("quickExit", room().banter.songEnded({ ...skipped, skippedBy: "vote", positionSeconds: 18 }))).toBe(true);
+    expect(room().banter.songEnded({ ...skipped, skippedBy: "vote", positionSeconds: 31 })).toBeNull();
   });
 
-  test("the host is called the host, with a capital only where a sentence starts", () => {
-    for (const line of lines(host)) {
-      expect(line!.about).toBeNull();
-      expect(line!.text).toMatch(/the host/i);
-      expect(line!.text).not.toMatch(/(^|\. )the host|[a-z,:] The host/);
-    }
+  test("the host skipping their own song", () => {
+    expect(room().banter.songEnded({ ...skipped, addedBy: host })!.text).toMatch(/the host/i);
   });
 
-  test("the host skipping their own song counts, and not as skipping someone else's", () => {
-    expect(room().banter.songEnded({ ...skipped, addedBy: host })!.text).toMatch(/host/);
+  test("five messages in a row, or one in capitals", () => {
+    const chatted = (...messages: ReturnType<typeof by>) => room().banter.chatted(messages);
+    expect(isFrom("monologue", chatted(...by(jack, "hi"), ...by(emma, "a", "b", "c", "d", "e")))).toBe(true);
+    expect(chatted(...by(emma, "a", "b"), ...by(jack, "c"), ...by(emma, "d", "e"))).toBeNull();
+    expect(isFrom("shouting", chatted(...by(emma, "PLAY SOMETHING GOOD!")))).toBe(true);
+    for (const quiet of ["LOL OK", "Play something good", "कृपया अर्को गीत बजाउनुहोस्"]) expect(chatted(...by(emma, quiet))).toBeNull();
   });
 
-  test("other reactions, a song that played for a while, and a real conversation pass", () => {
+  test("disliking three songs in a row, or loving five", () => {
+    expect(isFrom("hater", reactTo(room().banter, 3, "dislike"))).toBe(true);
+    expect(isFrom("lovesEverything", reactTo(room().banter, 5, "love"))).toBe(true);
     const { banter } = room();
-    expect(banter.reactedToOwnSong(emma, "laugh")).toBeNull();
-    expect(banter.songEnded({ ...skipped, skippedBy: "vote", positionSeconds: 31 })).toBeNull();
-    expect(banter.chatted(emma, ["emma", "emma", jack.seatId, "emma", "emma"])).toBeNull();
-    expect(banter.chatted(emma, ["emma", "emma", "emma", "emma"])).toBeNull();
+    expect(reactTo(banter, 2, "angry")).toBeNull();
+    banter.reacted(emma, "love", { videoId: "x", addedBy: jack });
+    expect(reactTo(banter, 2, "angry")).toBeNull();
+  });
+
+  test("a fourth change of heart about one song", () => {
+    const { banter } = room();
+    const song = { videoId: "a", addedBy: jack };
+    for (const reaction of ["love", "dislike", "laugh"] as const) expect(banter.reacted(emma, reaction, song)).toBeNull();
+    expect(isFrom("indecisive", banter.reacted(emma, "love", song))).toBe(true);
+  });
+
+  test("voting to skip three different songs, not one song three times", () => {
+    const { banter } = room();
+    const vote = (id: string) => banter.votedToSkip(emma, { id, addedBy: jack });
+    for (const id of ["a", "a", "a", "b"]) expect(vote(id)).toBeNull();
+    expect(isFrom("skipVotes", vote("c"))).toBe(true);
+  });
+
+  test("adding a pile of songs at once", () => {
+    expect(room().banter.addedSongs(emma, BULK_ADD_SONGS - 1)).toBeNull();
+    expect(isFrom("bulkAdd", room().banter.addedSongs(emma, BULK_ADD_SONGS))).toBe(true);
+  });
+
+  test("playing the same song again, being its only fan, or three that nobody noticed", () => {
+    const { banter } = room();
+    expect(banter.songEnded(played("a", { laugh: ["jack"] }))).toBeNull();
+    expect(isFrom("onRepeat", banter.songEnded(played("a", { laugh: ["jack"] })))).toBe(true);
+    expect(isFrom("onlyFan", room().banter.songEnded(played("a", { love: ["emma"] })))).toBe(true);
+    expect(room().banter.songEnded(played("a", { love: ["emma", "jack"] }))).toBeNull();
+    const quiet = room().banter;
+    expect([quiet.songEnded(played("a")), quiet.songEnded(played("b"))]).toEqual([null, null]);
+    expect(isFrom("noReaction", quiet.songEnded(played("c")))).toBe(true);
+  });
+});
+
+describe("the lines", () => {
+  const perKind = Object.entries(LINES) as [Occasion, readonly string[]][];
+
+  test("there are plenty of each, all different and short enough to float over the video", () => {
+    for (const [occasion, lines] of perKind) {
+      expect([occasion, lines.length >= 15]).toEqual([occasion, true]);
+      expect(new Set(lines).size).toBe(lines.length);
+      for (const line of lines) expect(line.length).toBeLessThanOrEqual(130);
+    }
+  });
+
+  test("only ask for details their occasion has", () => {
+    const hostOnly = new Set<Occasion>(["skips", "lovedSkip", "queueJump", "votedOff", "pauses"]);
+    const extra: Partial<Record<Occasion, string>> = { lovedSkip: "loves", asks: "wish", quickExit: "seconds" };
+    for (const [occasion, lines] of perKind) {
+      const allowed = [...(hostOnly.has(occasion) ? [] : ["name"]), extra[occasion]];
+      for (const line of lines) for (const [, detail] of line.matchAll(/\{(\w+)\}/g)) expect(allowed).toContain(detail);
+    }
+  });
+
+  test("the host gets a capital only where a sentence starts", () => {
+    const { banter, wait } = room();
+    for (const _ of LINES.ownLove) {
+      wait(COOLDOWN_MS);
+      const { text, about } = banter.reacted(host, "love", { videoId: String(Math.random()), addedBy: host })!;
+      expect(about).toBeNull();
+      expect(text).toMatch(/the host/i);
+      expect(text).not.toMatch(/(^|[.?!] )the host|[a-z,:] The host/);
+    }
   });
 });

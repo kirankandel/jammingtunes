@@ -180,7 +180,7 @@ export async function handleReaction(app: App, request: Request, seatId: string,
   // Repeating the reaction you already gave changes nothing, so nothing floats.
   if (!app.reactions.set(current.track.videoId, body.reaction, seatId)) return new Response(null, { status: 204 });
   app.sockets.sendToPlayer({ type: "reaction", reaction: body.reaction, name });
-  if (current.track.addedBy.seatId === seatId) app.postBanter(app.banter.reactedToOwnSong({ seatId, name }, body.reaction));
+  app.postBanter(app.banter.reacted({ seatId, name }, body.reaction, current.track));
   app.publishRoom();
   return new Response(null, { status: 204 });
 }
@@ -189,7 +189,7 @@ function voteToSkip(app: App, person: { seatId: string; name: string }): Respons
   const current = app.playback.current;
   if (!current) return Response.json({ error: "Nothing is playing." }, { status: 409 });
   app.skipVotes.vote(current.track.id, person.seatId);
-  if (current.track.addedBy.seatId === person.seatId) app.postBanter(app.banter.skippedOwnSong(person));
+  app.postBanter(app.banter.votedToSkip(person, current.track));
   const { count, needed } = app.skipVotes.view(current.track.id, app.sockets.onlineSeatIds());
   if (count >= needed) {
     app.playback.finish(current.track.id, "vote");

@@ -1,7 +1,8 @@
 // Banter: now and then the room teases the host for overdoing it, or anyone for a song, a score or a monologue.
 // It's always about what they did, never who they are, and rare enough to stay funny.
+import { LINES, type AnyoneOccasion, type GuestOccasion, type HostOccasion, type Occasion } from "./banter-lines";
 import type { SkippedBy } from "./playback";
-import type { Reaction } from "./reactions";
+import { REACTIONS, type Reaction, type ReactionTallyView } from "./reactions";
 import { isCrowdPleaser } from "./shout-outs";
 
 export const COOLDOWN_MS = 5 * 60_000;
@@ -15,86 +16,18 @@ const ASKS = { count: 3, withinMs: 10 * 60_000 };
 const MIN_PLAYERS_FOR_LAST = 4;
 // A song voted off sooner than this barely played.
 const QUICK_EXIT_SECONDS = 30;
-export const MONOLOGUE_MESSAGES = 5;
+const MONOLOGUE_MESSAGES = 5;
+// Shorter than this in capitals is just "LOL" or a band's name.
+const MIN_SHOUTED_LETTERS = 12;
+const SKIP_VOTES = { count: 3, withinMs: 15 * 60_000 };
+const DISLIKED_IN_A_ROW = 3;
+const LOVED_IN_A_ROW = 5;
+const REACTIONS_TO_ONE_SONG = 4;
+export const BULK_ADD_SONGS = 20;
+const UNNOTICED_IN_A_ROW = 3;
+// With fewer people around, silence or a single love says little.
+const MIN_LISTENERS = 4;
 const HOST_SEAT_ID = "host";
-
-type HostOccasion = "skips" | "lovedSkip" | "queueJump" | "votedOff" | "pauses";
-type GuestOccasion = "guestVotedOff" | "comeback" | "asks" | "quizZero" | "quizLast";
-// Either of them: {name} is then the guest, or "the host".
-type AnyoneOccasion = "ownLove" | "ownSkip" | "ownDislike" | "quickExit" | "monologue";
-type Occasion = HostOccasion | GuestOccasion | AnyoneOccasion;
-
-// {loves} is how many people loved the song, {name} whoever did it, {seconds} how long it played, and {wish} "louder" or "quieter".
-export const LINES: Record<Occasion, readonly string[]> = {
-  skips: [
-    "Three skips in ten minutes. Is this a party or an audition?",
-    "The host has skipped three songs. The skip button would like a break.",
-    "Another skip. The host is clearly looking for something. Nobody knows what.",
-  ],
-  lovedSkip: [
-    "{loves} people loved that one. The host did not.",
-    "{loves} people were enjoying that. Were.",
-    "The host just skipped a song {loves} people loved. Bold.",
-  ],
-  queueJump: [
-    "The host's song has jumped the queue. Pure coincidence, surely.",
-    "The host's song moved up. It must know somebody.",
-    "The host's song just got a better seat. Lucky song.",
-  ],
-  votedOff: [
-    "The room has reviewed the host's taste. It didn't go well.",
-    "The host's own song, voted off. Democracy works.",
-    "Even the host isn't safe from the skip vote.",
-  ],
-  pauses: [
-    "Pause, play, pause. The host has found the button.",
-    "Three pauses in five minutes. The song would like to finish its sentence.",
-    "The host keeps pausing. Dramatic effect, we assume.",
-  ],
-  guestVotedOff: [
-    "{name} has had two in a row voted off. The room remains hopeful.",
-    "Two songs, two verdicts. {name} is due a hit.",
-    "{name}'s last two didn't make it. Third time lucky.",
-  ],
-  comeback: [
-    "{name} brought that song back. The room has not changed its mind.",
-    "That song again? {name} believes in second chances. The room doesn't.",
-  ],
-  asks: [
-    "{name} would like it {wish}. {name} has always wanted it {wish}.",
-    "For the third time: {name} wants it {wish}. It's in the minutes.",
-  ],
-  quizZero: [
-    "{name} scored zero. That takes consistency.",
-    "Zero points for {name}. A clean sheet, of sorts.",
-  ],
-  quizLast: [
-    "{name} came last, but looked confident doing it.",
-    "Somebody has to come last. This time it was {name}.",
-  ],
-  ownLove: [
-    "{name} loves this song. {name} also picked it.",
-    "A heart for this song, from {name}, who added it. Totally unbiased.",
-    "{name} has reviewed {name}'s taste. Five stars.",
-  ],
-  ownSkip: [
-    "{name} wants to skip {name}'s own song. Even {name} has limits.",
-    "{name} added it. {name} wants it gone. We all make mistakes.",
-    "Buyer's remorse: {name} is done with {name}'s own song.",
-  ],
-  ownDislike: [
-    "{name} gave their own song a thumbs-down. Honest, at least.",
-    "{name} added this, then disliked it. A journey in two taps.",
-  ],
-  quickExit: [
-    "{name}'s song lasted {seconds} seconds. Blink and you missed it.",
-    "{seconds} seconds. That's how long the room gave {name}'s song.",
-  ],
-  monologue: [
-    "Five in a row from {name}. Lovely chat they're having.",
-    "{name} has the floor. Nobody else seems to want it.",
-  ],
-};
 
 export interface Person {
   seatId: string;
@@ -117,6 +50,7 @@ export interface EndedSong {
   unplayable: boolean;
   // How far it had got.
   positionSeconds: number;
+  reactions: ReactionTallyView;
 }
 
 /** Each method takes something that happened and returns the line to post, or null to say nothing. */
@@ -128,8 +62,16 @@ export class Banter {
   readonly #votedOffSongs = new Map<string, Set<string>>();
   readonly #asks = new Map<string, number[]>();
   readonly #guestTeasedAt = new Map<string, number>();
+  readonly #skipVotes = new Map<string, { trackId: string; at: number }[]>();
+  // Songs they felt the same way about, one after another, and how often they've reacted to the latest one.
+  readonly #mood = new Map<string, { isGood: boolean; videoIds: Set<string> }>();
+  readonly #changesOfMind = new Map<string, { videoId: string; count: number }>();
+  // Songs they've had play to the end, and how many in a row nobody reacted to.
+  readonly #playedOut = new Map<string, Set<string>>();
+  readonly #unnoticedInARow = new Map<string, number>();
   #lastLineAt: number | null = null;
-  readonly #lastLines = new Map<Occasion, string>();
+  // Lines still to use before any of that kind comes round again.
+  readonly #unused = new Map<Occasion, string[]>();
   readonly #mayTease: (who: "host" | "guests") => boolean;
   readonly #now: () => number;
 
@@ -139,9 +81,18 @@ export class Banter {
   }
 
   songEnded(song: EndedSong): BanterLine | null {
-    if (song.addedBy.seatId !== HOST_SEAT_ID) return this.#hostSkipped(song) ?? this.#guestSongEnded(song);
-    if (song.skippedBy === "vote") return this.#quickExit(song) ?? this.#teaseHost("votedOff");
-    return song.skippedBy === "host" && !song.unplayable ? this.skippedOwnSong(song.addedBy) : null;
+    const isHosts = song.addedBy.seatId === HOST_SEAT_ID;
+    switch (song.skippedBy) {
+      case null:
+        return this.#songPlayedOut(song);
+      case "vote":
+        return isHosts ? (this.#quickExit(song) ?? this.#teaseHost("votedOff")) : this.#guestVotedOff(song);
+      case "host":
+        if (song.unplayable) return null;
+        return isHosts ? this.skippedOwnSong(song.addedBy) : this.#hostSkipped(song);
+      case "co-host":
+        return null;
+    }
   }
 
   movedOwnSongUp(): BanterLine | null {
@@ -156,21 +107,42 @@ export class Banter {
     return line;
   }
 
-  reactedToOwnSong(person: Person, reaction: Reaction): BanterLine | null {
-    if (reaction === "love") return this.#teaseAnyone("ownLove", person);
-    return reaction === "dislike" ? this.#teaseAnyone("ownDislike", person) : null;
+  /** Called each time someone gives a song a new or different reaction. */
+  reacted(person: Person, reaction: Reaction, song: { videoId: string; addedBy: Person }): BanterLine | null {
+    const isOwn = song.addedBy.seatId === person.seatId;
+    const isIndecisive = this.#countChangesOfMind(person, song.videoId) >= REACTIONS_TO_ONE_SONG;
+    const mood = isOwn ? null : this.#trackMood(person, reaction, song.videoId);
+    if (isIndecisive) return this.#teaseAnyone("indecisive", person);
+    if (isOwn && reaction === "love") return this.#teaseAnyone("ownLove", person);
+    if (isOwn && reaction === "dislike") return this.#teaseAnyone("ownDislike", person);
+    return mood && this.#teaseAnyone(mood, person);
   }
 
-  /** They skipped it, or voted to. */
+  votedToSkip(person: Person, track: { id: string; addedBy: Person }): BanterLine | null {
+    if (track.addedBy.seatId === person.seatId) return this.skippedOwnSong(person);
+    const now = this.#now();
+    const earlier = (this.#skipVotes.get(person.seatId) ?? []).filter(({ trackId, at }) => trackId !== track.id && now - at < SKIP_VOTES.withinMs);
+    const votes = [...earlier, { trackId: track.id, at: now }];
+    this.#skipVotes.set(person.seatId, votes);
+    return votes.length >= SKIP_VOTES.count ? this.#teaseGuest("skipVotes", person) : null;
+  }
+
   skippedOwnSong(person: Person): BanterLine | null {
     return this.#teaseAnyone("ownSkip", person);
   }
 
-  /** seatIds: who wrote each of the latest messages, oldest first. */
-  chatted(person: Person, seatIds: readonly string[]): BanterLine | null {
-    const latest = seatIds.slice(-MONOLOGUE_MESSAGES);
-    const isMonologue = latest.length === MONOLOGUE_MESSAGES && latest.every((seatId) => seatId === person.seatId);
-    return isMonologue ? this.#teaseAnyone("monologue", person) : null;
+  addedSongs(person: Person, count: number): BanterLine | null {
+    return count >= BULK_ADD_SONGS ? this.#teaseAnyone("bulkAdd", person) : null;
+  }
+
+  /** messages: the room's latest, oldest first; the last one was just sent. */
+  chatted(messages: readonly { seatId: string; name: string; text: string }[]): BanterLine | null {
+    const sent = messages.at(-1);
+    if (!sent) return null;
+    const latest = messages.slice(-MONOLOGUE_MESSAGES);
+    const isMonologue = latest.length === MONOLOGUE_MESSAGES && latest.every(({ seatId }) => seatId === sent.seatId);
+    if (isMonologue) return this.#teaseAnyone("monologue", sent);
+    return isShouted(sent.text) ? this.#teaseAnyone("shouting", sent) : null;
   }
 
   askedForVolume(person: Person, wish: "louder" | "quieter"): BanterLine | null {
@@ -195,12 +167,12 @@ export class Banter {
   clear(): void {
     this.#skips = [];
     this.#pauses = [];
-    for (const byGuest of [this.#votedOffInARow, this.#votedOffSongs, this.#asks, this.#guestTeasedAt]) byGuest.clear();
+    const bySeat = [this.#votedOffInARow, this.#votedOffSongs, this.#asks, this.#guestTeasedAt, this.#skipVotes, this.#mood, this.#changesOfMind, this.#playedOut, this.#unnoticedInARow];
+    for (const entries of bySeat) entries.clear();
     this.#lastLineAt = null;
   }
 
   #hostSkipped(song: EndedSong): BanterLine | null {
-    if (song.skippedBy !== "host" || song.unplayable) return null;
     this.#skips = this.#recent(this.#skips, SKIPS.withinMs);
     if (isCrowdPleaser(song)) return this.#teaseHost("lovedSkip", { loves: String(song.loves) });
     if (this.#skips.length < SKIPS.count) return null;
@@ -209,11 +181,26 @@ export class Banter {
     return line;
   }
 
-  // Only the room's verdict counts: a song the host or a co-host skipped says nothing about its owner.
-  #guestSongEnded(song: EndedSong): BanterLine | null {
-    const { addedBy, videoId, skippedBy } = song;
-    if (skippedBy === null) this.#votedOffInARow.delete(addedBy.seatId);
-    if (skippedBy !== "vote") return null;
+  #songPlayedOut({ addedBy, videoId, reactions, listeners }: EndedSong): BanterLine | null {
+    const { seatId } = addedBy;
+    this.#votedOffInARow.delete(seatId);
+    const played = this.#playedOut.get(seatId) ?? new Set();
+    const isRepeat = played.has(videoId);
+    this.#playedOut.set(seatId, played.add(videoId));
+    const wentUnnoticed = REACTIONS.every((reaction) => reactions[reaction].length === 0);
+    const unnoticed = wentUnnoticed ? (this.#unnoticedInARow.get(seatId) ?? 0) + 1 : 0;
+    this.#unnoticedInARow.set(seatId, unnoticed);
+
+    if (isRepeat) return this.#teaseAnyone("onRepeat", addedBy);
+    if (listeners < MIN_LISTENERS) return null;
+    if (reactions.love.length === 1 && reactions.love[0] === seatId) return this.#teaseAnyone("onlyFan", addedBy);
+    if (unnoticed < UNNOTICED_IN_A_ROW) return null;
+    this.#unnoticedInARow.set(seatId, 0);
+    return this.#teaseAnyone("noReaction", addedBy);
+  }
+
+  #guestVotedOff(song: EndedSong): BanterLine | null {
+    const { addedBy, videoId } = song;
     const inARow = (this.#votedOffInARow.get(addedBy.seatId) ?? 0) + 1;
     this.#votedOffInARow.set(addedBy.seatId, inARow);
     const songs = this.#votedOffSongs.get(addedBy.seatId) ?? new Set();
@@ -227,6 +214,26 @@ export class Banter {
     const seconds = Math.round(positionSeconds);
     // Under a couple of seconds, the deck may not have reported yet.
     return seconds > 1 && seconds <= QUICK_EXIT_SECONDS ? this.#teaseAnyone("quickExit", addedBy, { seconds: String(seconds) }) : null;
+  }
+
+  #countChangesOfMind({ seatId }: Person, videoId: string): number {
+    const latest = this.#changesOfMind.get(seatId);
+    const count = latest?.videoId === videoId ? latest.count + 1 : 1;
+    this.#changesOfMind.set(seatId, { videoId, count });
+    return count;
+  }
+
+  // A laugh could mean anything, so it neither counts nor ends a run.
+  #trackMood({ seatId }: Person, reaction: Reaction, videoId: string): "hater" | "lovesEverything" | null {
+    if (reaction === "laugh") return null;
+    const isGood = reaction === "love";
+    const before = this.#mood.get(seatId);
+    const videoIds = before?.isGood === isGood ? before.videoIds.add(videoId) : new Set([videoId]);
+    const inARow = isGood ? LOVED_IN_A_ROW : DISLIKED_IN_A_ROW;
+    const isDone = videoIds.size >= inARow;
+    this.#mood.set(seatId, { isGood, videoIds: isDone ? new Set() : videoIds });
+    if (!isDone) return null;
+    return isGood ? "lovesEverything" : "hater";
   }
 
   /** The times still within the window, and now. */
@@ -257,14 +264,20 @@ export class Banter {
 
   #write(occasion: Occasion, details: Record<string, string>): string {
     this.#lastLineAt = this.#now();
-    const fresh = LINES[occasion].filter((line) => line !== this.#lastLines.get(occasion));
-    const line = fresh[Math.floor(Math.random() * fresh.length)]!;
-    this.#lastLines.set(occasion, line);
-    return line.replace(/\{(\w+)\}/g, (_, detail: string) => details[detail] ?? "");
+    const unused = this.#unused.get(occasion) ?? [];
+    if (unused.length === 0) unused.push(...LINES[occasion]);
+    const [line] = unused.splice(Math.floor(Math.random() * unused.length), 1);
+    this.#unused.set(occasion, unused);
+    return line!.replace(/\{(\w+)\}/g, (_, detail: string) => details[detail] ?? "");
   }
 }
 
 /** "the host" may start any sentence in a line. */
 function capitalise(text: string): string {
-  return text.replace(/(^|\. )the host/g, "$1The host");
+  return text.replace(/(^|[.?!] )the host/g, "$1The host");
+}
+
+function isShouted(text: string): boolean {
+  const letters = text.match(/\p{L}/gu) ?? [];
+  return letters.length >= MIN_SHOUTED_LETTERS && text === text.toUpperCase() && text !== text.toLowerCase();
 }

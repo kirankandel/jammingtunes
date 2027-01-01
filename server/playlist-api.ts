@@ -129,5 +129,6 @@ export async function handleAddPlaylist(request: Request, addedBy: AddedBy, app:
     return Response.json({ error }, { status: 409 });
   }
   app.onQueueChanged();
+  app.postBanter(app.banter.addedSongs(addedBy, count.added));
   return Response.json({ ...count, message: describeAdded(title, count) }, { status: 201 });
 }
