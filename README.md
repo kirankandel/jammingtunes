@@ -110,13 +110,18 @@ Now and then the room teases someone, in chat and over the video. Anyone can ear
 disliking or skipping their own song, adding 20 at once, playing the same one again, disliking
 everything, loving everything, changing their mind about a song, writing in capitals, or sending 5
 messages in a row. Songs earn it too, when they're voted off, or nobody notices them. The host also
-gets it for skipping or pausing too much, or moving their own song up, and guests for a quiz they'd
-rather forget. There are 24 things to get caught at, with 15 lines for each, and none comes back
-until the rest have been used. To add your own, edit `server/banter-lines.ts`.
+gets it for skipping or pausing too much, or moving their own song up, and guests for voting to skip,
+a quiz they'd rather forget, or being everywhere one day and silent the next (or the reverse). There
+are 28 things to get caught at, with 15 lines for each, and none comes back until the rest have been
+used. To add your own, edit `server/banter-lines.ts`.
 
-It's at most one line every 5 minutes, and
-one every 30 minutes about the same guest. Under **Banter** in the deck's settings, the host can turn
-off either kind.
+Small things get at most one line a minute, and one every 5 minutes about the same guest. A song
+voted off, the host skipping one people loved, and a quiz score worth teasing always get one. Under
+**Banter** in the deck's settings, the host can turn off either kind.
+
+To compare days, JammingTunes keeps a count of how much each name did in each hour, for the last 5 days
+the room was open. It never keeps what they wrote or played for this. The days can be far apart, so a
+Monday compares with Friday, and a party with the one before.
 
 ## Quiz & polls
 

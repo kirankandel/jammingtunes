@@ -1,3 +1,4 @@
+import { Activity } from "./activity";
 import { Banter, type BanterLine } from "./banter";
 import { describeResult, Polls, type CreateResult, type PollInput } from "./polls";
 import { OpenQuizzes, type OpenQuizCreateResult, type OpenQuizInput } from "./open-quiz";
@@ -64,6 +65,8 @@ export class App {
   readonly skipVotes = new SkipVotes();
   readonly chat = new ChatLog();
   readonly shoutOuts = new ShoutOuts();
+  // Carries over to new sessions, because it compares one day with another.
+  readonly activity = new Activity();
   // Nobody is teased in an empty room.
   readonly banter = new Banter((who) => this.onlineGuestCount() > 0 && (who === "host" ? this.settings.banter : this.settings.guestBanter));
   readonly polls = new Polls();
@@ -499,7 +502,23 @@ export class App {
   // Called before the next song starts, so the current one is still the song that ended.
   #teaseForSong(song: PlayedTrack): void {
     const { status, positionSeconds = 0 } = this.playback.current ?? {};
-    this.postBanter(this.banter.songEnded({ ...song, listeners: this.onlineGuestCount() + 1, unplayable: status === "needs-host", positionSeconds, reactions: this.reactions.view(song.videoId) }));
+    const line = this.banter.songEnded({ ...song, listeners: this.onlineGuestCount() + 1, unplayable: status === "needs-host", positionSeconds, reactions: this.reactions.view(song.videoId) });
+    this.postBanter(line ?? this.#teaseForPace());
+  }
+
+  /** Someone who was busy last time and is quiet today, or the other way round. */
+  #teaseForPace(): BanterLine | null {
+    const online = this.sockets.onlineSeatIds();
+    const people = this.sessions.listPeople().filter(({ seatId }) => online.has(seatId));
+    for (const { name } of people) this.activity.seen(name);
+    for (const person of people) {
+      const change = this.activity.changeOfPace(person.name);
+      const line = change && this.banter.changedPace(person, change);
+      if (!line) continue;
+      this.activity.teased(person.name);
+      return line;
+    }
+    return null;
   }
 
   postBanter(line: BanterLine | null): void {
@@ -621,6 +640,7 @@ export class App {
       polls: this.polls.toSnapshot(),
       quizzes: this.quizzes.toSnapshot(),
       openQuizzes: this.openQuizzes.toSnapshot(),
+      activity: this.activity.toSnapshot(),
       cohosts: this.cohosts.toSnapshot(),
       hosts: this.hosts.toSnapshot(),
       rememberedDevices: this.rememberedDevices.toSnapshot(),
@@ -640,6 +660,7 @@ export class App {
     this.polls.restore(snapshot.polls);
     this.quizzes.restore(snapshot.quizzes);
     this.openQuizzes.restore(snapshot.openQuizzes);
+    this.activity.restore(snapshot.activity);
     this.#scheduleOpenQuiz();
     this.cohosts.restore(snapshot.cohosts);
     this.hosts.restore(snapshot.hosts);

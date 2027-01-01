@@ -24,8 +24,21 @@ const POLL_VOTE_PATH = /^\/api\/poll\/([\w-]+)\/vote$/;
 const POLL_NEXT_PATH = /^\/api\/poll\/([\w-]+)\/next$/;
 const JOIN_FIRST = () => Response.json({ error: "Join the session first." }, { status: 401 });
 
+// What counts as taking part, when banter compares someone's day with their last one.
+const TAKES_PART = new Set(["/api/react", "/api/chat", "/api/queue", "/api/queue/playlist", "/api/skip-vote"]);
+
 /** What a seated guest can do: who am I, the shared QR, search, and their own songs. */
 export async function guestRoutes(context: RequestContext): Promise<Response | null> {
+  const { request, pathname, session, app } = context;
+  const response = await answer(context);
+  if (session && response?.ok && request.method === "POST" && TAKES_PART.has(pathname)) {
+    app.activity.did(session.name);
+    app.saver.schedule();
+  }
+  return response;
+}
+
+async function answer(context: RequestContext): Promise<Response | null> {
   const { request, pathname, seatToken, session, app } = context;
   if (pathname === "/api/me" && request.method === "GET") {
     if (session && app.sessions.touch(session)) app.saver.schedule();
@@ -189,7 +202,6 @@ function voteToSkip(app: App, person: { seatId: string; name: string }): Respons
   const current = app.playback.current;
   if (!current) return Response.json({ error: "Nothing is playing." }, { status: 409 });
   app.skipVotes.vote(current.track.id, person.seatId);
-  app.postBanter(app.banter.votedToSkip(person, current.track));
   const { count, needed } = app.skipVotes.view(current.track.id, app.sockets.onlineSeatIds());
   if (count >= needed) {
     app.playback.finish(current.track.id, "vote");
@@ -197,6 +209,8 @@ function voteToSkip(app: App, person: { seatId: string; name: string }): Respons
   } else {
     app.publishRoom();
   }
+  // After the song ends, so a vote that removes it gets the line about that and not one of its own.
+  app.postBanter(app.banter.votedToSkip(person, current.track));
   return new Response(null, { status: 204 });
 }
 

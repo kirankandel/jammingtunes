@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -429,10 +429,54 @@ describe("banter about someone's own song", () => {
     expect(lines()).toEqual(["Emma"]);
   });
 
-  test("or for voting to skip it", async () => {
+  test("a vote to skip teases the voter, and a second one right after stays quiet", async () => {
     await guestCall("/api/skip-vote", jack);
-    expect(lines()).toEqual([]);
+    expect(lines()).toEqual(["Jack"]);
     await guestCall("/api/skip-vote", emma);
-    expect(lines()).toEqual(["Emma"]);
+    expect(lines()).toEqual(["Jack"]);
+  });
+
+  test("someone busy yesterday and quiet today is teased as a song ends, once", async () => {
+    const day = new Date();
+    day.setHours(12, 0, 0, 0);
+    const at = (days: number, hour: number) => setSystemTime(new Date(day.getTime() + (days * 24 + hour - 12) * 3_600_000));
+    app.sockets.onlineSeatIds = () => new Set([jack.seatId]);
+    const songs = ["kJQP7kiw5Fk", "fJ9rUzIMcZQ", "JGwWNGJdvx8"];
+    const songEnds = () => {
+      app.queue.add({ videoId: songs.pop()!, title: "Next", channel: "", embeddable: true }, { seatId: "host", name: "Host" });
+      app.playback.finish(app.playback.current!.track.id);
+    };
+    try {
+      at(-1, 10);
+      for (let n = 0; n < 20; n++) app.activity.did("Jack");
+      at(0, 12);
+      songEnds();
+      expect(lines()).toEqual([]);
+      at(0, 14);
+      songEnds();
+      expect(lines()).toEqual(["Jack"]);
+      at(0, 15);
+      songEnds();
+      expect(lines()).toEqual(["Jack"]);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  test("taking part is counted, a refused request isn't", async () => {
+    await guestCall("/api/react", jack, { reaction: "love" });
+    await guestCall("/api/react", jack, { reaction: "nonsense" });
+    const [today] = app.activity.toSnapshot();
+    expect(Object.values(today!.people).flatMap(({ hours }) => hours).reduce((sum, count) => sum + count, 0)).toBe(1);
+  });
+
+  test("the vote that removes a song gets one line, about the song's owner", async () => {
+    app.sockets.onlineSeatIds = () => new Set([emma.seatId, jack.seatId]);
+    await guestCall("/api/skip-vote", jack);
+    app.banter.clear();
+    await guestCall("/api/skip-vote", jack);
+    await guestCall("/api/skip-vote", emma);
+    expect(app.playback.current).toBeNull();
+    expect(lines()).toEqual(["Jack", "Jack", "Emma"]);
   });
 });

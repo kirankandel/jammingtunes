@@ -37,10 +37,8 @@ describe("banter about the host", () => {
     }
   });
 
-  test("the room voting off the host's song earns one; voting off a guest's doesn't", () => {
-    const { banter } = room();
-    expect(banter.songEnded({ ...skipped, skippedBy: "vote" })).toBeNull();
-    expect(LINES.votedOff).toContain(banter.songEnded({ ...skipped, addedBy: host, skippedBy: "vote" })!.text);
+  test("the room voting off the host's song earns one", () => {
+    expect(LINES.votedOff).toContain(room().banter.songEnded({ ...skipped, addedBy: host, skippedBy: "vote" })!.text);
   });
 
   test("so does the third pause in five minutes", () => {
@@ -72,13 +70,15 @@ describe("banter about the host", () => {
 
 describe("banter about guests", () => {
   const votedOff = (videoId: string) => ({ ...skipped, videoId, skippedBy: "vote" }) as const;
+  const aboutEmma = (occasion: Occasion) => LINES[occasion].map((line) => line.replaceAll("{name}", "Emma"));
 
-  test("two songs in a row voted off, but not with one that played out between", () => {
+  test("a song voted off, and two in a row, but not with one that played out between", () => {
     const { banter } = room();
-    expect(banter.songEnded(votedOff("a"))).toBeNull();
+    expect(aboutEmma("songVotedOff")).toContain(banter.songEnded(votedOff("a"))!.text);
     expect(banter.songEnded({ ...skipped, videoId: "b", skippedBy: null })).toBeNull();
-    expect(banter.songEnded(votedOff("c"))).toBeNull();
+    expect(aboutEmma("songVotedOff")).toContain(banter.songEnded(votedOff("c"))!.text);
     const line = banter.songEnded(votedOff("d"))!;
+    expect(aboutEmma("guestVotedOff")).toContain(line.text);
     expect(line.about).toEqual(emma);
     expect(line.text).toContain("Emma");
     expect(line.text).not.toContain("{");
@@ -89,8 +89,8 @@ describe("banter about guests", () => {
     const jack = { seatId: "jack", name: "Jack" };
     banter.songEnded(votedOff("a"));
     banter.songEnded({ ...skipped, videoId: "b", skippedBy: null });
-    expect(banter.songEnded({ ...votedOff("a"), addedBy: jack })).toBeNull();
-    expect(LINES.comeback.map((line) => line.replaceAll("{name}", "Emma"))).toContain(banter.songEnded(votedOff("a"))!.text);
+    expect(LINES.songVotedOff.map((line) => line.replaceAll("{name}", "Jack"))).toContain(banter.songEnded({ ...votedOff("a"), addedBy: jack })!.text);
+    expect(aboutEmma("comeback")).toContain(banter.songEnded(votedOff("a"))!.text);
   });
 
   test("asking for the same volume a third time in ten minutes", () => {
@@ -109,12 +109,39 @@ describe("banter about guests", () => {
 
   test("leaves the same guest alone for longer", () => {
     const { banter, wait } = room();
-    const scoredZero = () => banter.quizFinished([{ name: "Jack", points: 1 }, { name: "Emma", points: 0 }], () => emma);
-    expect(scoredZero()).not.toBeNull();
+    const addPile = () => banter.addedSongs(emma, BULK_ADD_SONGS);
+    expect(addPile()).not.toBeNull();
     wait(COOLDOWN_MS);
-    expect(scoredZero()).toBeNull();
+    expect(addPile()).toBeNull();
     wait(GUEST_COOLDOWN_MS - COOLDOWN_MS);
-    expect(scoredZero()).not.toBeNull();
+    expect(addPile()).not.toBeNull();
+  });
+
+  test("big moments never wait, and small ones keep quiet after them", () => {
+    const { banter } = room();
+    const moments = [
+      () => banter.songEnded(votedOff("a")),
+      () => banter.songEnded(votedOff("b")),
+      () => banter.songEnded(votedOff("a")),
+      () => banter.songEnded({ ...votedOff("c"), positionSeconds: 18 }),
+      () => banter.songEnded({ ...votedOff("d"), addedBy: host }),
+      () => banter.songEnded({ ...skipped, loves: 4 }),
+      () => banter.quizFinished([{ name: "Jack", points: 1 }, { name: "Emma", points: 0 }], () => emma),
+    ];
+    for (const happen of moments) expect(happen()).not.toBeNull();
+    expect(banter.addedSongs({ seatId: "jack", name: "Jack" }, BULK_ADD_SONGS)).toBeNull();
+  });
+
+  test("being quieter or busier than last time, with a capital wherever a sentence starts", () => {
+    const { banter, wait } = room();
+    for (const kind of ["wentQuiet", "cameAlive"] as const) {
+      for (const _ of LINES[kind]) {
+        wait(GUEST_COOLDOWN_MS);
+        const { text, about } = banter.changedPace(emma, { kind, isYesterday: false })!;
+        expect(about).toEqual(emma);
+        expect(text).not.toMatch(/(^|[.?!] )last time|[a-z,] Last time|yesterday|\{/);
+      }
+    }
   });
 
   test("with one kind off, the other still works straight away", () => {
@@ -145,7 +172,7 @@ describe("banter about anyone", () => {
     expect(room().banter.reacted(emma, "laugh", own)).toBeNull();
     expect(isFrom("ownSkip", room().banter.votedToSkip(emma, { id: "t", addedBy: emma }))).toBe(true);
     expect(isFrom("quickExit", room().banter.songEnded({ ...skipped, skippedBy: "vote", positionSeconds: 18 }))).toBe(true);
-    expect(room().banter.songEnded({ ...skipped, skippedBy: "vote", positionSeconds: 31 })).toBeNull();
+    expect(isFrom("songVotedOff", room().banter.songEnded({ ...skipped, skippedBy: "vote", positionSeconds: 31 }))).toBe(true);
   });
 
   test("the host skipping their own song", () => {
@@ -176,10 +203,14 @@ describe("banter about anyone", () => {
     expect(isFrom("indecisive", banter.reacted(emma, "love", song))).toBe(true);
   });
 
-  test("voting to skip three different songs, not one song three times", () => {
-    const { banter } = room();
+  test("voting to skip, once per song, and the third song in fifteen minutes", () => {
+    const { banter, wait } = room();
     const vote = (id: string) => banter.votedToSkip(emma, { id, addedBy: jack });
-    for (const id of ["a", "a", "a", "b"]) expect(vote(id)).toBeNull();
+    expect(isFrom("skipVote", vote("a"))).toBe(true);
+    wait(GUEST_COOLDOWN_MS);
+    expect(vote("a")).toBeNull();
+    expect(isFrom("skipVote", vote("b"))).toBe(true);
+    wait(GUEST_COOLDOWN_MS);
     expect(isFrom("skipVotes", vote("c"))).toBe(true);
   });
 
@@ -213,7 +244,7 @@ describe("the lines", () => {
 
   test("only ask for details their occasion has", () => {
     const hostOnly = new Set<Occasion>(["skips", "lovedSkip", "queueJump", "votedOff", "pauses"]);
-    const extra: Partial<Record<Occasion, string>> = { lovedSkip: "loves", asks: "wish", quickExit: "seconds" };
+    const extra: Partial<Record<Occasion, string>> = { lovedSkip: "loves", asks: "wish", quickExit: "seconds", wentQuiet: "before", cameAlive: "before" };
     for (const [occasion, lines] of perKind) {
       const allowed = [...(hostOnly.has(occasion) ? [] : ["name"]), extra[occasion]];
       for (const line of lines) for (const [, detail] of line.matchAll(/\{(\w+)\}/g)) expect(allowed).toContain(detail);

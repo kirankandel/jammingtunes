@@ -271,7 +271,8 @@ check("three loved songs put Emma on fire, in the phone's chat", /Emma is on fir
 check("the deck's chat shows the shout-out too", /Emma is on fire/.test(await shoutOutText(deck)));
 check("a shout-out is a line about Emma, not a message from her", (await ph.ev(`(()=>{const i=document.querySelector("#chat-list .chat-item.is-shout-out"); return [...i.children].map(c=>c.className).join() + "/" + i.querySelector(".chat-text .chat-name")?.textContent})()`)) === "chat-time,chat-text/Emma");
 const banterText = (page: typeof ph) => page.ev(`[...document.querySelectorAll("#chat-list .chat-item.is-banter .chat-text")].map(i=>i.textContent).join(" | ")`);
-check("loving her own song gets Emma teased, once, on the phone and the deck", /Emma/.test(await banterText(ph)) && !(await banterText(ph)).includes(" | ") && (await banterText(deck)) === (await banterText(ph)), await banterText(ph));
+const banterLines = (await banterText(ph)).split(" | ");
+check("Emma gets teased, never twice with the same line, and the phone and the deck agree", banterLines.some((line: string) => /Emma/.test(line)) && new Set(banterLines).size === banterLines.length && (await banterText(deck)) === banterLines.join(" | "), banterLines.join(" | "));
 const emmaOnlineSeat = (jackRoom.online as any[]).find((p) => p.name === "Emma")?.seatId;
 check("the room carries Emma's badges", JSON.stringify(jackRoom.badges?.[emmaOnlineSeat]) === JSON.stringify(["on-fire", "crowd-favourite"]), JSON.stringify(jackRoom.badges));
 const phoneBadges = () => ph.ev(`[...document.querySelectorAll("#online-list .badge")].map(b=>b.getAttribute("aria-label")).join()`);
