@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Banter, BULK_ADD_SONGS, COOLDOWN_MS, GUEST_COOLDOWN_MS, type EndedSong } from "./banter";
+import { Banter, exampleOf, BULK_ADD_SONGS, COOLDOWN_MS, GUEST_COOLDOWN_MS, type EndedSong } from "./banter";
 import { LINES, type Occasion } from "./banter-lines";
 import type { Reaction } from "./reactions";
 
@@ -228,6 +228,59 @@ describe("banter about anyone", () => {
     const quiet = room().banter;
     expect([quiet.songEnded(played("a")), quiet.songEnded(played("b"))]).toEqual([null, null]);
     expect(isFrom("noReaction", quiet.songEnded(played("c")))).toBe(true);
+  });
+});
+
+describe("lines people didn't get", () => {
+  test("never come back, until the host brings them back", () => {
+    const { banter, wait } = room();
+    const next = () => {
+      wait(COOLDOWN_MS);
+      return banter.movedOwnSongUp();
+    };
+    const [kept, ...others] = LINES.queueJump;
+    for (const line of others) banter.retire(line);
+    banter.clear();
+    expect([next()!.line, next()!.line]).toEqual([kept!, kept!]);
+    banter.retire(kept!);
+    expect(next()).toBeNull();
+    expect(banter.bringBack(others[0]!)).toBe(true);
+    expect(banter.bringBack(others[0]!)).toBe(false);
+    expect(next()!.line).toBe(others[0]!);
+  });
+
+  test("with none left, the silence doesn't use up the guest's turn", () => {
+    const { banter } = room();
+    for (const line of LINES.bulkAdd) banter.retire(line);
+    expect(banter.addedSongs(emma, BULK_ADD_SONGS)).toBeNull();
+    expect(banter.votedToSkip(emma, { id: "a", addedBy: host })).not.toBeNull();
+  });
+
+  test("a saved one that has since been reworded is forgotten", () => {
+    const { banter } = room();
+    const [retired, reported] = LINES.skips;
+    banter.restore({ retired: [retired!, "An old wording."], reported: [{ line: reported!, seatIds: ["emma"] }, { line: "Another.", seatIds: ["emma"] }] });
+    expect(banter.toSnapshot()).toEqual({ retired: [retired!], reported: [{ line: reported!, seatIds: ["emma"] }] });
+  });
+
+  test("stay in use while they wait for the host, counting each guest once", () => {
+    const { banter, wait } = room();
+    const [line, ...others] = LINES.queueJump;
+    for (const other of others) banter.retire(other);
+    for (const seatId of ["emma", "emma", "jack"]) banter.report(line!, seatId);
+    banter.report(others[0]!, "emma");
+    expect(banter.reported).toEqual([{ line: line!, seatIds: ["emma", "jack"] }]);
+    expect(banter.movedOwnSongUp()!.line).toBe(line!);
+    expect([banter.keep(line!), banter.keep(line!)]).toEqual([true, false]);
+    wait(COOLDOWN_MS);
+    expect(banter.movedOwnSongUp()!.line).toBe(line!);
+    banter.report(line!, "emma");
+    banter.retire(line!);
+    expect(banter.reported).toEqual([]);
+  });
+
+  test("are listed without a real name or any gaps", () => {
+    for (const line of Object.values(LINES).flat()) expect(exampleOf(line)).not.toMatch(/\{|(^|[.?!] )(someone|yesterday)/);
   });
 });
 

@@ -1,5 +1,6 @@
 import { Activity } from "./activity";
 import { Banter, type BanterLine } from "./banter";
+import type { BanterDecision } from "./banter-api";
 import { describeResult, Polls, type CreateResult, type PollInput } from "./polls";
 import { OpenQuizzes, type OpenQuizCreateResult, type OpenQuizInput } from "./open-quiz";
 import { describeWinner, Quizzes, type QuizCreateResult, type QuizInput, type QuizView } from "./quiz";
@@ -167,6 +168,7 @@ export class App {
       shoutOuts: this.settings.shoutOuts,
       banterOn: this.settings.banter,
       guestBanterOn: this.settings.guestBanter,
+      banterReview: { reports: this.banter.reported.map(({ seatIds }) => seatIds.length), retired: this.banter.retired.length },
       queueOrder: this.settings.queueOrder,
       lyricsOn: this.settings.lyrics,
       guestPolls: this.settings.guestPolls,
@@ -523,8 +525,40 @@ export class App {
 
   postBanter(line: BanterLine | null): void {
     if (line === null) return;
-    this.chat.postBanter(line.text, line.about);
+    this.chat.postBanter(line);
     this.publishChat();
+  }
+
+  /** A guest didn't get this banter; the host decides what happens to it. False when it isn't banter that can be reported. */
+  reportBanter(messageId: string, seatId: string): boolean {
+    const line = this.#banterLineOf(messageId);
+    if (line === undefined) return false;
+    this.banter.report(line, seatId);
+    this.publishRoom();
+    return true;
+  }
+
+  /** The host didn't get it, so there's nothing to review. */
+  retireBanterMessage(messageId: string): boolean {
+    const line = this.#banterLineOf(messageId);
+    return line !== undefined && this.decideOnBanter(line, "retire");
+  }
+
+  /** False when that no longer applies, such as keeping a line nobody reported. */
+  decideOnBanter(line: string, decision: BanterDecision): boolean {
+    if (decision === "keep") {
+      if (!this.banter.keep(line)) return false;
+    } else if (decision === "retire") this.banter.retire(line);
+    else if (!this.banter.bringBack(line)) return false;
+    this.chat.setLineRetired(line, decision === "retire");
+    this.publishChat();
+    this.publishRoom();
+    return true;
+  }
+
+  // Undefined for anything else in chat, and for banter too old to say which line it was.
+  #banterLineOf(messageId: string): string | undefined {
+    return this.chat.messages.find(({ id }) => id === messageId)?.line;
   }
 
   /** Someone just wrote in chat. */
@@ -641,6 +675,7 @@ export class App {
       quizzes: this.quizzes.toSnapshot(),
       openQuizzes: this.openQuizzes.toSnapshot(),
       activity: this.activity.toSnapshot(),
+      banterReview: this.banter.toSnapshot(),
       cohosts: this.cohosts.toSnapshot(),
       hosts: this.hosts.toSnapshot(),
       rememberedDevices: this.rememberedDevices.toSnapshot(),
@@ -661,6 +696,7 @@ export class App {
     this.quizzes.restore(snapshot.quizzes);
     this.openQuizzes.restore(snapshot.openQuizzes);
     this.activity.restore(snapshot.activity);
+    this.banter.restore(snapshot.banterReview);
     this.#scheduleOpenQuiz();
     this.cohosts.restore(snapshot.cohosts);
     this.hosts.restore(snapshot.hosts);

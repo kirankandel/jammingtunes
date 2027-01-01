@@ -142,7 +142,7 @@
         <div class="rail-tabs" id="rail-tabs" role="tablist" aria-label="Room">
           <button class="rail-tab" type="button" role="tab" id="tab-join" aria-controls="panel-join" aria-selected="true">Join</button>
           <button class="rail-tab" type="button" role="tab" id="tab-people" aria-controls="panel-people" aria-selected="false" tabindex="-1">People <span class="rail-tab-count" id="people-tab-count"></span></button>
-          <button class="rail-tab" type="button" role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1">Settings</button>
+          <button class="rail-tab" type="button" role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1">Settings<span class="side-badge" id="banter-review-badge" hidden></span></button>
         </div>
         <div class="rail-panel" role="tabpanel" id="panel-join" aria-labelledby="tab-join">
           <div class="join-block">
@@ -235,6 +235,15 @@
                 <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
               </button>
               <p class="upnext-note" id="banter-note">A line in chat and on the video when someone asks for it: skipping song after song, loving their own, bombing a quiz. Small things get at most one a minute; a song voted off or a quiz always gets one.</p>
+              <div class="banter-review" id="reported-lines" hidden>
+                <p>Guests didn't get these. Retire them?</p>
+                <ul></ul>
+              </div>
+              <details class="banter-review" id="retired-lines" hidden>
+                <summary></summary>
+                <ul></ul>
+              </details>
+              <p class="upnext-note" id="banter-review-status" role="status" hidden></p>
             </details>
             <details class="fold" data-fold="polls" open>
               <summary class="section-label"><span>Polls and quizzes</span></summary>

@@ -1,4 +1,5 @@
 import type { App } from "../app";
+import { handleReportBanter } from "../banter-api";
 import { handlePostMessage } from "../chat-api";
 import { handleNextQuestion, handleStartPoll, handleVote } from "../poll-api";
 import { handleMe } from "../http";
@@ -22,6 +23,7 @@ const SAVED_TO_QUEUE_PATH = /^\/api\/saved\/([\w-]+)\/to-queue$/;
 const TRACK_TO_SAVED_PATH = /^\/api\/queue\/([\w-]+)\/to-saved$/;
 const POLL_VOTE_PATH = /^\/api\/poll\/([\w-]+)\/vote$/;
 const POLL_NEXT_PATH = /^\/api\/poll\/([\w-]+)\/next$/;
+const BANTER_REPORT_PATH = /^\/api\/banter\/([\w-]+)\/report$/;
 const JOIN_FIRST = () => Response.json({ error: "Join the session first." }, { status: 401 });
 
 // What counts as taking part, when banter compares someone's day with their last one.
@@ -82,6 +84,12 @@ async function answer(context: RequestContext): Promise<Response | null> {
   if (pathname === "/api/chat" && request.method === "POST") {
     if (!session) return JOIN_FIRST();
     return handlePostMessage(request, { seatId: session.seatId, name: session.name }, app.chat, app.onChatted);
+  }
+
+  const banterId = BANTER_REPORT_PATH.exec(pathname)?.[1];
+  if (banterId && request.method === "POST") {
+    if (!session) return JOIN_FIRST();
+    return handleReportBanter(banterId, session.seatId, app);
   }
 
   if (pathname === "/api/ask" && request.method === "POST") {

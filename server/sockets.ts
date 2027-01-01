@@ -40,6 +40,9 @@ export interface RoomState {
   shoutOuts: boolean;
   banterOn: boolean;
   guestBanterOn: boolean;
+  // For each banter line waiting for the host, how many didn't get it; and how many lines are retired.
+  // The deck fetches the lines themselves when this changes.
+  banterReview: { reports: number[]; retired: number };
   queueOrder: QueueOrder;
   lyricsOn: boolean;
   guestPolls: boolean;

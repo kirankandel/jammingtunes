@@ -1,3 +1,4 @@
+import { handleBanterReview, handleDecideOnBanter, handleRetireBanter } from "../banter-api";
 import { handlePostMessage, handleRemoveMessage } from "../chat-api";
 import { handleClosePoll, handleNextQuestion, handleStartPoll, handleVote } from "../poll-api";
 import { handleCreateInvite, handleRevokeInvite, listInviteViews } from "../host-api";
@@ -21,6 +22,7 @@ const HOST_BAN_PATH = /^\/api\/host\/bans\/([\w-]+)$/;
 const HOST_TRACK_PATH = /^\/api\/host\/queue\/([\w-]+)$/;
 const HOST_ASK_PATH = /^\/api\/host\/asks\/([a-z]+)$/;
 const HOST_CHAT_MESSAGE_PATH = /^\/api\/host\/chat\/([\w-]+)$/;
+const HOST_BANTER_RETIRE_PATH = /^\/api\/host\/banter\/([\w-]+)\/retire$/;
 const HOST_COHOST_PATH = /^\/api\/host\/cohosts\/([\w-]+)$/;
 const HOST_HOSTS_PATH = /^\/api\/host\/hosts\/([\w-]+)$/;
 const CONTROL_ACTIONS = new Set(["pause", "resume", "skip", "volume"]);
@@ -125,6 +127,10 @@ export function hostRoutes(context: RequestContext): Promise<Response> | Respons
   if (messageId && method === "DELETE") {
     return handleRemoveMessage(messageId, app.chat, app.publishChat);
   }
+  if (pathname === "/api/host/banter" && method === "GET") return handleBanterReview(app);
+  if (pathname === "/api/host/banter" && method === "POST") return handleDecideOnBanter(request, app);
+  const banterId = HOST_BANTER_RETIRE_PATH.exec(pathname)?.[1];
+  if (banterId && method === "POST") return handleRetireBanter(banterId, app);
   if (pathname === "/api/host/react" && method === "POST") {
     return handleReaction(app, request, HOST_IDENTITY.seatId, HOST_IDENTITY.name);
   }

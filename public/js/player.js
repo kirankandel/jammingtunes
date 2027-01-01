@@ -8,6 +8,7 @@ import { attachPositionMoves, positionInput } from "./move-position.js";
 import { attachSwapButtons, swapButton } from "./swap-button.js";
 import { attachTabs } from "./tabs.js";
 import { attachTvMode } from "./tv-mode.js";
+import { attachBanterReview } from "./banter-review.js";
 import { attachChat, isEmojiOnly, knownPeople, nameTone, shoutOutParts } from "./chat.js";
 import { attachPolls } from "./polls.js";
 import { attachPollScreen } from "./poll-screen.js";
@@ -351,6 +352,7 @@ function applyRoom(next) {
   ui.shoutOutsToggle.setAttribute("aria-checked", String(room.shoutOuts));
   ui.banterToggle.setAttribute("aria-checked", String(room.banterOn));
   ui.guestBanterToggle.setAttribute("aria-checked", String(room.guestBanterOn));
+  renderBanterReview(room.banterReview);
   renderQueueOrder(room.queueOrder ?? "fair");
   ui.lyricsToggle.setAttribute("aria-checked", String(room.lyricsOn));
   ui.guestPollsToggle.setAttribute("aria-checked", String(room.guestPolls));
@@ -1211,6 +1213,8 @@ function applyPolls(list) {
   $("poll-start").hidden = !polls.canAsk();
 }
 
+const renderBanterReview = attachBanterReview({ reported: $("reported-lines"), retired: $("retired-lines"), status: $("banter-review-status"), badge: $("banter-review-badge") });
+
 const renderChat = attachChat({
   list: $("chat-list"),
   empty: $("chat-empty"),
@@ -1220,6 +1224,8 @@ const renderChat = attachChat({
   postUrl: "/api/host/chat",
   mySeatId: () => HOST_SEAT_ID,
   deleteUrl: (id) => `/api/host/chat/${encodeURIComponent(id)}`,
+  didntGetUrl: (id) => `/api/host/banter/${encodeURIComponent(id)}/retire`,
+  didntGetLabel: "Retire",
   people: () => room?.online ?? [],
   renderPoll: (message) => polls.renderPollMessage(message),
 });

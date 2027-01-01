@@ -1,6 +1,7 @@
 // The room's chat. Messages are short, plain text and disappear after a few hours, so the log
 // stays small enough to send whole to everyone whenever it changes.
 import { randomUUID } from "node:crypto";
+import type { BanterLine } from "./banter";
 
 export const MAX_MESSAGE_LENGTH = 300;
 export const MESSAGE_LIFETIME_MS = 8 * 60 * 60_000;
@@ -18,6 +19,9 @@ export interface ChatMessage {
   // "banter" is a line teasing the host or a guest.
   kind?: "shout-out" | "banter" | "poll" | "quiz" | "poll-result";
   pollId?: string;
+  // Banter only: the line as written, and whether someone has retired it since.
+  line?: string;
+  isRetired?: boolean;
 }
 
 export type PostResult = { ok: true; message: ChatMessage } | { ok: false; reason: "empty" | "too-long" | "too-fast" };
@@ -58,9 +62,14 @@ export class ChatLog {
   }
 
   // Under the guest it's about, so it goes with their messages if they're blocked.
-  postBanter(text: string, about: { seatId: string; name: string } | null): ChatMessage {
+  postBanter({ text, line, about }: BanterLine): ChatMessage {
     const { seatId, name } = about ?? { seatId: "host", name: "Host" };
-    return this.#announce({ seatId, name, text, kind: "banter" });
+    return this.#announce({ seatId, name, text, line, kind: "banter" });
+  }
+
+  /** Marks every message that used this line, so nobody is asked about it twice. */
+  setLineRetired(line: string, isRetired: boolean): void {
+    this.#messages = this.#messages.map((message) => (message.line === line ? { ...message, isRetired } : message));
   }
 
   // A poll's place in the conversation; its options and votes travel separately, per person.

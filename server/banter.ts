@@ -40,7 +40,14 @@ export interface Person {
 /** What to post, and the guest it's about; null when it's about the host. */
 export interface BanterLine {
   text: string;
+  // As written in banter-lines.ts, so this line can be retired.
+  line: string;
   about: Person | null;
+}
+
+export interface BanterReviewSnapshot {
+  retired: string[];
+  reported: { line: string; seatIds: string[] }[];
 }
 
 export interface EndedSong {
@@ -75,6 +82,10 @@ export class Banter {
   #lastLineAt: number | null = null;
   // Lines still to use before any of that kind comes round again.
   readonly #unused = new Map<Occasion, string[]>();
+  // Lines guests didn't get, with the seats that said so. They stay in use until the host decides.
+  readonly #reports = new Map<string, Set<string>>();
+  // Lines the host retired; they never come back unless the host wants them to.
+  readonly #retired = new Set<string>();
   readonly #mayTease: (who: "host" | "guests") => boolean;
   readonly #now: () => number;
 
@@ -172,6 +183,47 @@ export class Banter {
     return this.#teaseGuest(kind, person, { before: isYesterday ? "yesterday" : "last time" });
   }
 
+  get retired(): readonly string[] {
+    return [...this.#retired];
+  }
+
+  /** For the host to decide on. */
+  get reported(): { line: string; seatIds: string[] }[] {
+    return [...this.#reports].map(([line, seatIds]) => ({ line, seatIds: [...seatIds] }));
+  }
+
+  /** A guest didn't get it. Saying so twice counts once. */
+  report(line: string, seatId: string): void {
+    if (this.#retired.has(line)) return;
+    this.#reports.set(line, (this.#reports.get(line) ?? new Set()).add(seatId));
+  }
+
+  /** The host looked at a reported line and it's fine. */
+  keep(line: string): boolean {
+    return this.#reports.delete(line);
+  }
+
+  retire(line: string): void {
+    this.#reports.delete(line);
+    this.#retired.add(line);
+  }
+
+  bringBack(line: string): boolean {
+    return this.#retired.delete(line);
+  }
+
+  toSnapshot(): BanterReviewSnapshot {
+    return { retired: [...this.#retired], reported: this.reported };
+  }
+
+  /** An update may have reworded a line, which makes it a new one. */
+  restore(snapshot: BanterReviewSnapshot | undefined): void {
+    const current = new Set(Object.values(LINES).flat());
+    for (const line of snapshot?.retired ?? []) if (current.has(line)) this.#retired.add(line);
+    for (const { line, seatIds } of snapshot?.reported ?? []) if (current.has(line)) this.#reports.set(line, new Set(seatIds));
+  }
+
+  // The reports and what was retired outlast the session: a line that's hard to get stays hard to get.
   clear(): void {
     this.#skips = [];
     this.#pauses = [];
@@ -256,13 +308,17 @@ export class Banter {
   }
 
   #teaseHost(occasion: HostOccasion | AnyoneOccasion, details: Record<string, string> = {}): BanterLine | null {
-    return this.#mayTease("host") && this.#isTimeFor(occasion) ? { text: capitalise(this.#write(occasion, { ...details, name: "the host" })), about: null } : null;
+    if (!this.#mayTease("host") || !this.#isTimeFor(occasion)) return null;
+    const line = this.#pickLine(occasion);
+    return line === null ? null : { text: fillIn(line, { ...details, name: "the host" }), line, about: null };
   }
 
   #teaseGuest(occasion: GuestOccasion | AnyoneOccasion, person: Person, details: Record<string, string> = {}): BanterLine | null {
     if (!this.#mayTease("guests") || !this.#isTimeFor(occasion, person)) return null;
+    const line = this.#pickLine(occasion);
+    if (line === null) return null;
     this.#guestTeasedAt.set(person.seatId, this.#now());
-    return { text: capitalise(this.#write(occasion, { ...details, name: person.name })), about: { seatId: person.seatId, name: person.name } };
+    return { text: fillIn(line, { ...details, name: person.name }), line, about: { seatId: person.seatId, name: person.name } };
   }
 
   #isTimeFor(occasion: Occasion, guest?: Person): boolean {
@@ -273,19 +329,31 @@ export class Banter {
     return this.#lastLineAt === null || now - this.#lastLineAt >= COOLDOWN_MS;
   }
 
-  #write(occasion: Occasion, details: Record<string, string>): string {
-    this.#lastLineAt = this.#now();
-    const unused = this.#unused.get(occasion) ?? [];
-    if (unused.length === 0) unused.push(...LINES[occasion]);
+  /** Null once every line of that kind has been retired. */
+  #pickLine(occasion: Occasion): string | null {
+    const isInUse = (line: string) => !this.#retired.has(line);
+    let unused = (this.#unused.get(occasion) ?? []).filter(isInUse);
+    if (unused.length === 0) unused = LINES[occasion].filter(isInUse);
     const [line] = unused.splice(Math.floor(Math.random() * unused.length), 1);
     this.#unused.set(occasion, unused);
-    return line!.replace(/\{(\w+)\}/g, (_, detail: string) => details[detail] ?? "");
+    if (line === undefined) return null;
+    this.#lastLineAt = this.#now();
+    return line;
   }
 }
 
-/** "the host", "yesterday" and "last time" may start any sentence in a line. */
+/** How a line reads when it isn't about anyone in particular, for the host's review. */
+export function exampleOf(line: string): string {
+  return fillIn(line, { name: "someone", loves: "5", seconds: "12", wish: "louder", before: "yesterday" });
+}
+
+function fillIn(line: string, details: Record<string, string>): string {
+  return capitalise(line.replace(/\{(\w+)\}/g, (_, detail: string) => details[detail] ?? ""));
+}
+
+/** These may start any sentence in a line. */
 function capitalise(text: string): string {
-  return text.replace(/(^|[.?!] )(the host|yesterday|last time)/g, (_, start: string, words: string) => start + words[0]!.toUpperCase() + words.slice(1));
+  return text.replace(/(^|[.?!] )(the host|someone|yesterday|last time)/g, (_, start: string, words: string) => start + words[0]!.toUpperCase() + words.slice(1));
 }
 
 function isShouted(text: string): boolean {

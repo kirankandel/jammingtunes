@@ -273,6 +273,11 @@ check("a shout-out is a line about Emma, not a message from her", (await ph.ev(`
 const banterText = (page: typeof ph) => page.ev(`[...document.querySelectorAll("#chat-list .chat-item.is-banter .chat-text")].map(i=>i.textContent).join(" | ")`);
 const banterLines = (await banterText(ph)).split(" | ");
 check("Emma gets teased, never twice with the same line, and the phone and the deck agree", banterLines.some((line: string) => /Emma/.test(line)) && new Set(banterLines).size === banterLines.length && (await banterText(deck)) === banterLines.join(" | "), banterLines.join(" | "));
+await ph.ev(`document.querySelector(".chat-didnt-get").click()`); await Bun.sleep(600);
+const reviewBadge = () => deck.ev(`(()=>{const b=document.getElementById("banter-review-badge"); return b.hidden ? "none" : b.textContent})()`);
+check("a line Emma didn't get goes to the host, and stays in use", (await ph.ev(`document.querySelector(".chat-banter-note")?.textContent`)) === "Sent to the host" && (await reviewBadge()) === "1" && /1 person didn't get it/.test(await deck.ev(`document.getElementById("reported-lines").textContent`)));
+await deck.ev(`[...document.querySelectorAll("#reported-lines button")].find(b=>b.textContent==="Keep").click()`); await Bun.sleep(600);
+check("keeping it clears the host's list without retiring it", (await reviewBadge()) === "none" && (await deck.ev(`document.getElementById("reported-lines").hidden && document.getElementById("retired-lines").hidden`)) === true);
 const emmaOnlineSeat = (jackRoom.online as any[]).find((p) => p.name === "Emma")?.seatId;
 check("the room carries Emma's badges", JSON.stringify(jackRoom.badges?.[emmaOnlineSeat]) === JSON.stringify(["on-fire", "crowd-favourite"]), JSON.stringify(jackRoom.badges));
 const phoneBadges = () => ph.ev(`[...document.querySelectorAll("#online-list .badge")].map(b=>b.getAttribute("aria-label")).join()`);

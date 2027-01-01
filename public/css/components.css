@@ -729,6 +729,20 @@
   font-style: normal;
 }
 
+/* Upright, so it doesn't read as part of the joke. The tap area reaches past the text without spreading the lines. */
+.chat-didnt-get,
+.chat-banter-note {
+  margin-left: auto;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--ink-soft);
+}
+
+.chat-didnt-get {
+  margin-block: calc(-1 * var(--space-3));
+  padding-inline: var(--space-1);
+}
+
 /* Shout-out badges after a name: sized to the text around them. */
 .badge {
   display: inline-flex;
@@ -1571,20 +1585,6 @@
   display: none;
 }
 
-/* Folds a section of a wide page: a handle in the gap beside an open side, the whole strip once folded.
-   Each page shows it at the width where it has sides, and places it over the side's column. */
-.side-fold {
-  --fold-gap: var(--space-6);
-  position: relative;
-  display: none;
-  place-items: center;
-  align-self: center;
-  width: 24px;
-  height: 64px;
-  margin-inline: calc((var(--fold-gap) + 24px) / -2);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-pill);
 /* "Paste a whole quiz", and what it read. */
 .quiz-paste {
   margin-top: var(--space-3);
@@ -1674,6 +1674,20 @@
   color: var(--signal);
 }
 
+/* Folds a section of a wide page: a handle in the gap beside an open side, the whole strip once folded.
+   Each page shows it at the width where it has sides, and places it over the side's column. */
+.side-fold {
+  --fold-gap: var(--space-6);
+  position: relative;
+  display: none;
+  place-items: center;
+  align-self: center;
+  width: 24px;
+  height: 64px;
+  margin-inline: calc((var(--fold-gap) + 24px) / -2);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--ink-soft);
   font: inherit;

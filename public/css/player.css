@@ -457,6 +457,53 @@ a.button-primary:hover,
   margin-top: var(--space-3);
 }
 
+/* Banter lines to review, and the retired ones. */
+.banter-review > p {
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.banter-review > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--outline);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.banter-review ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.banter-review li {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--outline);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.banter-review small {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.banter-review-actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.banter-review-actions .text-button {
+  padding-inline: 0;
+}
+
 /* Its own row, then the actions under it. A full room scrolls here, not the whole page. */
 #panel-people .person-text {
   flex: 1 1 100%;

@@ -1,4 +1,5 @@
 import type { ActivityDay } from "./activity";
+import type { BanterReviewSnapshot } from "./banter";
 import type { ShoutOutsSnapshot } from "./shout-outs";
 import type { QueueOrder } from "./queue";
 import type { RememberedDevice } from "./remembered-devices";
@@ -65,6 +66,8 @@ export interface Snapshot {
   openQuizzes?: OpenQuizSnapshot[];
   // How much each guest did over the last week; missing in sessions saved before it was counted.
   activity?: ActivityDay[];
+  // Banter guests didn't get, and what the host retired; missing in sessions saved before that existed.
+  banterReview?: BanterReviewSnapshot;
 }
 
 // Per-user app data, not next to the program: a single-file executable may live somewhere

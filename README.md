@@ -119,6 +119,10 @@ Small things get at most one line a minute, and one every 5 minutes about the sa
 voted off, the host skipping one people loved, and a quiz score worth teasing always get one. Under
 **Banter** in the deck's settings, the host can turn off either kind.
 
+Guests can tap **Didn't get it** on a banter line in chat, which sends it to the host. Under **Banter**
+in the deck's settings, the host retires it, so it never comes back, or keeps it. Retired lines stay
+listed there and can be brought back.
+
 To compare days, JammingTunes keeps a count of how much each name did in each hour, for the last 5 days
 the room was open. It never keeps what they wrote or played for this. The days can be far apart, so a
 Monday compares with Friday, and a party with the one before.
@@ -151,10 +155,6 @@ anyone in the middle of it can finish. They see their score at the end, but who 
 answers stay hidden until the quiz closes. Polls, questions and a live quiz can run alongside it, and
 it's kept if the app restarts.
 
-**Start from** in the quiz form brings back any of the last 10 quizzes started on that device, to play
-again or change first. They're kept in that browser only.
-
-**Copy link** on any of them gives a link that opens the room there. It doesn't include the session
 **Paste a whole quiz** in the quiz form takes up to 10 questions at once, written in a notes app or by
 an AI. It lists each question with its right answer to check before you start. As text, put each
 question on its own line with its options below, and mark the right one with a star or an answer line:
@@ -184,6 +184,10 @@ JSON works too, and can set the times as well. `option` counts from 0, and `seco
 }
 ```
 
+**Start from** in the quiz form brings back any of the last 10 quizzes started on that device, to play
+again or change first. They're kept in that browser only.
+
+**Copy link** on any of them gives a link that opens the room there. It doesn't include the session
 code, so people who aren't in yet still join the usual way first.
 
 ## Who can join

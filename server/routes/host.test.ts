@@ -463,6 +463,35 @@ describe("banter about someone's own song", () => {
     }
   });
 
+  test("a guest who didn't get a line sends it to the host, who retires it, keeps it or brings it back", async () => {
+    await guestCall("/api/react", emma, { reaction: "love" });
+    const { id, line } = app.chat.messages.find(({ kind }) => kind === "banter")!;
+    const isRetired = () => app.chat.messages.find((message) => message.id === id)!.isRetired ?? false;
+    const decide = async (decision: string, session: Session | null = null) => (await call("POST", "/api/host/banter", session, { line, decision })).status;
+    const review = async () => (await call("GET", "/api/host/banter", null)).json() as Promise<{ reported: { line: string; example: string; people: number }[]; retired: { line: string }[] }>;
+
+    for (const session of [jack, jack, emma]) expect((await guestCall(`/api/banter/${id}/report`, session)).status).toBe(204);
+    expect((await guestCall("/api/banter/nothing/report", jack)).status).toBe(404);
+    expect([isRetired(), app.roomState().banterReview]).toEqual([false, { reports: [2], retired: 0 }]);
+    expect((await review()).reported).toMatchObject([{ line: line!, people: 2 }]);
+    expect((await review()).reported[0]!.example).toMatch(/someone/i);
+
+    expect(await decide("retire", jack)).toBe(403);
+    expect([await decide("keep"), isRetired(), (await review()).reported]).toEqual([204, false, []]);
+    expect(await decide("keep")).toBe(404);
+    expect([await decide("retire"), isRetired(), (await review()).retired.map((entry) => entry.line)]).toEqual([204, true, [line!]]);
+    expect([await decide("bring-back"), isRetired()]).toEqual([204, false]);
+    expect(await decide("explode")).toBe(400);
+  });
+
+  test("a line the host didn't get is retired straight away", async () => {
+    await guestCall("/api/react", emma, { reaction: "love" });
+    const { id, line } = app.chat.messages.find(({ kind }) => kind === "banter")!;
+    expect((await call("POST", `/api/host/banter/${id}/retire`, jack)).status).toBe(403);
+    expect((await call("POST", `/api/host/banter/${id}/retire`, null)).status).toBe(204);
+    expect(app.banter.retired).toEqual([line!]);
+  });
+
   test("taking part is counted, a refused request isn't", async () => {
     await guestCall("/api/react", jack, { reaction: "love" });
     await guestCall("/api/react", jack, { reaction: "nonsense" });

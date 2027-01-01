@@ -23,16 +23,22 @@ const FOLLOW_THRESHOLD_PX = 48;
  *   list: HTMLOListElement, empty: HTMLElement, form: HTMLFormElement, input: HTMLInputElement,
  *   status: HTMLElement, postUrl: string, mySeatId: () => string | null,
  *   deleteUrl?: (id: string) => string,
+ *   didntGetUrl: (id: string) => string,
+ *   didntGetLabel?: string,
  *   showNewMention?: boolean,
  *   isVisible?: () => boolean,
  * }} parts
  */
 // canDelete is checked on every render, for viewers whose power to delete comes and goes (co-hosts).
 // people: who is in the room now, for @mention suggestions and colours.
+// didntGetUrl: where a tap on a banter line goes: to the host for review or, for the host, to retire it.
 // showNewMention: on opening the page, bring the latest message that mentions you into view, once.
 // isVisible: whether the chat is on screen; until it is, that new mention waits.
-export function attachChat({ list, empty, form, input, status, postUrl, mySeatId, deleteUrl, canDelete = () => true, people = () => [], showNewMention = false, isVisible = () => true, renderPoll = null }) {
+export function attachChat({ list, empty, form, input, status, postUrl, mySeatId, deleteUrl, didntGetUrl, didntGetLabel = "Didn't get it", canDelete = () => true, people = () => [], showNewMention = false, isVisible = () => true, renderPoll = null }) {
   let mentionChecked = !showNewMention;
+  // Lines this page told the host about; the others in the room still have their say.
+  const reportedLines = new Set();
+  let latestMessages = [];
   attachMentionComplete({ input, people: () => people().filter((person) => person.seatId !== mySeatId()) });
 
   form.addEventListener("submit", (event) => {
@@ -83,6 +89,22 @@ export function attachChat({ list, empty, form, input, status, postUrl, mySeatId
     });
   }
 
+  list.addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-banter-id]");
+    if (!button) return;
+    button.disabled = true;
+    try {
+      const response = await fetch(didntGetUrl(button.dataset.banterId), { method: "POST" });
+      if (!response.ok) throw new Error(`"Didn't get it" failed with ${response.status}`);
+      reportedLines.add(latestMessages.find(({ id }) => id === button.dataset.banterId)?.line);
+      renderChat(latestMessages);
+    } catch (error) {
+      console.error(error);
+      button.disabled = false;
+      showStatus("That didn't go through. Try again.");
+    }
+  });
+
   function showStatus(text) {
     status.textContent = text;
     status.dataset.tone = "error";
@@ -90,7 +112,8 @@ export function attachChat({ list, empty, form, input, status, postUrl, mySeatId
   }
 
   /** @param {Array<{id: string, seatId: string, name: string, text: string, at: number}>} messages */
-  return function renderChat(messages) {
+  function renderChat(messages) {
+    latestMessages = messages;
     const following = list.scrollHeight - list.scrollTop - list.clientHeight < FOLLOW_THRESHOLD_PX;
     empty.hidden = messages.length > 0;
     list.hidden = messages.length === 0;
@@ -98,7 +121,7 @@ export function attachChat({ list, empty, form, input, status, postUrl, mySeatId
     const known = knownPeople(people(), messages);
     list.replaceChildren(
       ...messages.map((message) =>
-        (message.kind === "poll" || message.kind === "quiz") && renderPoll ? renderPoll(message) : renderMessage(message, message.seatId === mySeatId(), deletable, known, mySeatId()),
+        (message.kind === "poll" || message.kind === "quiz") && renderPoll ? renderPoll(message) : renderMessage(message, message.seatId === mySeatId(), deletable, known, mySeatId(), { reportedLines, didntGetLabel }),
       ),
     );
     if (following) list.scrollTop = list.scrollHeight;
@@ -107,7 +130,8 @@ export function attachChat({ list, empty, form, input, status, postUrl, mySeatId
       mentionChecked = true;
       showLatestMention(list);
     }
-  };
+  }
+  return renderChat;
 }
 
 const SEEN_MENTION_KEY = "jammingtunes.seen-mention";
@@ -174,7 +198,7 @@ export function shoutOutParts(message) {
   ];
 }
 
-function renderShoutOut(message) {
+function renderShoutOut(message, { reportedLines, didntGetLabel }) {
   const item = document.createElement("li");
   item.className = message.kind === "banter" ? "chat-item is-banter" : "chat-item is-shout-out";
   item.dataset.messageId = message.id;
@@ -186,12 +210,27 @@ function renderShoutOut(message) {
   const text = Object.assign(document.createElement("span"), { className: "chat-text" });
   text.append(...shoutOutParts(message));
   item.append(time, text);
+  // Banter from before lines could be retired doesn't say which line it was.
+  if (message.isRetired) item.append(banterNote("Won't come back"));
+  else if (reportedLines.has(message.line)) item.append(banterNote("Sent to the host"));
+  else if (message.line) item.append(didntGetButton(message, didntGetLabel));
   return item;
 }
 
-function renderMessage(message, mine, deletable, known, mySeatId) {
+function didntGetButton({ id, text }, label) {
+  const button = Object.assign(document.createElement("button"), { type: "button", className: "text-button chat-didnt-get", textContent: label });
+  button.dataset.banterId = id;
+  button.setAttribute("aria-label", `${label}: ${text}`);
+  return button;
+}
+
+function banterNote(textContent) {
+  return Object.assign(document.createElement("span"), { className: "chat-banter-note", textContent });
+}
+
+function renderMessage(message, mine, deletable, known, mySeatId, banter) {
   // A poll's result reads like any other room announcement.
-  if (["shout-out", "banter", "poll-result"].includes(message.kind)) return renderShoutOut(message);
+  if (["shout-out", "banter", "poll-result"].includes(message.kind)) return renderShoutOut(message, banter);
   const item = document.createElement("li");
   const parts = mentionParts(message.text, known);
   const text = Object.assign(document.createElement("span"), { className: "chat-text" });

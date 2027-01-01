@@ -246,6 +246,7 @@ const renderChat = attachChat({
   mySeatId: () => mySeatId,
   deleteUrl: (id) => `/api/host/chat/${encodeURIComponent(id)}`,
   canDelete: () => amCohost,
+  didntGetUrl: (id) => `/api/banter/${encodeURIComponent(id)}/report`,
   people: () => lastRoom?.online ?? [],
   // A link to a poll goes to the poll; a new mention waits for the next visit.
   showNewMention: !linkedPollId,
