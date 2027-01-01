@@ -1,4 +1,4 @@
-import { Banter } from "./banter";
+import { Banter, type BanterLine } from "./banter";
 import { describeResult, Polls, type CreateResult, type PollInput } from "./polls";
 import { OpenQuizzes, type OpenQuizCreateResult, type OpenQuizInput } from "./open-quiz";
 import { describeWinner, Quizzes, type QuizCreateResult, type QuizInput, type QuizView } from "./quiz";
@@ -55,7 +55,7 @@ export class App {
   readonly queue = new TrackQueue();
   readonly saved = new SavedForLater();
   readonly playback = new Playback(this.queue, Date.now, (videoId) => this.reactions.view(videoId).love.length);
-  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES, shoutOuts: true, banter: true, queueOrder: "fair", lyrics: true, guestPolls: false };
+  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES, shoutOuts: true, banter: true, guestBanter: true, queueOrder: "fair", lyrics: true, guestPolls: false };
   readonly devices = new DeviceNames(() => this.pushPeople());
   readonly joinRequests = new JoinRequests();
   readonly searchLimiter = new SearchLimiter();
@@ -64,7 +64,8 @@ export class App {
   readonly skipVotes = new SkipVotes();
   readonly chat = new ChatLog();
   readonly shoutOuts = new ShoutOuts();
-  readonly banter = new Banter();
+  // Nobody is teased in an empty room.
+  readonly banter = new Banter((who) => this.onlineGuestCount() > 0 && (who === "host" ? this.settings.banter : this.settings.guestBanter));
   readonly polls = new Polls();
   readonly quizzes = new Quizzes();
   readonly openQuizzes = new OpenQuizzes();
@@ -162,6 +163,7 @@ export class App {
       hosts: this.hosts.seats(),
       shoutOuts: this.settings.shoutOuts,
       banterOn: this.settings.banter,
+      guestBanterOn: this.settings.guestBanter,
       queueOrder: this.settings.queueOrder,
       lyricsOn: this.settings.lyrics,
       guestPolls: this.settings.guestPolls,
@@ -395,6 +397,7 @@ export class App {
   #announceQuizResult(quiz: Pick<QuizView, "id" | "standings" | "count">): void {
     this.chat.postPollResult(quiz.id, describeWinner(quiz));
     this.publishChat();
+    this.postBanter(this.banter.quizFinished(quiz.standings, (name) => this.sessions.listPeople().find((person) => person.name === name)));
   }
 
   #quizTimer: ReturnType<typeof setTimeout> | null = null;
@@ -496,13 +499,12 @@ export class App {
   // Called before the next song starts, so the current one is still the song that ended.
   #teaseForSong(song: PlayedTrack): void {
     const unplayable = this.playback.current?.status === "needs-host";
-    this.postBanter(this.banter.songEnded({ seatId: song.addedBy.seatId, loves: song.loves, listeners: this.onlineGuestCount() + 1, skippedBy: song.skippedBy, unplayable }));
+    this.postBanter(this.banter.songEnded({ ...song, listeners: this.onlineGuestCount() + 1, unplayable }));
   }
 
-  /** Posts a line teasing the host, unless it's null, they've switched banter off, or nobody's there to read it. */
-  postBanter(line: string | null): void {
-    if (line === null || !this.settings.banter || this.onlineGuestCount() === 0) return;
-    this.chat.postBanter(line);
+  postBanter(line: BanterLine | null): void {
+    if (line === null) return;
+    this.chat.postBanter(line.text, line.about);
     this.publishChat();
   }
 

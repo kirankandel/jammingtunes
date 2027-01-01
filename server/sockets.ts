@@ -39,6 +39,7 @@ export interface RoomState {
   hosts: string[];
   shoutOuts: boolean;
   banterOn: boolean;
+  guestBanterOn: boolean;
   queueOrder: QueueOrder;
   lyricsOn: boolean;
   guestPolls: boolean;

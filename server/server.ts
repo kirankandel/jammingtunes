@@ -13,7 +13,7 @@ import { serveStatic } from "./static";
 
 // What a deck on another device may send. The rest reports on the music, which only the host
 // machine's deck plays; pausing and volume go through /api/host/control.
-const REMOTE_DECK_COMMANDS = new Set(["skip", "done", "mode", "shared-qr", "song-limit", "shout-outs", "banter", "queue-order", "lyrics", "guest-polls"]);
+const REMOTE_DECK_COMMANDS = new Set(["skip", "done", "mode", "shared-qr", "song-limit", "shout-outs", "banter", "guest-banter", "queue-order", "lyrics", "guest-polls"]);
 
 const ROUTE_GROUPS: RouteGroup[] = [joinRoutes, hostRoutes, guestRoutes];
 
@@ -120,8 +120,8 @@ export function serveOn(app: App, port: number) {
           return;
         }
 
-        if (command.type === "banter") {
-          if (app.setSetting("banter", command.enabled)) app.publishRoom();
+        if (command.type === "banter" || command.type === "guest-banter") {
+          if (app.setSetting(command.type === "banter" ? "banter" : "guestBanter", command.enabled)) app.publishRoom();
           return;
         }
 

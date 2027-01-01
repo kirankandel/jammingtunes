@@ -219,5 +219,6 @@ async function askHost(app: App, request: Request, person: { seatId: string; nam
     return Response.json({ error: `You just asked. Try again in ${seconds} seconds.` }, { status: 429 });
   }
   app.pushAsks();
+  if (body.kind === "louder" || body.kind === "quieter") app.postBanter(app.banter.askedForVolume(person, body.kind));
   return Response.json({ message: ASK_SENT[body.kind] }, { status: 201 });
 }

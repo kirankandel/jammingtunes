@@ -15,7 +15,7 @@ export interface ChatMessage {
   at: number;
   // A room announcement about this person (seatId and name), not something they wrote; a poll
   // or quiz someone started (text is its question, or a quiz's length and how long it's open); or its result.
-  // "banter" is a line teasing the host.
+  // "banter" is a line teasing the host or a guest.
   kind?: "shout-out" | "banter" | "poll" | "quiz" | "poll-result";
   pollId?: string;
 }
@@ -57,8 +57,10 @@ export class ChatLog {
     return message;
   }
 
-  postBanter(text: string): ChatMessage {
-    return this.#announce({ seatId: "host", name: "Host", text, kind: "banter" });
+  // Under the guest it's about, so it goes with their messages if they're blocked.
+  postBanter(text: string, about: { seatId: string; name: string } | null): ChatMessage {
+    const { seatId, name } = about ?? { seatId: "host", name: "Host" };
+    return this.#announce({ seatId, name, text, kind: "banter" });
   }
 
   // A poll's place in the conversation; its options and votes travel separately, per person.

@@ -71,6 +71,7 @@ const ui = {
   qrToggle: $("qr-toggle"),
   shoutOutsToggle: $("shout-outs-toggle"),
   banterToggle: $("banter-toggle"),
+  guestBanterToggle: $("guest-banter-toggle"),
   lyricsToggle: $("lyrics-toggle"),
   guestPollsToggle: $("guest-polls-toggle"),
   queueOrderOptions: document.querySelectorAll("#queue-order [data-queue-order]"),
@@ -349,6 +350,7 @@ function applyRoom(next) {
   setBadges(room.badges ?? {});
   ui.shoutOutsToggle.setAttribute("aria-checked", String(room.shoutOuts));
   ui.banterToggle.setAttribute("aria-checked", String(room.banterOn));
+  ui.guestBanterToggle.setAttribute("aria-checked", String(room.guestBanterOn));
   renderQueueOrder(room.queueOrder ?? "fair");
   ui.lyricsToggle.setAttribute("aria-checked", String(room.lyricsOn));
   ui.guestPollsToggle.setAttribute("aria-checked", String(room.guestPolls));
@@ -1012,6 +1014,10 @@ ui.banterToggle.addEventListener("click", () => {
   send({ type: "banter", enabled: ui.banterToggle.getAttribute("aria-checked") !== "true" });
 });
 
+ui.guestBanterToggle.addEventListener("click", () => {
+  send({ type: "guest-banter", enabled: ui.guestBanterToggle.getAttribute("aria-checked") !== "true" });
+});
+
 ui.qrToggle.addEventListener("click", () => {
   send({ type: "shared-qr", enabled: ui.qrToggle.getAttribute("aria-checked") !== "true" });
 });
@@ -1232,7 +1238,7 @@ function applyChat(messages, { announce }) {
   seenMessageIds = new Set(messages.map((message) => message.id));
 }
 
-// The host's own messages don't, but banter about the host does. A poll has its own panel there.
+// The host's own messages don't, but banter does. A poll has its own panel there.
 function floatsOverVideo({ kind, seatId }) {
   return kind === "banter" || (seatId !== HOST_SEAT_ID && kind !== "poll" && kind !== "quiz");
 }
