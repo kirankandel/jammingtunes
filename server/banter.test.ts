@@ -4,7 +4,7 @@ import { Banter, COOLDOWN_MS, GUEST_COOLDOWN_MS, LINES } from "./banter";
 const MINUTE = 60_000;
 const emma = { seatId: "emma", name: "Emma" };
 const host = { seatId: "host", name: "Host" };
-const skipped = { videoId: "a", addedBy: emma, loves: 0, listeners: 4, skippedBy: "host", unplayable: false } as const;
+const skipped = { videoId: "a", addedBy: emma, loves: 0, listeners: 4, skippedBy: "host", unplayable: false, positionSeconds: 90 } as const;
 
 function room(mayTease: (who: "host" | "guests") => boolean = () => true) {
   let now = 1_000_000;
@@ -28,9 +28,9 @@ describe("banter about the host", () => {
     expect(room().banter.songEnded({ ...skipped, loves: 4 })!.text).toContain("4");
   });
 
-  test("leaves alone a co-host's skip, the host's own song, and one that wouldn't play", () => {
+  test("leaves alone a co-host's skip, and a song that wouldn't play", () => {
     const { banter } = room();
-    for (const song of [{ skippedBy: "co-host" }, { addedBy: host }, { unplayable: true }, { skippedBy: null }] as const) {
+    for (const song of [{ skippedBy: "co-host" }, { unplayable: true, addedBy: host }, { unplayable: true }, { skippedBy: null }] as const) {
       expect(banter.songEnded({ ...skipped, loves: 4, ...song })).toBeNull();
     }
   });
@@ -110,5 +110,44 @@ describe("banter about guests", () => {
     const { banter } = room((who) => who === "guests");
     expect(banter.movedOwnSongUp()).toBeNull();
     expect(banter.quizFinished([{ name: "Jack", points: 1 }, { name: "Emma", points: 0 }], () => emma)).not.toBeNull();
+  });
+});
+
+describe("banter about anyone", () => {
+  const jack = { seatId: "jack", name: "Jack" };
+  const lines = (about: typeof emma) => [
+    room().banter.reactedToOwnSong(about, "love"),
+    room().banter.reactedToOwnSong(about, "dislike"),
+    room().banter.skippedOwnSong(about),
+    room().banter.songEnded({ ...skipped, addedBy: about, skippedBy: "vote", positionSeconds: 18 }),
+    room().banter.chatted(about, ["jack", ...Array(5).fill(about.seatId)]),
+  ];
+
+  test("for their own song, a quick exit, or five messages in a row, by name", () => {
+    for (const line of lines(emma)) {
+      expect(line!.about).toEqual(emma);
+      expect(line!.text).toContain("Emma");
+      expect(line!.text).not.toMatch(/[{}]/);
+    }
+  });
+
+  test("the host is called the host, with a capital only where a sentence starts", () => {
+    for (const line of lines(host)) {
+      expect(line!.about).toBeNull();
+      expect(line!.text).toMatch(/the host/i);
+      expect(line!.text).not.toMatch(/(^|\. )the host|[a-z,:] The host/);
+    }
+  });
+
+  test("the host skipping their own song counts, and not as skipping someone else's", () => {
+    expect(room().banter.songEnded({ ...skipped, addedBy: host })!.text).toMatch(/host/);
+  });
+
+  test("other reactions, a song that played for a while, and a real conversation pass", () => {
+    const { banter } = room();
+    expect(banter.reactedToOwnSong(emma, "laugh")).toBeNull();
+    expect(banter.songEnded({ ...skipped, skippedBy: "vote", positionSeconds: 31 })).toBeNull();
+    expect(banter.chatted(emma, ["emma", "emma", jack.seatId, "emma", "emma"])).toBeNull();
+    expect(banter.chatted(emma, ["emma", "emma", "emma", "emma"])).toBeNull();
   });
 });

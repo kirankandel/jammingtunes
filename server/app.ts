@@ -498,8 +498,8 @@ export class App {
 
   // Called before the next song starts, so the current one is still the song that ended.
   #teaseForSong(song: PlayedTrack): void {
-    const unplayable = this.playback.current?.status === "needs-host";
-    this.postBanter(this.banter.songEnded({ ...song, listeners: this.onlineGuestCount() + 1, unplayable }));
+    const { status, positionSeconds = 0 } = this.playback.current ?? {};
+    this.postBanter(this.banter.songEnded({ ...song, listeners: this.onlineGuestCount() + 1, unplayable: status === "needs-host", positionSeconds }));
   }
 
   postBanter(line: BanterLine | null): void {
@@ -507,6 +507,14 @@ export class App {
     this.chat.postBanter(line.text, line.about);
     this.publishChat();
   }
+
+  /** Someone just wrote in chat. */
+  onChatted = (): void => {
+    this.publishChat();
+    const written = this.chat.messages.filter((message) => message.kind === undefined);
+    const latest = written.at(-1);
+    if (latest) this.postBanter(this.banter.chatted({ seatId: latest.seatId, name: latest.name }, written.map((message) => message.seatId)));
+  };
 
   // A pause someone else wanted isn't the host fiddling with the button.
   onPaused(): void {

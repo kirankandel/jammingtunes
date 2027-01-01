@@ -9,6 +9,7 @@ import { handleAddPlaylist, handlePreviewPlaylist } from "../playlist-api";
 import { handleBan, handleKick, handleRename, handleUnban } from "../people-api";
 import { BAD_MOVE_MESSAGE, handleAddTrack, handleHostRemoveTrack, handleMoveSaved, handleRemoveSaved, HOST_IDENTITY, readMoveTarget, swapResponse } from "../queue-api";
 import type { App } from "../app";
+import type { Session } from "../sessions";
 import type { RequestContext } from "./context";
 import { handleReaction } from "./guest";
 import { decideRequest } from "./join";
@@ -86,7 +87,7 @@ export function hostRoutes(context: RequestContext): Promise<Response> | Respons
     if (app.cohosts.remove(cohostSeat)) app.publishRoom();
     return new Response(null, { status: 204 });
   }
-  if (pathname === "/api/host/control" && method === "POST") return control(app, request, isHost ? "host" : "co-host");
+  if (pathname === "/api/host/control" && method === "POST") return control(app, request, isHost ? "host" : "co-host", session);
   if (pathname === "/api/host/song-limit" && method === "POST") return setSongLimit(app, request);
 
   const hostSeat = HOST_HOSTS_PATH.exec(pathname)?.[1];
@@ -118,7 +119,7 @@ export function hostRoutes(context: RequestContext): Promise<Response> | Respons
   if (pollCloseId && method === "POST") return handleClosePoll(pollCloseId, app);
 
   if (pathname === "/api/host/chat" && method === "POST") {
-    return handlePostMessage(request, HOST_IDENTITY, app.chat, app.publishChat);
+    return handlePostMessage(request, HOST_IDENTITY, app.chat, app.onChatted);
   }
   const messageId = HOST_CHAT_MESSAGE_PATH.exec(pathname)?.[1];
   if (messageId && method === "DELETE") {
@@ -234,7 +235,7 @@ function appointCohost(app: App, seatId: string): Response {
 
 // Playback lives in the deck's browser, so a co-host's pause or volume goes to the deck to carry out.
 // What plays next is decided here, so a skip happens here, and is recorded as theirs.
-async function control(app: App, request: Request, by: "host" | "co-host"): Promise<Response> {
+async function control(app: App, request: Request, by: "host" | "co-host", session: Session | null): Promise<Response> {
   const body = (await request.json().catch(() => null)) as { action?: unknown; volume?: unknown; trackId?: unknown } | null;
   const action = body?.action;
   if (typeof action !== "string" || !CONTROL_ACTIONS.has(action)) {
@@ -248,7 +249,9 @@ async function control(app: App, request: Request, by: "host" | "co-host"): Prom
   if (action === "skip" && typeof trackId !== "string") return Response.json({ error: "Say which song to skip." }, { status: 400 });
   if (!app.sockets.hasReadyPlayer) return Response.json({ error: "The deck isn't playing right now." }, { status: 409 });
   if (action === "skip") {
+    const track = app.playback.current?.track;
     if (!app.playback.finish(trackId as string, by)) return Response.json({ error: "That song has already ended." }, { status: 409 });
+    if (session && track && track.addedBy.seatId === session.seatId) app.postBanter(app.banter.skippedOwnSong(track.addedBy));
     app.onQueueChanged();
     return new Response(null, { status: 204 });
   }

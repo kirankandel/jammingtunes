@@ -1,6 +1,7 @@
-// Banter: now and then the room teases the host for overdoing it, and a guest for a song or a score.
+// Banter: now and then the room teases the host for overdoing it, or anyone for a song, a score or a monologue.
 // It's always about what they did, never who they are, and rare enough to stay funny.
 import type { SkippedBy } from "./playback";
+import type { Reaction } from "./reactions";
 import { isCrowdPleaser } from "./shout-outs";
 
 export const COOLDOWN_MS = 5 * 60_000;
@@ -12,13 +13,19 @@ const VOTED_OFF_IN_A_ROW = 2;
 const ASKS = { count: 3, withinMs: 10 * 60_000 };
 // Coming last in a smaller quiz is hardly news.
 const MIN_PLAYERS_FOR_LAST = 4;
+// A song voted off sooner than this barely played.
+const QUICK_EXIT_SECONDS = 30;
+export const MONOLOGUE_MESSAGES = 5;
 const HOST_SEAT_ID = "host";
 
 type HostOccasion = "skips" | "lovedSkip" | "queueJump" | "votedOff" | "pauses";
 type GuestOccasion = "guestVotedOff" | "comeback" | "asks" | "quizZero" | "quizLast";
+// Either of them: {name} is then the guest, or "the host".
+type AnyoneOccasion = "ownLove" | "ownSkip" | "ownDislike" | "quickExit" | "monologue";
+type Occasion = HostOccasion | GuestOccasion | AnyoneOccasion;
 
-// {loves} is how many people loved the song, {name} the guest, and {wish} "louder" or "quieter".
-export const LINES: Record<HostOccasion | GuestOccasion, readonly string[]> = {
+// {loves} is how many people loved the song, {name} whoever did it, {seconds} how long it played, and {wish} "louder" or "quieter".
+export const LINES: Record<Occasion, readonly string[]> = {
   skips: [
     "Three skips in ten minutes. Is this a party or an audition?",
     "The host has skipped three songs. The skip button would like a break.",
@@ -65,6 +72,28 @@ export const LINES: Record<HostOccasion | GuestOccasion, readonly string[]> = {
     "{name} came last, but looked confident doing it.",
     "Somebody has to come last. This time it was {name}.",
   ],
+  ownLove: [
+    "{name} loves this song. {name} also picked it.",
+    "A heart for this song, from {name}, who added it. Totally unbiased.",
+    "{name} has reviewed {name}'s taste. Five stars.",
+  ],
+  ownSkip: [
+    "{name} wants to skip {name}'s own song. Even {name} has limits.",
+    "{name} added it. {name} wants it gone. We all make mistakes.",
+    "Buyer's remorse: {name} is done with {name}'s own song.",
+  ],
+  ownDislike: [
+    "{name} gave their own song a thumbs-down. Honest, at least.",
+    "{name} added this, then disliked it. A journey in two taps.",
+  ],
+  quickExit: [
+    "{name}'s song lasted {seconds} seconds. Blink and you missed it.",
+    "{seconds} seconds. That's how long the room gave {name}'s song.",
+  ],
+  monologue: [
+    "Five in a row from {name}. Lovely chat they're having.",
+    "{name} has the floor. Nobody else seems to want it.",
+  ],
 };
 
 export interface Person {
@@ -86,6 +115,8 @@ export interface EndedSong {
   skippedBy: SkippedBy | null;
   // It couldn't play here, so skipping it was the only thing to do.
   unplayable: boolean;
+  // How far it had got.
+  positionSeconds: number;
 }
 
 /** Each method takes something that happened and returns the line to post, or null to say nothing. */
@@ -98,7 +129,7 @@ export class Banter {
   readonly #asks = new Map<string, number[]>();
   readonly #guestTeasedAt = new Map<string, number>();
   #lastLineAt: number | null = null;
-  readonly #lastLines = new Map<HostOccasion | GuestOccasion, string>();
+  readonly #lastLines = new Map<Occasion, string>();
   readonly #mayTease: (who: "host" | "guests") => boolean;
   readonly #now: () => number;
 
@@ -109,7 +140,8 @@ export class Banter {
 
   songEnded(song: EndedSong): BanterLine | null {
     if (song.addedBy.seatId !== HOST_SEAT_ID) return this.#hostSkipped(song) ?? this.#guestSongEnded(song);
-    return song.skippedBy === "vote" ? this.#teaseHost("votedOff") : null;
+    if (song.skippedBy === "vote") return this.#quickExit(song) ?? this.#teaseHost("votedOff");
+    return song.skippedBy === "host" && !song.unplayable ? this.skippedOwnSong(song.addedBy) : null;
   }
 
   movedOwnSongUp(): BanterLine | null {
@@ -122,6 +154,23 @@ export class Banter {
     const line = this.#teaseHost("pauses");
     if (line) this.#pauses = [];
     return line;
+  }
+
+  reactedToOwnSong(person: Person, reaction: Reaction): BanterLine | null {
+    if (reaction === "love") return this.#teaseAnyone("ownLove", person);
+    return reaction === "dislike" ? this.#teaseAnyone("ownDislike", person) : null;
+  }
+
+  /** They skipped it, or voted to. */
+  skippedOwnSong(person: Person): BanterLine | null {
+    return this.#teaseAnyone("ownSkip", person);
+  }
+
+  /** seatIds: who wrote each of the latest messages, oldest first. */
+  chatted(person: Person, seatIds: readonly string[]): BanterLine | null {
+    const latest = seatIds.slice(-MONOLOGUE_MESSAGES);
+    const isMonologue = latest.length === MONOLOGUE_MESSAGES && latest.every((seatId) => seatId === person.seatId);
+    return isMonologue ? this.#teaseAnyone("monologue", person) : null;
   }
 
   askedForVolume(person: Person, wish: "louder" | "quieter"): BanterLine | null {
@@ -161,7 +210,8 @@ export class Banter {
   }
 
   // Only the room's verdict counts: a song the host or a co-host skipped says nothing about its owner.
-  #guestSongEnded({ addedBy, videoId, skippedBy }: EndedSong): BanterLine | null {
+  #guestSongEnded(song: EndedSong): BanterLine | null {
+    const { addedBy, videoId, skippedBy } = song;
     if (skippedBy === null) this.#votedOffInARow.delete(addedBy.seatId);
     if (skippedBy !== "vote") return null;
     const inARow = (this.#votedOffInARow.get(addedBy.seatId) ?? 0) + 1;
@@ -170,7 +220,13 @@ export class Banter {
     const cameBack = songs.has(videoId);
     this.#votedOffSongs.set(addedBy.seatId, songs.add(videoId));
     if (cameBack) return this.#teaseGuest("comeback", addedBy);
-    return inARow === VOTED_OFF_IN_A_ROW ? this.#teaseGuest("guestVotedOff", addedBy) : null;
+    return (inARow === VOTED_OFF_IN_A_ROW ? this.#teaseGuest("guestVotedOff", addedBy) : null) ?? this.#quickExit(song);
+  }
+
+  #quickExit({ addedBy, positionSeconds }: EndedSong): BanterLine | null {
+    const seconds = Math.round(positionSeconds);
+    // Under a couple of seconds, the deck may not have reported yet.
+    return seconds > 1 && seconds <= QUICK_EXIT_SECONDS ? this.#teaseAnyone("quickExit", addedBy, { seconds: String(seconds) }) : null;
   }
 
   /** The times still within the window, and now. */
@@ -179,11 +235,15 @@ export class Banter {
     return [...times.filter((time) => now - time < withinMs), now];
   }
 
-  #teaseHost(occasion: HostOccasion, details: Record<string, string> = {}): BanterLine | null {
-    return this.#mayTease("host") && this.#isTimeForALine() ? { text: this.#write(occasion, details), about: null } : null;
+  #teaseAnyone(occasion: AnyoneOccasion, person: Person, details: Record<string, string> = {}): BanterLine | null {
+    return person.seatId === HOST_SEAT_ID ? this.#teaseHost(occasion, details) : this.#teaseGuest(occasion, person, details);
   }
 
-  #teaseGuest(occasion: GuestOccasion, person: Person, details: Record<string, string> = {}): BanterLine | null {
+  #teaseHost(occasion: HostOccasion | AnyoneOccasion, details: Record<string, string> = {}): BanterLine | null {
+    return this.#mayTease("host") && this.#isTimeForALine() ? { text: capitalise(this.#write(occasion, { ...details, name: "the host" })), about: null } : null;
+  }
+
+  #teaseGuest(occasion: GuestOccasion | AnyoneOccasion, person: Person, details: Record<string, string> = {}): BanterLine | null {
     const teasedAt = this.#guestTeasedAt.get(person.seatId);
     if (teasedAt !== undefined && this.#now() - teasedAt < GUEST_COOLDOWN_MS) return null;
     if (!this.#mayTease("guests") || !this.#isTimeForALine()) return null;
@@ -195,11 +255,16 @@ export class Banter {
     return this.#lastLineAt === null || this.#now() - this.#lastLineAt >= COOLDOWN_MS;
   }
 
-  #write(occasion: HostOccasion | GuestOccasion, details: Record<string, string>): string {
+  #write(occasion: Occasion, details: Record<string, string>): string {
     this.#lastLineAt = this.#now();
     const fresh = LINES[occasion].filter((line) => line !== this.#lastLines.get(occasion));
     const line = fresh[Math.floor(Math.random() * fresh.length)]!;
     this.#lastLines.set(occasion, line);
     return line.replace(/\{(\w+)\}/g, (_, detail: string) => details[detail] ?? "");
   }
+}
+
+/** "the host" may start any sentence in a line. */
+function capitalise(text: string): string {
+  return text.replace(/(^|\. )the host/g, "$1The host");
 }

@@ -407,3 +407,32 @@ describe("banter about the host", () => {
     expect(banterLines()).toBe(1);
   });
 });
+
+describe("banter about someone's own song", () => {
+  const lines = () => app.chat.messages.filter((message) => message.kind === "banter").map((message) => message.name);
+  const guestCall = async (path: string, session: Session, body?: unknown) => {
+    const { guestRoutes } = await import("./guest");
+    const request = new Request(`http://192.168.1.50:3000${path}`, { method: "POST", body: body ? JSON.stringify(body) : undefined });
+    return (await guestRoutes({ request, pathname: path, ip: session.ip, seatToken: undefined, session, app }))!;
+  };
+
+  beforeEach(() => {
+    app.onlineGuestCount = () => 2;
+    app.queue.add({ videoId: "dQw4w9WgXcQ", title: "Song", channel: "", embeddable: true }, { seatId: emma.seatId, name: "Emma" });
+    app.playback.startIfIdle();
+  });
+
+  test("only its owner is teased for loving it", async () => {
+    expect((await guestCall("/api/react", jack, { reaction: "love" })).status).toBe(204);
+    expect(lines()).toEqual([]);
+    expect((await guestCall("/api/react", emma, { reaction: "love" })).status).toBe(204);
+    expect(lines()).toEqual(["Emma"]);
+  });
+
+  test("or for voting to skip it", async () => {
+    await guestCall("/api/skip-vote", jack);
+    expect(lines()).toEqual([]);
+    await guestCall("/api/skip-vote", emma);
+    expect(lines()).toEqual(["Emma"]);
+  });
+});

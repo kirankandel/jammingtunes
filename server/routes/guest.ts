@@ -68,7 +68,7 @@ export async function guestRoutes(context: RequestContext): Promise<Response | n
 
   if (pathname === "/api/chat" && request.method === "POST") {
     if (!session) return JOIN_FIRST();
-    return handlePostMessage(request, { seatId: session.seatId, name: session.name }, app.chat, app.publishChat);
+    return handlePostMessage(request, { seatId: session.seatId, name: session.name }, app.chat, app.onChatted);
   }
 
   if (pathname === "/api/ask" && request.method === "POST") {
@@ -97,7 +97,7 @@ export async function guestRoutes(context: RequestContext): Promise<Response | n
 
   if (pathname === "/api/skip-vote" && request.method === "POST") {
     if (!session) return JOIN_FIRST();
-    return voteToSkip(app, session.seatId);
+    return voteToSkip(app, { seatId: session.seatId, name: session.name });
   }
 
   if (pathname.startsWith("/api/saved/")) {
@@ -180,14 +180,16 @@ export async function handleReaction(app: App, request: Request, seatId: string,
   // Repeating the reaction you already gave changes nothing, so nothing floats.
   if (!app.reactions.set(current.track.videoId, body.reaction, seatId)) return new Response(null, { status: 204 });
   app.sockets.sendToPlayer({ type: "reaction", reaction: body.reaction, name });
+  if (current.track.addedBy.seatId === seatId) app.postBanter(app.banter.reactedToOwnSong({ seatId, name }, body.reaction));
   app.publishRoom();
   return new Response(null, { status: 204 });
 }
 
-function voteToSkip(app: App, seatId: string): Response {
+function voteToSkip(app: App, person: { seatId: string; name: string }): Response {
   const current = app.playback.current;
   if (!current) return Response.json({ error: "Nothing is playing." }, { status: 409 });
-  app.skipVotes.vote(current.track.id, seatId);
+  app.skipVotes.vote(current.track.id, person.seatId);
+  if (current.track.addedBy.seatId === person.seatId) app.postBanter(app.banter.skippedOwnSong(person));
   const { count, needed } = app.skipVotes.view(current.track.id, app.sockets.onlineSeatIds());
   if (count >= needed) {
     app.playback.finish(current.track.id, "vote");
