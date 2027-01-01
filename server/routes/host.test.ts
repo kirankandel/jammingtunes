@@ -380,3 +380,30 @@ describe("people made hosts", () => {
     expect(app.hosts.seats()).toEqual([]);
   });
 });
+
+describe("banter about the host", () => {
+  const banterLines = () => app.chat.messages.filter((message) => message.kind === "banter").length;
+  const moveUp = async (session: Session | null) => {
+    app.queue.clear();
+    for (const [videoId, addedBy] of [["dQw4w9WgXcQ", { seatId: emma.seatId, name: "Emma" }], ["kJQP7kiw5Fk", { seatId: "host", name: "Host" }]] as const) {
+      app.queue.add({ videoId, title: videoId, channel: "", embeddable: true }, addedBy);
+    }
+    const mine = app.queue.tracks.find((track) => track.addedBy.seatId === "host")!;
+    return call("POST", `/api/host/queue/${mine.id}/move`, session, { direction: "up" });
+  };
+
+  test("moving their own song up gets the host teased, unless it's off or a co-host did it", async () => {
+    app.onlineGuestCount = () => 1;
+    app.settings.banter = false;
+    expect((await moveUp(null)).status).toBe(204);
+    expect(banterLines()).toBe(0);
+
+    app.settings.banter = true;
+    app.banter.clear();
+    await call("POST", `/api/host/cohosts/${emma.seatId}`, null);
+    expect((await moveUp(emma)).status).toBe(204);
+    expect(banterLines()).toBe(0);
+    expect((await moveUp(null)).status).toBe(204);
+    expect(banterLines()).toBe(1);
+  });
+});

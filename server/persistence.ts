@@ -25,6 +25,8 @@ export interface HostSettings {
   maxSongMinutes: number;
   // Streaks, crowd favourite and milestones in chat, with badges by names.
   shoutOuts: boolean;
+  // Lines in chat that tease the host for overdoing it.
+  banter: boolean;
   queueOrder: QueueOrder;
   // Look up the playing song's lyrics on lrclib.net, which sends it the song's title.
   lyrics: boolean;

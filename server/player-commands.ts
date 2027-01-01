@@ -11,6 +11,7 @@ export type PlayerCommand =
   | { type: "volume"; volume: number }
   | { type: "song-limit"; minutes: number }
   | { type: "shout-outs"; enabled: boolean }
+  | { type: "banter"; enabled: boolean }
   | { type: "queue-order"; order: QueueOrder }
   | { type: "lyrics"; enabled: boolean }
   | { type: "guest-polls"; enabled: boolean };
@@ -51,6 +52,10 @@ export function parsePlayerCommand(raw: string | Buffer): PlayerCommand | null {
     return typeof message.enabled === "boolean" ? { type: "shout-outs", enabled: message.enabled } : null;
   }
 
+  if (message.type === "banter") {
+    return typeof message.enabled === "boolean" ? { type: "banter", enabled: message.enabled } : null;
+  }
+
   if (message.type === "volume") {
     const { volume } = message;
     return typeof volume === "number" && Number.isInteger(volume) && volume >= 0 && volume <= 100
@@ -87,7 +92,7 @@ export function parsePlayerCommand(raw: string | Buffer): PlayerCommand | null {
 
 // Returns true when the room state changed and should be broadcast.
 export function applyPlayerCommand(
-  command: Exclude<PlayerCommand, { type: "ready" } | { type: "shared-qr" } | { type: "volume" } | { type: "song-limit" } | { type: "shout-outs" } | { type: "queue-order" } | { type: "lyrics" } | { type: "guest-polls" }>,
+  command: Exclude<PlayerCommand, { type: "ready" } | { type: "shared-qr" } | { type: "volume" } | { type: "song-limit" } | { type: "shout-outs" } | { type: "banter" } | { type: "queue-order" } | { type: "lyrics" } | { type: "guest-polls" }>,
   playback: Playback,
 ): boolean {
   switch (command.type) {

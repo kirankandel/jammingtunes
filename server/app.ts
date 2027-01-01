@@ -1,3 +1,4 @@
+import { Banter } from "./banter";
 import { describeResult, Polls, type CreateResult, type PollInput } from "./polls";
 import { OpenQuizzes, type OpenQuizCreateResult, type OpenQuizInput } from "./open-quiz";
 import { describeWinner, Quizzes, type QuizCreateResult, type QuizInput, type QuizView } from "./quiz";
@@ -31,6 +32,8 @@ import { SocketRegistry, type RoomState, type ServerMessage } from "./sockets";
 // Suspensions lift, join requests and chat messages expire on their own; whoever shows them is
 // refreshed when that happens.
 const EXPIRY_CHECK_MS = 15_000;
+// The deck reports a pause within a few seconds of being told to.
+const COHOST_PAUSE_MS = 10_000;
 
 export interface AppOptions {
   youtubeApiKey: string | null;
@@ -52,7 +55,7 @@ export class App {
   readonly queue = new TrackQueue();
   readonly saved = new SavedForLater();
   readonly playback = new Playback(this.queue, Date.now, (videoId) => this.reactions.view(videoId).love.length);
-  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES, shoutOuts: true, queueOrder: "fair", lyrics: true, guestPolls: false };
+  readonly settings: HostSettings = { sharedQr: true, volume: 80, maxSongMinutes: DEFAULT_MAX_SONG_MINUTES, shoutOuts: true, banter: true, queueOrder: "fair", lyrics: true, guestPolls: false };
   readonly devices = new DeviceNames(() => this.pushPeople());
   readonly joinRequests = new JoinRequests();
   readonly searchLimiter = new SearchLimiter();
@@ -61,6 +64,7 @@ export class App {
   readonly skipVotes = new SkipVotes();
   readonly chat = new ChatLog();
   readonly shoutOuts = new ShoutOuts();
+  readonly banter = new Banter();
   readonly polls = new Polls();
   readonly quizzes = new Quizzes();
   readonly openQuizzes = new OpenQuizzes();
@@ -89,7 +93,10 @@ export class App {
     this.playlists = new PlaylistReader({ apiKey: options.youtubeApiKey });
     this.#onNewSession = options.onNewSession;
     this.#onNetworkChange = options.onNetworkChange;
-    this.playback.onEnded(this.#celebrate);
+    this.playback.onEnded((song) => {
+      this.#celebrate(song);
+      this.#teaseForSong(song);
+    });
     this.resumed = this.#restore(this.snapshots.load());
     this.#lastListSizes = this.#listSizes();
   }
@@ -107,6 +114,7 @@ export class App {
     this.playback.clear();
     this.chat.clear();
     this.shoutOuts.clear();
+    this.banter.clear();
     this.polls.clear();
     this.quizzes.clear();
     this.#scheduleQuiz();
@@ -153,6 +161,7 @@ export class App {
       cohosts: this.cohosts.view(this.onlineGuestCount()),
       hosts: this.hosts.seats(),
       shoutOuts: this.settings.shoutOuts,
+      banterOn: this.settings.banter,
       queueOrder: this.settings.queueOrder,
       lyricsOn: this.settings.lyrics,
       guestPolls: this.settings.guestPolls,
@@ -483,6 +492,33 @@ export class App {
     for (const shoutOut of shoutOuts) this.chat.postShoutOut(shoutOut, describeShoutOut(shoutOut));
     this.publishChat();
   };
+
+  // Called before the next song starts, so the current one is still the song that ended.
+  #teaseForSong(song: PlayedTrack): void {
+    const unplayable = this.playback.current?.status === "needs-host";
+    this.postBanter(this.banter.songEnded({ seatId: song.addedBy.seatId, loves: song.loves, listeners: this.onlineGuestCount() + 1, skippedBy: song.skippedBy, unplayable }));
+  }
+
+  /** Posts a line teasing the host, unless it's null, they've switched banter off, or nobody's there to read it. */
+  postBanter(line: string | null): void {
+    if (line === null || !this.settings.banter || this.onlineGuestCount() === 0) return;
+    this.chat.postBanter(line);
+    this.publishChat();
+  }
+
+  // A pause someone else wanted isn't the host fiddling with the button.
+  onPaused(): void {
+    const wasAsked = this.asks.list().some((ask) => ask.kind === "pause");
+    const byCohost = Date.now() - this.#cohostPausedAt < COHOST_PAUSE_MS;
+    if (!wasAsked && !byCohost) this.postBanter(this.banter.paused());
+  }
+
+  #cohostPausedAt = 0;
+
+  /** A co-host's pause goes through the deck, which then reports it as its own. */
+  noteCohostPause(): void {
+    this.#cohostPausedAt = Date.now();
+  }
 
   onQueueChanged = (): void => {
     if (this.sockets.hasReadyPlayer) this.playback.startIfIdle();

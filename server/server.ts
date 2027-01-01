@@ -13,7 +13,7 @@ import { serveStatic } from "./static";
 
 // What a deck on another device may send. The rest reports on the music, which only the host
 // machine's deck plays; pausing and volume go through /api/host/control.
-const REMOTE_DECK_COMMANDS = new Set(["skip", "done", "mode", "shared-qr", "song-limit", "shout-outs", "queue-order", "lyrics", "guest-polls"]);
+const REMOTE_DECK_COMMANDS = new Set(["skip", "done", "mode", "shared-qr", "song-limit", "shout-outs", "banter", "queue-order", "lyrics", "guest-polls"]);
 
 const ROUTE_GROUPS: RouteGroup[] = [joinRoutes, hostRoutes, guestRoutes];
 
@@ -120,6 +120,11 @@ export function serveOn(app: App, port: number) {
           return;
         }
 
+        if (command.type === "banter") {
+          if (app.setSetting("banter", command.enabled)) app.publishRoom();
+          return;
+        }
+
         if (command.type === "song-limit") {
           if (app.setSetting("maxSongMinutes", command.minutes)) app.publishRoom();
           return;
@@ -140,6 +145,7 @@ export function serveOn(app: App, port: number) {
             // within moments of reaching it.
             if (app.playback.passedLimit(app.settings.maxSongMinutes * 60)) app.playback.finish(command.trackId);
             const now = app.playback.current;
+            if (before?.status === "playing" && now?.status === "paused" && now.track.id === before.track.id) app.onPaused();
             if (now && !changedBeyondPosition(before, now)) {
               app.sockets.broadcastProgress(now);
               app.saver.schedule();

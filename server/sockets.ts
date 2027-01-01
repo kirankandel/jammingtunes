@@ -38,6 +38,7 @@ export interface RoomState {
   // Seats the host made hosts.
   hosts: string[];
   shoutOuts: boolean;
+  banterOn: boolean;
   queueOrder: QueueOrder;
   lyricsOn: boolean;
   guestPolls: boolean;

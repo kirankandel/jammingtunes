@@ -106,6 +106,10 @@ The host can delete any message, and blocking someone removes theirs.
 Type **@** to mention someone: their name shows bold in their colour, and they see the message
 highlighted.
 
+Now and then the room teases the host, in chat and over the video: for skipping song after song, or
+one people loved, pausing again and again, moving their own song up, or having it voted off. It's at
+most one line every 5 minutes, and the **Banter** switch in the deck's settings turns it off.
+
 ## Quiz & polls
 
 **Ask the room** starts one of three things. The host and co-hosts always can, and guests can too if

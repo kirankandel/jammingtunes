@@ -176,7 +176,7 @@ export function shoutOutParts(message) {
 
 function renderShoutOut(message) {
   const item = document.createElement("li");
-  item.className = "chat-item is-shout-out";
+  item.className = message.kind === "banter" ? "chat-item is-banter" : "chat-item is-shout-out";
   item.dataset.messageId = message.id;
   const time = Object.assign(document.createElement("time"), {
     className: "chat-time",
@@ -191,7 +191,7 @@ function renderShoutOut(message) {
 
 function renderMessage(message, mine, deletable, known, mySeatId) {
   // A poll's result reads like any other room announcement.
-  if (message.kind === "shout-out" || message.kind === "poll-result") return renderShoutOut(message);
+  if (["shout-out", "banter", "poll-result"].includes(message.kind)) return renderShoutOut(message);
   const item = document.createElement("li");
   const parts = mentionParts(message.text, known);
   const text = Object.assign(document.createElement("span"), { className: "chat-text" });

@@ -70,6 +70,7 @@ const ui = {
   joinCopy: $("join-copy"),
   qrToggle: $("qr-toggle"),
   shoutOutsToggle: $("shout-outs-toggle"),
+  banterToggle: $("banter-toggle"),
   lyricsToggle: $("lyrics-toggle"),
   guestPollsToggle: $("guest-polls-toggle"),
   queueOrderOptions: document.querySelectorAll("#queue-order [data-queue-order]"),
@@ -347,6 +348,7 @@ function applyRoom(next) {
   setHosts(room.hosts ?? []);
   setBadges(room.badges ?? {});
   ui.shoutOutsToggle.setAttribute("aria-checked", String(room.shoutOuts));
+  ui.banterToggle.setAttribute("aria-checked", String(room.banterOn));
   renderQueueOrder(room.queueOrder ?? "fair");
   ui.lyricsToggle.setAttribute("aria-checked", String(room.lyricsOn));
   ui.guestPollsToggle.setAttribute("aria-checked", String(room.guestPolls));
@@ -1006,6 +1008,10 @@ ui.shoutOutsToggle.addEventListener("click", () => {
   send({ type: "shout-outs", enabled: ui.shoutOutsToggle.getAttribute("aria-checked") !== "true" });
 });
 
+ui.banterToggle.addEventListener("click", () => {
+  send({ type: "banter", enabled: ui.banterToggle.getAttribute("aria-checked") !== "true" });
+});
+
 ui.qrToggle.addEventListener("click", () => {
   send({ type: "shared-qr", enabled: ui.qrToggle.getAttribute("aria-checked") !== "true" });
 });
@@ -1220,16 +1226,20 @@ function applyChat(messages, { announce }) {
   renderChat(messages);
   if (announce) {
     for (const message of messages) {
-      // A poll shows on the video in its own panel, so its chat line doesn't float as well.
-      if (!seenMessageIds.has(message.id) && message.seatId !== HOST_SEAT_ID && message.kind !== "poll" && message.kind !== "quiz") showChatFloat(message);
+      if (!seenMessageIds.has(message.id) && floatsOverVideo(message)) showChatFloat(message);
     }
   }
   seenMessageIds = new Set(messages.map((message) => message.id));
 }
 
+// The host's own messages don't, but banter about the host does. A poll has its own panel there.
+function floatsOverVideo({ kind, seatId }) {
+  return kind === "banter" || (seatId !== HOST_SEAT_ID && kind !== "poll" && kind !== "quiz");
+}
+
 function showChatFloat(message) {
   const float = document.createElement("div");
-  if (message.kind === "shout-out") {
+  if (message.kind === "shout-out" || message.kind === "banter") {
     float.className = "chat-float is-shout-out";
     float.append(Object.assign(document.createElement("span"), { className: "chat-float-text" }));
     float.lastChild.append(...shoutOutParts(message));

@@ -15,7 +15,8 @@ export interface ChatMessage {
   at: number;
   // A room announcement about this person (seatId and name), not something they wrote; a poll
   // or quiz someone started (text is its question, or a quiz's length and how long it's open); or its result.
-  kind?: "shout-out" | "poll" | "quiz" | "poll-result";
+  // "banter" is a line teasing the host.
+  kind?: "shout-out" | "banter" | "poll" | "quiz" | "poll-result";
   pollId?: string;
 }
 
@@ -54,6 +55,10 @@ export class ChatLog {
     const message: ChatMessage = { id: randomUUID(), seatId: subject.seatId, name: subject.name, text, at: this.#now(), kind: "shout-out" };
     this.#messages = [...this.#messages, message].slice(-MAX_MESSAGES);
     return message;
+  }
+
+  postBanter(text: string): ChatMessage {
+    return this.#announce({ seatId: "host", name: "Host", text, kind: "banter" });
   }
 
   // A poll's place in the conversation; its options and votes travel separately, per person.

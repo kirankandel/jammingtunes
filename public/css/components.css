@@ -712,14 +712,16 @@
 }
 
 /* A room announcement: no author, set apart by a thin signal rule rather than a bubble. */
-.chat-item.is-shout-out {
+.chat-item.is-shout-out,
+.chat-item.is-banter {
   margin: var(--space-1) 0;
   padding-inline: var(--space-3) 0;
   border-left: 2px solid var(--signal);
   font-style: italic;
 }
 
-.chat-item.is-shout-out .chat-text {
+.chat-item.is-shout-out .chat-text,
+.chat-item.is-banter .chat-text {
   color: var(--ink-soft);
 }
 

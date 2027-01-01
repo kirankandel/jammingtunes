@@ -163,7 +163,7 @@ export function hostRoutes(context: RequestContext): Promise<Response> | Respons
   }
   const moveId = HOST_TRACK_MOVE_PATH.exec(pathname)?.[1];
   if (moveId && method === "POST") {
-    return moveTrack(app, request, moveId);
+    return moveTrack(app, request, moveId, isHost);
   }
   const unpinId = HOST_TRACK_UNPIN_PATH.exec(pathname)?.[1];
   if (unpinId && method === "POST") {
@@ -188,14 +188,18 @@ export function hostRoutes(context: RequestContext): Promise<Response> | Respons
   return Response.json({ error: "Unknown host action." }, { status: 404 });
 }
 
-async function moveTrack(app: App, request: Request, trackId: string): Promise<Response> {
+async function moveTrack(app: App, request: Request, trackId: string, isHost: boolean): Promise<Response> {
   const target = await readMoveTarget(request);
   if (!target) return Response.json({ error: BAD_MOVE_MESSAGE }, { status: 400 });
   const playingSeatId = app.playingSeatId();
+  const placeOf = () => app.queue.tracks.findIndex((track) => track.id === trackId);
+  const before = placeOf();
   const moved = "index" in target ? app.queue.moveTo(trackId, target.index, playingSeatId) : app.queue.move(trackId, target.direction, playingSeatId);
   if (!moved) {
     return Response.json({ error: "That song can't move that way." }, { status: 409 });
   }
+  const isHostsSong = app.queue.tracks.find((track) => track.id === trackId)?.addedBy.seatId === HOST_IDENTITY.seatId;
+  if (isHost && isHostsSong && placeOf() < before) app.postBanter(app.banter.movedOwnSongUp());
   app.publishRoom();
   return new Response(null, { status: 204 });
 }
@@ -248,6 +252,7 @@ async function control(app: App, request: Request, by: "host" | "co-host"): Prom
     app.onQueueChanged();
     return new Response(null, { status: 204 });
   }
+  if (action === "pause" && by === "co-host") app.noteCohostPause();
   app.sockets.sendToPlayer(
     action === "volume" ? { type: "control", action: "volume", volume: volume as number } : { type: "control", action: action as "pause" | "resume" },
   );

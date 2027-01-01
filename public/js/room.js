@@ -258,7 +258,7 @@ function showChat(messages) {
   const newestSeen = lastChat.at(-1)?.at ?? 0;
   // Shout-outs come with every few songs; a dot for each would soon mean nothing. A new poll puts
   // its dot on Quiz instead.
-  const hasNews = messages.some((message) => message.at > newestSeen && message.seatId !== mySeatId && !["shout-out", "poll", "quiz"].includes(message.kind));
+  const hasNews = messages.some((message) => message.at > newestSeen && message.seatId !== mySeatId && !["shout-out", "banter", "poll", "quiz"].includes(message.kind));
   lastChat = messages;
   renderChat(messages);
   // Opening the page isn't news, unless someone mentioned you while you were away.

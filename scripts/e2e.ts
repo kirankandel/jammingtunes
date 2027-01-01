@@ -270,6 +270,8 @@ const shoutOutText = (page: typeof ph) => page.ev(`[...document.querySelectorAll
 check("three loved songs put Emma on fire, in the phone's chat", /Emma is on fire: 3 crowd-pleasers in a row/.test(await shoutOutText(ph)), `${lovedSongs} loved`);
 check("the deck's chat shows the shout-out too", /Emma is on fire/.test(await shoutOutText(deck)));
 check("a shout-out is a line about Emma, not a message from her", (await ph.ev(`(()=>{const i=document.querySelector("#chat-list .chat-item.is-shout-out"); return [...i.children].map(c=>c.className).join() + "/" + i.querySelector(".chat-text .chat-name")?.textContent})()`)) === "chat-time,chat-text/Emma");
+const banterText = (page: typeof ph) => page.ev(`[...document.querySelectorAll("#chat-list .chat-item.is-banter .chat-text")].map(i=>i.textContent).join(" | ")`);
+check("skipping songs people loved gets the host teased once, on the phone and the deck", /2 people/.test(await banterText(ph)) && !(await banterText(ph)).includes(" | ") && (await banterText(deck)) === (await banterText(ph)), await banterText(ph));
 const emmaOnlineSeat = (jackRoom.online as any[]).find((p) => p.name === "Emma")?.seatId;
 check("the room carries Emma's badges", JSON.stringify(jackRoom.badges?.[emmaOnlineSeat]) === JSON.stringify(["on-fire", "crowd-favourite"]), JSON.stringify(jackRoom.badges));
 const phoneBadges = () => ph.ev(`[...document.querySelectorAll("#online-list .badge")].map(b=>b.getAttribute("aria-label")).join()`);
