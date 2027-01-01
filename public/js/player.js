@@ -1170,6 +1170,7 @@ const pollSection = attachPollSection({
   earlier: $("quiz-earlier"),
   earlierList: $("quiz-earlier-list"),
   empty: $("quiz-empty"),
+  onNext: polls.showNext,
   canClose: () => true,
   sharedScreen: true,
 });

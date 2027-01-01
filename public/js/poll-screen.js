@@ -69,7 +69,8 @@ export function attachPollScreen(layer) {
 
   function openQuizParts(quiz) {
     const note = line("poll-screen-note", `${quiz.finished} finished`);
-    if (quiz.closesAt !== null) note.append(" · ", countdown({ phase: "closing", endsAt: quiz.closesAt }));
+    if (quiz.closing) note.append(" · Last players finishing");
+    else if (quiz.closesAt !== null) note.append(" · ", countdown({ phase: "closing", endsAt: quiz.closesAt }));
     return [line("poll-screen-question", quiz.question), note];
   }
 

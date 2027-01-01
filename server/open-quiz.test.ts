@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { OpenQuizzes, type OpenQuizInput } from "./open-quiz";
+import { MOVING_ON_MS, OpenQuizzes, type OpenQuizInput } from "./open-quiz";
 import { CLOSED_POLL_LIFETIME_MS } from "./polls";
 import { describeWinner } from "./quiz";
 
@@ -41,6 +41,16 @@ describe("an open quiz", () => {
     expect(refused({ questions: [ask("One?", 0), ask(" ", 0)] })).toEqual({ ok: false, reason: "invalid-quiz-question", index: 1 });
     const { quizzes } = opened();
     expect(quizzes.create(emma, input)).toEqual({ ok: false, reason: "one-open" });
+  });
+
+  test("can close after as little as 10 or 15 minutes", () => {
+    for (const minutes of [10, 15]) {
+      const { quizzes, wait } = opened({ minutes });
+      wait(minutes * 60_000 - 1);
+      expect(quizzes.closeExpired()).toBeNull();
+      wait(1);
+      expect(quizzes.closeExpired()).toMatchObject({ closed: true });
+    }
   });
 
   test("each person has their own clock, which starts when they're shown a question", () => {
@@ -109,6 +119,36 @@ describe("an open quiz", () => {
     quizzes.showNext(id, emma, 1);
     quizzes.end(id);
     expect(view()).toMatchObject({ closed: true, current: null, points: 1 });
+  });
+
+  test("someone playing when time is up can finish, but nobody can start", () => {
+    const { quizzes, id, wait, view } = opened({ minutes: 10 });
+    wait(10 * 60_000 - 1_000);
+    quizzes.showNext(id, emma, 0);
+    wait(1_000);
+    expect(quizzes.closeExpired()).toBeNull();
+    expect(quizzes.showNext(id, jack, 0)).toBe("unavailable");
+    expect(view("jack")).toMatchObject({ closing: true, canVote: false });
+    expect(quizzes.answer(id, emma, 0, 0)).toBe("counted");
+    expect(quizzes.closeExpired()).toBeNull();
+    wait(1_000);
+    expect(quizzes.showNext(id, emma, 1)).toBe("counted");
+    expect(quizzes.answer(id, emma, 1, 1)).toBe("counted");
+    expect(quizzes.closeExpired()!.standings).toMatchObject([{ name: "Emma", points: 2 }]);
+  });
+
+  test("after time is up, it doesn't wait for someone who stopped between questions", () => {
+    const { quizzes, id, wait } = opened({ minutes: 10 });
+    wait(10 * 60_000 - 1_000);
+    quizzes.showNext(id, emma, 0);
+    wait(1_000);
+    expect(quizzes.nextChangeAt).toBe(1_000_000 + 10 * 60_000 + 14_000);
+    wait(14_000);
+    expect(quizzes.closeExpired()).toBeNull();
+    expect(quizzes.nextChangeAt).toBe(1_000_000 + 10 * 60_000 + 14_000 + MOVING_ON_MS);
+    wait(MOVING_ON_MS);
+    expect(quizzes.showNext(id, emma, 1)).toBe("unavailable");
+    expect(quizzes.closeExpired()).toMatchObject({ closed: true });
   });
 
   test("knows when it next changes by itself", () => {

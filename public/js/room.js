@@ -124,6 +124,7 @@ const pollSection = attachPollSection({
   earlier: document.getElementById("quiz-earlier"),
   earlierList: document.getElementById("quiz-earlier-list"),
   empty: document.getElementById("quiz-empty"),
+  onNext: polls.showNext,
   canClose: () => amCohost,
 });
 pollStart.addEventListener("click", () => polls.openForm());

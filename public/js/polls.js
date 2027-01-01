@@ -51,6 +51,12 @@ export function attachPolls({ startUrl, voteUrl, nextUrl, closeUrl, linkBase, my
   async function send(url, body, button) {
     if (button.ariaBusy === "true") return;
     button.ariaBusy = "true";
+    await post(url, body);
+    button.ariaBusy = null;
+  }
+
+  /** Whether it went through; if not, the person has been told why. */
+  async function post(url, body) {
     try {
       const response = await fetch(url, {
         method: "POST",
@@ -58,12 +64,17 @@ export function attachPolls({ startUrl, voteUrl, nextUrl, closeUrl, linkBase, my
         body: body ? JSON.stringify(body) : undefined,
       });
       if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "That didn't go through.");
+      return true;
     } catch (error) {
       console.error(error);
       onError(error instanceof Error ? error.message : "That didn't go through.");
-    } finally {
-      button.ariaBusy = null;
+      return false;
     }
+  }
+
+  /** Opens an open quiz's next question for this person. False if it didn't open. */
+  function showNext(quizId, question) {
+    return post(nextUrl(quizId), { question });
   }
 
   /** The chat item for a poll message; filled again whenever the poll changes. */
@@ -116,5 +127,5 @@ export function attachPolls({ startUrl, voteUrl, nextUrl, closeUrl, linkBase, my
     return [...polls.values()].every((poll) => poll.closed || poll.kind === "open-quiz");
   }
 
-  return { renderPollMessage, update, openForm, hasOpenPoll, canAsk };
+  return { renderPollMessage, update, showNext, openForm, hasOpenPoll, canAsk };
 }

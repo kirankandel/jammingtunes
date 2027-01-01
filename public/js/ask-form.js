@@ -1,6 +1,8 @@
 // The "Ask the room" form: a poll, a question with a right answer, or a quiz of several questions.
 // A quiz is written one question at a time in the same fields; the others wait in drafts.
 
+import { keepQuiz, labelFor, loadQuizzes } from "./kept-quizzes.js";
+
 // Mirrors server/polls.ts and server/quiz.ts; the server checks them again.
 const MAX_QUESTION_LENGTH = 120;
 const MAX_OPTION_LENGTH = 60;
@@ -29,6 +31,8 @@ const LIVE = "live";
 const UNTIL_CLOSED = "until-closed";
 const QUIZ_TIMINGS = [
   { label: "Live, all together", value: LIVE },
+  { label: "Within 10 minutes", value: "10" },
+  { label: "Within 15 minutes", value: "15" },
   { label: "Within 30 minutes", value: "30" },
   { label: "Within 1 hour", value: "60" },
   { label: "Within 2 hours", value: "120" },
@@ -54,6 +58,7 @@ export function attachAskForm(startUrl) {
   let form = null;
   return function openForm() {
     form ??= buildForm(startUrl);
+    form.refreshEarlier();
     form.dialog.showModal();
     form.question.focus();
   };
@@ -67,6 +72,7 @@ function buildForm(startUrl) {
   element.noValidate = true;
   const title = Object.assign(document.createElement("p"), { className: "invite-title app-dialog-title", id: "poll-dialog-title", textContent: "Ask the room" });
   const kinds = kindSwitch(showKind);
+  const earlier = choice("Start from", [], "");
   const steps = quizSteps({ onBack: () => goTo(at - 1), onNext: addOrGoNext, onRemove: removeDraft });
   const question = field("Question", { maxLength: MAX_QUESTION_LENGTH, placeholder: "" });
   const options = Array.from({ length: MAX_OPTIONS }, (_, i) => optionField(i));
@@ -82,12 +88,15 @@ function buildForm(startUrl) {
   const cancel = Object.assign(document.createElement("button"), { type: "button", className: "invite-button", textContent: "Cancel" });
   const submit = Object.assign(document.createElement("button"), { type: "submit", className: "invite-button invite-button-primary" });
   actions.append(cancel, submit);
-  element.append(title, kinds.group, steps.heading, question.label, ...options.map((option) => option.row), explanation.label, steps.buttons, duration.label, timing.label, questionTime.label, status, actions);
+  element.append(title, kinds.group, earlier.label, steps.heading, question.label, ...options.map((option) => option.row), explanation.label, steps.buttons, duration.label, timing.label, questionTime.label, status, actions);
   dialog.append(element);
   document.body.append(dialog);
 
   let drafts = [blankDraft()];
   let at = 0;
+  let keptQuizzes = [];
+  // What was being written before an earlier quiz was picked, to go back to.
+  let unfinished = null;
   showKind("poll");
 
   const isQuiz = () => element.dataset.kind === "quiz";
@@ -102,6 +111,7 @@ function buildForm(startUrl) {
     duration.label.hidden = kind === "quiz";
     timing.label.hidden = kind !== "quiz";
     questionTime.label.hidden = kind !== "quiz";
+    earlier.label.hidden = kind !== "quiz" || keptQuizzes.length === 0;
     steps.show(kind === "quiz", at, drafts.length);
     status.hidden = true;
   }
@@ -147,6 +157,29 @@ function buildForm(startUrl) {
     show(Math.min(at, drafts.length - 1));
   }
 
+  function refreshEarlier() {
+    // Reopened on a quiz that's still being written: leave it be.
+    if (earlier.select.value !== "") return;
+    keptQuizzes = loadQuizzes();
+    const names = [{ label: "A new quiz", value: "" }, ...keptQuizzes.map((quiz, index) => ({ label: labelFor(quiz), value: String(index) }))];
+    earlier.select.replaceChildren(...names.map(({ label, value }) => new Option(label, value)));
+    showKind(element.dataset.kind);
+  }
+
+  function startFrom(value) {
+    drafts[at] = readFields();
+    unfinished ??= drafts;
+    if (value === "") {
+      drafts = unfinished;
+      unfinished = null;
+    } else {
+      const quiz = keptQuizzes[Number(value)];
+      drafts = structuredClone(quiz.drafts);
+      questionTime.select.value = quiz.seconds;
+    }
+    show(0);
+  }
+
   function readRequest() {
     if (!isQuiz()) {
       const { right, ...asked } = readFields();
@@ -172,6 +205,8 @@ function buildForm(startUrl) {
     duration.select.value = DEFAULT_DURATION;
     timing.select.value = LIVE;
     questionTime.select.value = DEFAULT_QUESTION_TIME;
+    earlier.select.value = "";
+    unfinished = null;
     drafts = [blankDraft()];
     at = 0;
     showKind(element.dataset.kind);
@@ -180,6 +215,7 @@ function buildForm(startUrl) {
   timing.select.addEventListener("change", () => {
     questionTime.select.value = timing.select.value === LIVE ? DEFAULT_QUESTION_TIME : DEFAULT_OPEN_QUESTION_TIME;
   });
+  earlier.select.addEventListener("change", () => startFrom(earlier.select.value));
   cancel.addEventListener("click", () => dialog.close());
   // Enter would start the quiz while it's still being written.
   element.addEventListener("keydown", (event) => {
@@ -198,6 +234,7 @@ function buildForm(startUrl) {
         body: JSON.stringify(readRequest()),
       });
       if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? "That didn't start.");
+      if (isQuiz()) keepQuiz({ drafts, seconds: questionTime.select.value });
       reset();
       dialog.close();
     } catch (error) {
@@ -210,7 +247,7 @@ function buildForm(startUrl) {
       submit.disabled = false;
     }
   });
-  return { dialog, question: question.input };
+  return { dialog, question: question.input, refreshEarlier };
 }
 
 // A live quiz sends no minutes; null keeps an open one going until it's closed.

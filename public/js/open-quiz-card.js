@@ -5,23 +5,24 @@ import { cardActions, element, note, optionRow, verdict } from "./poll-card.js";
 import { progress, results } from "./quiz-card.js";
 import { countdown } from "./quiz-clock.js";
 
-/** @param {{ canClose: boolean, sharedScreen: boolean }} viewer */
-export function openQuizCard(quiz, { canClose, sharedScreen }) {
+/** @param {{ canClose: boolean, sharedScreen: boolean, movingOn: boolean }} viewer  movingOn: the next question is about to open by itself */
+export function openQuizCard(quiz, { canClose, sharedScreen, movingOn }) {
   const card = element("div", ["poll quiz-card", quiz.closed && "is-closed"]);
-  card.append(...parts(quiz, sharedScreen), cardActions(quiz, canClose ? "Close quiz" : null));
+  card.append(...parts(quiz, sharedScreen, movingOn), cardActions(quiz, canClose ? "Close quiz" : null));
   return card;
 }
 
-function parts(quiz, sharedScreen) {
+function parts(quiz, sharedScreen, movingOn) {
   if (quiz.closed) return [...results(quiz), answers(quiz)];
   if (quiz.isMine) return [title(quiz.question), note("You wrote this quiz, so you can't play it. The scores and answers show here when it closes."), facts(quiz)];
   if (quiz.current) return playing(quiz);
   if (quiz.isDone) return done(quiz);
-  return quiz.index === 0 ? ready(quiz, sharedScreen) : between(quiz);
+  if (quiz.closing && !quiz.canVote) return tooLate(quiz);
+  return quiz.index === 0 ? ready(quiz, sharedScreen) : between(quiz, movingOn);
 }
 
 function ready(quiz, sharedScreen) {
-  const rules = `You get ${quiz.seconds} seconds for each question, from when it shows, and one try. The answers stay hidden until the quiz closes.`;
+  const rules = `You get ${quiz.seconds} seconds for each question, from when it shows, and one try. The next one follows by itself. The answers stay hidden until the quiz closes.`;
   const start = nextButton(quiz, "Start");
   return [title(quiz.question), note(rules), ...(sharedScreen ? [note("The questions will show on this screen while you play.")] : []), start, facts(quiz)];
 }
@@ -37,13 +38,13 @@ function playing(quiz) {
   return [step(`Open quiz, question ${quiz.index + 1} of ${quiz.count}`), progress(quiz), title(quiz.current.question), list, left];
 }
 
-function between(quiz) {
+function between(quiz, movingOn) {
+  const next = movingOn ? [note("Next question coming up.")] : [note("The clock starts when you open the next question."), nextButton(quiz, "Next question")];
   return [
     step(`Open quiz, ${quiz.index} of ${quiz.count} done`),
     progress(quiz),
     title(quiz.ranOut ? "Time ran out" : "Answered"),
-    note("The clock starts when you open the next question, so take a break if you like."),
-    nextButton(quiz, "Next question"),
+    ...next,
     facts(quiz),
   ];
 }
@@ -68,11 +69,20 @@ function reviewed(quiz, { question, options, answer, answered, myVote }) {
   return part;
 }
 
+function tooLate(quiz) {
+  return [title("Time's up"), note("The last players are finishing. Who won and the answers show here next."), facts(quiz)];
+}
+
 function facts(quiz) {
   const line = element("p", ["poll-footer"]);
-  const state = quiz.closesAt === null ? element("span", [], "Open until the host closes it") : countdown({ phase: "closing", endsAt: quiz.closesAt });
-  line.append(element("span", [], `${quiz.finished} finished`), state);
+  line.append(element("span", [], `${quiz.finished} finished`), closingTime(quiz));
   return line;
+}
+
+function closingTime(quiz) {
+  if (quiz.closing) return element("span", [], "Last players finishing");
+  if (quiz.closesAt === null) return element("span", [], "Open until the host closes it");
+  return countdown({ phase: "closing", endsAt: quiz.closesAt });
 }
 
 // Says which question it's for, so a double tap can't skip one.

@@ -11,6 +11,8 @@ import { quizCard } from "./quiz-card.js";
 const LIGHTS_DOWN_MS = 1300;
 // Matches the fade in components.css.
 const LIGHTS_UP_MS = 700;
+// Between an open quiz's questions: long enough that a double tap can't answer the next one.
+const NEXT_QUESTION_MS = 1000;
 
 /**
  * @param {{
@@ -19,27 +21,59 @@ const LIGHTS_UP_MS = 700;
  *   earlierList: HTMLElement,
  *   empty: HTMLElement,
  *   canClose: () => boolean,
+ *   onNext: (quizId: string, question: number) => Promise<boolean>,
  *   sharedScreen?: boolean,
  * }} parts  earlier: wraps earlierList and its heading, hidden while there are none.
+ *   onNext: opens an open quiz's next question; false if that failed
  *   sharedScreen: the whole room may be looking, so an open question's answer stays hidden even once it's been answered here
  */
-export function attachPollSection({ openList, earlier, earlierList, empty, canClose, sharedScreen = false }) {
+export function attachPollSection({ openList, earlier, earlierList, empty, canClose, onNext, sharedScreen = false }) {
   const expanded = new Set();
+  let latest = [];
+  // Open quizzes with a question on this screen, and those about to show the next one.
+  const playing = new Set();
+  const movingOn = new Set();
   let lit = null;
 
   /** @param {any[]} polls  oldest first, as the server sends them */
   function update(polls) {
+    latest = polls;
+    for (const poll of polls) if (poll.kind === "open-quiz") followQuiz(poll);
     const refocus = rememberFocus();
     const open = polls.filter((poll) => !poll.closed);
     const closed = polls.filter((poll) => poll.closed).reverse();
     // Whoever was watching a quiz wants to see who won, not go looking for it.
     for (const poll of closed) if (poll.kind.endsWith("quiz") && openList.querySelector(`[data-key="${poll.id}"]`)) expanded.add(poll.id);
     const key = (poll) => poll.id;
-    renderKeyed(openList, open, { key, signature: (poll) => [poll, canClose()], render: openEntry });
+    renderKeyed(openList, open, { key, signature: (poll) => [poll, canClose(), movingOn.has(poll.id)], render: openEntry });
     renderKeyed(earlierList, closed, { key, signature: (poll) => poll, render: earlierEntry });
     earlier.hidden = closed.length === 0;
     empty.hidden = polls.length > 0;
     refocus();
+  }
+
+  // The next question opens by itself only for someone still watching: its clock starts when it
+  // shows, so a locked phone would lose every question left. They get a button instead.
+  function followQuiz(quiz) {
+    if (quiz.current) {
+      playing.add(quiz.id);
+      movingOn.delete(quiz.id);
+      return;
+    }
+    const wasPlaying = playing.delete(quiz.id);
+    if (wasPlaying && quiz.canVote && isWatched()) moveOn(quiz);
+  }
+
+  async function moveOn(quiz) {
+    movingOn.add(quiz.id);
+    await new Promise((resolve) => setTimeout(resolve, NEXT_QUESTION_MS));
+    if (isWatched() && (await onNext(quiz.id, quiz.index))) return;
+    movingOn.delete(quiz.id);
+    update(latest);
+  }
+
+  function isWatched() {
+    return !document.hidden && openList.checkVisibility();
   }
 
   function openEntry(poll) {
@@ -73,7 +107,7 @@ export function attachPollSection({ openList, earlier, earlierList, empty, canCl
   }
 
   function cardFor(poll) {
-    if (poll.kind === "open-quiz") return openQuizCard(poll, { canClose: canClose(), sharedScreen });
+    if (poll.kind === "open-quiz") return openQuizCard(poll, { canClose: canClose(), sharedScreen, movingOn: movingOn.has(poll.id) });
     if (poll.kind === "quiz") return quizCard(poll, { canClose: canClose() });
     return pollCard(sharedScreen && !poll.closed ? { ...poll, answer: null } : poll, { canClose: canClose() });
   }

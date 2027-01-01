@@ -126,11 +126,16 @@ shows to everyone at once when the time is up, or as soon as everyone online has
 wrote the quiz can't play it. The host or a co-host can end it early, and the points so far count.
 A live quiz that's still running when the app closes isn't kept.
 
-An **open quiz** stays open for 30 minutes, 1 hour, 2 hours, or until someone closes it. Each person
+An **open quiz** stays open for 10, 15 or 30 minutes, 1 or 2 hours, or until someone closes it. Each person
 starts when they like and gets one try. Their clock starts when a question shows on their screen, and
-they can take a break between questions. They see their score at the end, but who won and the right
+the next question follows by itself once they answer or run out of time. If they leave the quiz, it
+waits for them at the next question. When time is up nobody new can start, but
+anyone in the middle of it can finish. They see their score at the end, but who won and the right
 answers stay hidden until the quiz closes. Polls, questions and a live quiz can run alongside it, and
 it's kept if the app restarts.
+
+**Start from** in the quiz form brings back any of the last 10 quizzes started on that device, to play
+again or change first. They're kept in that browser only.
 
 **Copy link** on any of them gives a link that opens the room there. It doesn't include the session
 code, so people who aren't in yet still join the usual way first.

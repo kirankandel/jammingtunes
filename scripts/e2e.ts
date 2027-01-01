@@ -610,7 +610,7 @@ check("a quiz needs at least two questions", /at least 2 questions/.test(await d
 await formButton("Add another question"); await writeQuestion("Who sang Halo?", "Adele", "Beyoncé", 1);
 await formButton("Back");
 check("going back keeps what was written", (await formState()) === "Question 1 of 2 / Who sang Waterloo?", await formState());
-await deck.ev(`document.querySelectorAll(".poll-dialog select")[2].value="10"`);
+await deck.ev(`document.querySelectorAll(".poll-dialog select")[3].value="10"`);
 await formButton("Start quiz"); await Bun.sleep(600);
 const quizPhase = () => ph.ev(`document.querySelector("#quiz-open .quiz-card")?.innerText.replace(/\\s+/g," ") ?? ""`);
 check("the phone and the video count down to the quiz", /Starts in \d/.test(await quizPhase()) && /Starts in \d/.test(await deck.ev(`document.getElementById("poll-screen").innerText`)), await quizPhase());
@@ -633,18 +633,18 @@ check("the video and chat say who won", /Emma wins with 2 of 2/.test(await deck.
 await deck.ev(`document.getElementById("poll-start").click(); document.querySelector('.poll-kinds [data-kind="quiz"]').click()`);
 await writeQuestion("Who sang Waterloo?", "ABBA", "Queen", 0);
 await formButton("Add another question"); await writeQuestion("Who sang Halo?", "Adele", "Beyoncé", 1);
-check("choosing an open quiz suggests 15 seconds a question", (await deck.ev(`(()=>{const [, timing, seconds]=document.querySelectorAll(".poll-dialog select"); timing.value="60"; timing.dispatchEvent(new Event("change")); return seconds.value})()`)) === "15");
+check("choosing an open quiz suggests 15 seconds a question", (await deck.ev(`(()=>{const [, , timing, seconds]=document.querySelectorAll(".poll-dialog select"); timing.value="60"; timing.dispatchEvent(new Event("change")); return seconds.value})()`)) === "15");
 await formButton("Start quiz"); await Bun.sleep(600);
 const openQuizId = await ph.ev(`document.querySelector("#quiz-open button[data-poll-next]")?.dataset.pollNext`);
 check("an open quiz waits for each person to start it", Boolean(openQuizId) && /Closes in 1 h/.test(await quizPhase()) && !/Waterloo/.test(await quizPhase()), await quizPhase());
 check("its link and chat line say how long it's open", /started a quiz, 2 questions, open for 1 hour/.test(await ph.ev(`document.getElementById("chat-list").textContent`)));
-const nextQuestion = () => ph.ev(`document.querySelector("#quiz-open button[data-poll-next]").click()`);
-await nextQuestion(); await Bun.sleep(500);
+await ph.ev(`document.querySelector("#quiz-open button[data-poll-next]").click()`); await Bun.sleep(500);
 check("starting shows the first question on that phone only", /Waterloo/.test(await quizPhase()) && /1\d seconds left/.test(await quizPhase()) && !/Waterloo/.test(await deck.ev(`document.getElementById("poll-screen").innerText + document.getElementById("quiz-open").innerText`)), await quizPhase());
 await ph.ev(`document.querySelector('#quiz-open button[data-option="0"]').click()`); await Bun.sleep(500);
-check("an answer isn't marked, and the next question waits", /Answered/.test(await quizPhase()) && (await ph.ev(`document.querySelector("#quiz-open .is-right, #quiz-open .is-wrong")`)) === null && !/Halo/.test(await quizPhase()), await quizPhase());
+check("an answer isn't marked, and the next question is announced without a button", /Answered.*Next question coming up/.test(await quizPhase()) && (await ph.ev(`document.querySelector("#quiz-open .is-right, #quiz-open .is-wrong")`)) === null && !/Halo/.test(await quizPhase()) && (await ph.ev(`document.querySelector("#quiz-open button[data-poll-next]")`)) === null, await quizPhase());
+check("the next question opens by itself", await waitFor(ph, `/Halo/.test(document.getElementById("quiz-open").innerText)`, 5), await quizPhase());
 // Long enough that a clock restarted by the reload would show clearly more.
-await nextQuestion(); await Bun.sleep(3400);
+await Bun.sleep(3400);
 await ph.cdp("Page.reload"); await Bun.sleep(2500); await openView("quiz");
 check("reloading doesn't restart the question's clock", /Halo/.test(await quizPhase()) && /(^|\D)(\d|10) seconds left/.test(await quizPhase()), await quizPhase());
 await ph.ev(`document.querySelector('#quiz-open button[data-option="1"]').click()`); await Bun.sleep(500);
@@ -658,6 +658,15 @@ await host("POST", `/api/host/poll/${(await alongside.json()).poll.id}/close`);
 check("then the video goes back to a small card with how many have finished", await waitFor(deck, `document.querySelector("#poll-screen.is-small")?.innerText.includes("1 finished") ?? false`), await deck.ev(`document.getElementById("poll-screen").innerText`));
 await host("POST", `/api/host/poll/${openQuizId}/close`); await Bun.sleep(600);
 check("closing it shows who won, and the answers", /Emma wins with 2 of 2/.test(await deck.ev(`document.getElementById("poll-screen").innerText`)) && (await ph.ev(`document.querySelectorAll("#quiz-earlier-list .quiz-review .is-right").length`)) === 2);
+
+await deck.ev(`document.getElementById("poll-start").click()`);
+const startFrom = `document.querySelector(".poll-dialog select")`;
+check("a quiz can be played again, and is listed once", (await deck.ev(`[${startFrom}.checkVisibility(), ...[...${startFrom}.options].map(o=>o.text)].join()`)) === "true,A new quiz,Who sang Waterloo? (2 questions)", await deck.ev(`${startFrom}.innerText`));
+await deck.ev(`${startFrom}.value="0"; ${startFrom}.dispatchEvent(new Event("change"))`);
+check("picking it fills in its questions and right answers", (await formState()) === "Question 1 of 2 / Who sang Waterloo?" && (await deck.ev(`document.querySelector(".poll-dialog input[type=radio]").checked`)) === true, await formState());
+await deck.ev(`${startFrom}.value=""; ${startFrom}.dispatchEvent(new Event("change"))`);
+check("going back to a new quiz clears them", (await formState()) === "Question 1 of 1 / ", await formState());
+await formButton("Cancel");
 
 // --- TV mode and tabs --------------------------------------------------------------------------
 await deck.ev(`document.getElementById("tv-toggle").click()`); await Bun.sleep(400);
