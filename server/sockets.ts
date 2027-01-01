@@ -152,6 +152,11 @@ export class SocketRegistry {
     return this.#player !== null && this.#playerReady;
   }
 
+  /** Whether a deck on the host machine is open, playing the music. */
+  get hasPlayer(): boolean {
+    return this.#player !== null;
+  }
+
   isActivePlayer(socket: Socket): boolean {
     return socket === this.#player;
   }

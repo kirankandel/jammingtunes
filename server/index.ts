@@ -15,6 +15,7 @@ const PORT_ATTEMPTS = 10;
 
 const app = new App({
   youtubeApiKey: process.env.JT_YOUTUBE_API_KEY?.trim() || null,
+  allowHostAsGuest: process.env.JT_ALLOW_HOST_AS_GUEST === "1",
   onNewSession: (accessCode) => printBanner(app.port, accessCode, false),
   onNetworkChange: (urls) =>
     console.log(urls.length ? `\n  Network changed. Guests now join at ${urls.join(", ")}\n` : "\n  Network lost: guests can't reach this machine until it reconnects.\n"),
@@ -65,7 +66,7 @@ function printBanner(activePort: number, accessCode: string, resumedSession: boo
     console.log(`  Guests join at http://${address}:${activePort}   (${interfaceName})`);
   }
   if (addresses.length === 0) {
-    console.log("  No network connection found — only this machine can join.");
+    console.log("  No network connection found — guests can't join until this machine is on one.");
   }
   console.log("");
 }

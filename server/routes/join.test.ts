@@ -12,6 +12,7 @@ const { joinRoutes } = await import("./join");
 afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
 
 const EMMA_IP = "192.168.1.50";
+const HOST_IP = "127.0.0.1";
 let app: InstanceType<typeof App>;
 
 async function call(method: string, path: string, { ip = EMMA_IP, cookie = "", body }: { ip?: string; cookie?: string; body?: unknown } = {}) {
@@ -113,5 +114,33 @@ describe("remembered devices and invite-only", () => {
     const refused = await call("POST", "/api/rejoin", { cookie: device });
     expect(refused.status).toBe(409);
     expect((await refused.json()).reason).toBe("invite-only");
+  });
+});
+
+describe("the host's computer", () => {
+  test("can't join with the shared code or a personal invite", async () => {
+    const invite = app.sessions.createInvite("Emma");
+    if (!invite.ok) throw new Error("Couldn't invite Emma");
+    for (const code of [app.sessions.accessCode, invite.invite.code]) {
+      const response = await call("POST", "/api/join", { ip: HOST_IP, body: { code, name: "Jack" } });
+      expect(response.status).toBe(403);
+      expect((await response.json()).reason).toBe("host-machine");
+    }
+    expect(app.sessions.listPeople()).toEqual([]);
+    expect(app.joinRequests.list()).toEqual([]);
+  });
+
+  test("can't come back as someone it joined as before", async () => {
+    const device = await emmaJoins();
+    app.startNewSession();
+    expect((await call("POST", "/api/rejoin", { ip: HOST_IP, cookie: device })).status).toBe(403);
+    expect(app.sessions.listPeople()).toEqual([]);
+  });
+
+  test("can join when that's allowed for testing", async () => {
+    app = new App({ youtubeApiKey: null, allowHostAsGuest: true, onNewSession: () => {}, onNetworkChange: () => {} });
+    app.settings.sharedQr = true;
+    const response = await call("POST", "/api/join", { ip: HOST_IP, body: { code: app.sessions.accessCode, name: "Jack" } });
+    expect(response.status).toBe(202);
   });
 });

@@ -32,9 +32,10 @@ export async function guestRoutes(context: RequestContext): Promise<Response | n
     return handleMe(session, seatToken);
   }
 
-  // The deck asks before opening on another device.
+  // The deck asks before opening: on another device, whether it may; on the host machine, whether one already is.
   if (pathname === "/api/hosting" && request.method === "GET") {
-    return Response.json({ isHost: actsAsHost(context), isSeated: session !== null });
+    const isHost = actsAsHost(context);
+    return Response.json({ isHost, isSeated: session !== null, deckOpen: isHost && app.sockets.hasPlayer });
   }
 
   // The shared session QR. Guests only get it while the host allows sharing; the host

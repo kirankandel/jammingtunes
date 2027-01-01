@@ -173,8 +173,9 @@ see names only, not guests' devices or addresses, and personal invites stay with
 
 ## Hosting from another device
 
-On the computer that runs JammingTunes, the host deck just opens. To host from a phone or another
-laptop as well, or to let someone else host:
+On the computer that runs JammingTunes, the host deck just opens. That computer is only
+ever the host: it can't also join as a guest, and its join page leads to the deck. To host from a
+phone or another laptop as well, or to let someone else host:
 
 1. They join the room as usual.
 2. Press **Make host** by their name in the deck's People list.
@@ -204,6 +205,9 @@ bun run e2e          # host deck and a guest phone in headless Chrome
 bun run build        # executable for this computer, in dist/
 bun run build:all    # all five platforms
 ```
+
+The host's computer can't join as a guest. To try the guest pages on it while developing, start with
+`JT_ALLOW_HOST_AS_GUEST=1 bun run dev`; `smoke` and `e2e` set this themselves.
 
 `smoke` and `e2e` need a network connection, because songs come from YouTube. `e2e` also needs
 Google Chrome; set `CHROME` to its path if it isn't in the usual place.

@@ -127,6 +127,10 @@ let guestAddress = location.origin;
 // Whose deck this is when it isn't the host machine's; from the server's welcome.
 let mySeatId = null;
 let blockedGoTo = location.href;
+// Opens the deck here even though another tab has it.
+const TAKE_OVER_URL = "/player.html?here";
+// After a reload, the server may take a moment to notice that this tab's last connection closed.
+const DECK_RECHECK_MS = 400;
 
 // --- Server connection -----------------------------------------------------
 
@@ -190,7 +194,7 @@ function connect() {
     } else if (message.type === "kicked" && message.reason === "hosting-ended") {
       showNotHost("You're no longer a host.");
     } else if (message.type === "kicked") {
-      showBlocked("Deck moved", "The deck is open in another tab.", "Only one tab can be the speaker. Use this one instead?", "Use this tab");
+      showBlocked("Deck moved", "The deck is open in another tab.", "Only one tab can be the speaker. Use this one instead?", "Use this tab", TAKE_OVER_URL);
     }
   });
 
@@ -225,6 +229,27 @@ async function hostingState() {
   const response = await fetch("/api/hosting");
   if (!response.ok) throw new Error(`Checking who's a host failed with ${response.status}`);
   return response.json();
+}
+
+// Connecting takes the music from any other tab, so ask first when there is one.
+async function openSpeakerDeck() {
+  const takesOver = new URLSearchParams(location.search).has("here");
+  if (takesOver) history.replaceState(null, "", location.pathname);
+  else if (await isOpenElsewhere()) {
+    return showBlocked("Already open", "The deck is open in another tab.", "Only one tab can play the music. Move it here?", "Use this tab", TAKE_OVER_URL);
+  }
+  openDeck();
+}
+
+async function isOpenElsewhere() {
+  try {
+    if (!(await hostingState()).deckOpen) return false;
+    await new Promise((resolve) => setTimeout(resolve, DECK_RECHECK_MS));
+    return (await hostingState()).deckOpen;
+  } catch (error) {
+    console.warn("Couldn't check for another deck, so opening this one:", error);
+    return false;
+  }
 }
 
 async function openRemoteDeck() {
@@ -1010,7 +1035,7 @@ function openDeck() {
 
 if (IS_SPEAKER) {
   loadYouTubeApi();
-  openDeck();
+  openSpeakerDeck();
 } else {
   document.body.dataset.remote = "true";
   // The browser may keep this page, still connected, for its Back button. Everyone would go on

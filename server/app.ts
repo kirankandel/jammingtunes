@@ -34,6 +34,8 @@ const EXPIRY_CHECK_MS = 15_000;
 
 export interface AppOptions {
   youtubeApiKey: string | null;
+  /** Lets the host's computer join as a guest too, so tests and development need only one machine. */
+  allowHostAsGuest?: boolean;
   /** Called after the host starts a new session, with the new access code. */
   onNewSession: (accessCode: string) => void;
   /** Called when this machine's network addresses change, e.g. it moved to another Wi-Fi. */
@@ -73,6 +75,7 @@ export class App {
   readonly songSearch: SongSearch;
   readonly playlists: PlaylistReader;
   readonly resumed: boolean;
+  readonly allowHostAsGuest: boolean;
   /** The port the server is listening on; set once listening starts. */
   port = 0;
 
@@ -81,6 +84,7 @@ export class App {
   #lastListSizes: string;
 
   constructor(options: AppOptions) {
+    this.allowHostAsGuest = options.allowHostAsGuest ?? false;
     this.songSearch = new SongSearch({ apiKey: options.youtubeApiKey });
     this.playlists = new PlaylistReader({ apiKey: options.youtubeApiKey });
     this.#onNewSession = options.onNewSession;

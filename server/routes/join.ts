@@ -1,12 +1,17 @@
 import type { App } from "../app";
 import { DEVICE_COOKIE, deviceCookie, handleJoin, joinFailureMessage, jsonWithCookies, readCookie, seatCookie } from "../http";
+import { isHostOnly } from "../host-access";
 import type { Session } from "../sessions";
 import type { RequestContext } from "./context";
 
+const JOINING_PATHS = new Set(["/api/join", "/api/rejoin"]);
 const JOIN_REQUEST_PATH = /^\/api\/join\/requests\/([\w-]+)$/;
 
 /** Joining: with a code or invite, and the waiting room for shared-code joiners. */
 export async function joinRoutes({ request, pathname, ip, app }: RequestContext): Promise<Response | null> {
+  if (JOINING_PATHS.has(pathname) && request.method === "POST" && isHostOnly(app, ip)) {
+    return Response.json({ error: "This computer is the host. Use the host deck.", reason: "host-machine" }, { status: 403 });
+  }
   if (pathname === "/api/join" && request.method === "POST") {
     const response = await handleJoin(request, ip, app.sessions, {
       sharedCode: app.sharedCodePolicy(),

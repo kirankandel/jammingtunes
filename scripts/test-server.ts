@@ -14,7 +14,8 @@ export interface TestServer {
 export async function startTestServer(port: number, label: string): Promise<TestServer> {
   const dataDir = mkdtempSync(join(tmpdir(), `jt-${label}-`));
   const server = Bun.spawn(["bun", "server/index.ts", "--port", String(port), "--no-open"], {
-    env: { ...process.env, JT_DATA_DIR: dataDir },
+    // The checks play the guests from this same computer.
+    env: { ...process.env, JT_DATA_DIR: dataDir, JT_ALLOW_HOST_AS_GUEST: "1" },
     stdout: "pipe",
     stderr: "inherit",
   });

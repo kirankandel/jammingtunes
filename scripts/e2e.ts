@@ -844,6 +844,18 @@ check("a Shorts link with an unreadable playlist still offers its song", shortsR
 const unreadable = await pasteLink(ph, `https://www.youtube.com/watch?v=${vids[1]}&list=RDMM${vids[1]}`);
 check("a song whose playlist can't be read can still be added", unreadable === "Its playlist can't be read > Add", unreadable);
 
+
+// --- A second deck tab ---------------------------------------------------------------------------
+// Last, because moving the deck stops the first tab's music.
+const secondTarget = await (await fetch("http://127.0.0.1:9751/json/new?about:blank", { method: "PUT" })).json();
+const second = await tab(secondTarget.webSocketDebuggerUrl);
+const blockedTitle = (page: typeof deck) => page.ev(`document.getElementById("blocked").hidden ? "" : document.getElementById("blocked-title").textContent`);
+await second.cdp("Page.enable"); await second.cdp("Page.navigate", { url: HOST + "/player.html" }); await Bun.sleep(2000);
+check("a second deck tab asks before taking the music", /open in another tab/.test(await blockedTitle(second)) && (await blockedTitle(deck)) === "", await blockedTitle(second));
+await second.ev(`document.getElementById("blocked-action").click()`); await Bun.sleep(2000);
+check("then it moves the deck there", (await blockedTitle(second)) === "" && /open in another tab/.test(await blockedTitle(deck)) && (await second.ev("location.search")) === "", await blockedTitle(deck));
+await second.cdp("Page.reload"); await Bun.sleep(2000);
+check("reloading the only deck doesn't ask", (await blockedTitle(second)) === "", await blockedTitle(second));
 } finally {
   proc?.kill();
   await stop();

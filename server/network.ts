@@ -34,6 +34,15 @@ export function isLoopback(ip: string): boolean {
   return ip === "127.0.0.1" || ip === "::1";
 }
 
+/**
+ * Whether an address is this computer's own, by loopback or over the network. Broader than
+ * isHostRequest on purpose: that one grants the host's powers, this only recognises the machine.
+ */
+export function isThisMachine(ip: string): boolean {
+  if (isLoopback(ip)) return true;
+  return Object.values(networkInterfaces()).some((entries) => entries?.some((entry) => entry.address === ip));
+}
+
 // Splitting on ":" breaks on IPv6 hosts like "[::1]:5001"; URL parsing handles both forms.
 export function hostnameOf(host: string): string | null {
   try {

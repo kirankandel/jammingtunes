@@ -5,12 +5,29 @@
 // Co-hosts get the host's party controls; anything not listed here stays with the host, so a new
 // host route is host-only until someone decides a co-host should have it.
 
-import { isHostRequest } from "./network";
+import type { App } from "./app";
+import { hostnameOf, isHostRequest, isLoopbackHostname, isThisMachine } from "./network";
 import type { RequestContext } from "./routes/context";
 
 /** Whether this request has the host's full powers. */
 export function actsAsHost({ request, ip, session, app }: Pick<RequestContext, "request" | "ip" | "session" | "app">): boolean {
   return isHostRequest(request, ip) || (session !== null && app.isHostDeck(session));
+}
+
+/** The host's computer is only ever the host: it can't hold a guest's seat as well. */
+export function isHostOnly(app: App, ip: string): boolean {
+  return !app.allowHostAsGuest && isThisMachine(ip);
+}
+
+const GUEST_PAGES = new Set(["/", "/index.html", "/room.html"]);
+const DECK_PAGES = new Set(["/host", "/player.html"]);
+
+/** On the host's computer, where a page should lead instead; null to serve it as asked. */
+export function hostDeckRedirect(request: Request, pathname: string, port: number): Response | null {
+  // Only a localhost address has the host's powers, so a deck opened through the Wi-Fi address moves too.
+  const isMisplacedDeck = DECK_PAGES.has(pathname) && !isLoopbackHostname(hostnameOf(request.headers.get("host") ?? ""));
+  if (!GUEST_PAGES.has(pathname) && !isMisplacedDeck) return null;
+  return new Response(null, { status: 302, headers: { Location: `http://localhost:${port}/player.html`, "Cache-Control": "no-store" } });
 }
 
 const COHOST_ALLOWED: RegExp[] = [

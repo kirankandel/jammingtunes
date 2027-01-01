@@ -1,6 +1,6 @@
 import type { App } from "./app";
 import { normalizeIp, readCookie, SESSION_COOKIE } from "./http";
-import { actsAsHost } from "./host-access";
+import { actsAsHost, hostDeckRedirect, isHostOnly } from "./host-access";
 import { isHostRequest, joinUrls } from "./network";
 import { changedBeyondPosition } from "./playback";
 import { applyPlayerCommand, parsePlayerCommand } from "./player-commands";
@@ -26,7 +26,9 @@ export function serveOn(app: App, port: number) {
       const { pathname } = new URL(request.url);
       const ip = normalizeIp(server.requestIP(request)?.address ?? "unknown");
       const seatToken = readCookie(request, SESSION_COOKIE);
-      const session = app.sessions.findByToken(seatToken);
+      const hostOnly = isHostOnly(app, ip);
+      // A seat taken here before this computer was host-only no longer counts.
+      const session = hostOnly ? null : app.sessions.findByToken(seatToken);
 
       if (pathname === "/healthz") return Response.json({ ok: true });
 
@@ -48,6 +50,9 @@ export function serveOn(app: App, port: number) {
         const data: SocketData = isHostRequest(request, ip) ? { role: "player" } : { role: "remote-deck", seatId: session!.seatId, tokenHash: session!.tokenHash };
         return server.upgrade(request, { data }) ? undefined : new Response("Expected a WebSocket", { status: 426 });
       }
+
+      const redirect = hostOnly ? hostDeckRedirect(request, pathname, app.port) : null;
+      if (redirect) return redirect;
 
       const asset = await serveStatic(pathname === "/host" ? "/player.html" : pathname);
       if (asset) return asset;

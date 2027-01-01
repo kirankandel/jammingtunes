@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { isHostRequest } from "./network";
+import { networkInterfaces } from "node:os";
+import { isHostRequest, isThisMachine } from "./network";
 
 function request(headers: Record<string, string>) {
   return new Request("http://localhost:5001/api/host/invites", { method: "POST", headers });
@@ -32,5 +33,17 @@ describe("isHostRequest", () => {
 
   test("rejects host routes reached through the LAN address, even from the host machine", () => {
     expect(isHostRequest(request({ host: "192.168.1.138:5001" }), "127.0.0.1")).toBe(false);
+  });
+});
+
+describe("isThisMachine", () => {
+  test("knows this computer by loopback and by every address it has on the network", () => {
+    const own = Object.values(networkInterfaces()).flatMap((entries) => entries ?? []).map((entry) => entry.address);
+    for (const ip of ["127.0.0.1", "::1", ...own]) expect(isThisMachine(ip)).toBe(true);
+  });
+
+  test("doesn't mistake another device for it", () => {
+    // TEST-NET-3, reserved for documentation, so no real machine has it.
+    expect(isThisMachine("203.0.113.7")).toBe(false);
   });
 });
