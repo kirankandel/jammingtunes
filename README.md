@@ -155,6 +155,35 @@ it's kept if the app restarts.
 again or change first. They're kept in that browser only.
 
 **Copy link** on any of them gives a link that opens the room there. It doesn't include the session
+**Paste a whole quiz** in the quiz form takes up to 10 questions at once, written in a notes app or by
+an AI. It lists each question with its right answer to check before you start. As text, put each
+question on its own line with its options below, and mark the right one with a star or an answer line:
+
+```
+Who sang Tum Hi Ho?
+A) Atif Aslam
+B) Arijit Singh *
+Why: It made him a star.
+
+Largest planet?
+A) Mars
+B) Jupiter
+Answer: B
+```
+
+JSON works too, and can set the times as well. `option` counts from 0, and `seconds`, `minutes` and
+`explanation` can be left out:
+
+```json
+{
+  "seconds": 15,
+  "minutes": 10,
+  "questions": [
+    { "question": "Largest planet?", "options": ["Mars", "Jupiter"], "answer": { "option": 1, "explanation": "By far." } }
+  ]
+}
+```
+
 code, so people who aren't in yet still join the usual way first.
 
 ## Who can join

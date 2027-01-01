@@ -2,6 +2,7 @@
 // A quiz is written one question at a time in the same fields; the others wait in drafts.
 
 import { keepQuiz, labelFor, loadQuizzes } from "./kept-quizzes.js";
+import { quizPaste } from "./quiz-paste.js";
 
 // Mirrors server/polls.ts and server/quiz.ts; the server checks them again.
 const MAX_QUESTION_LENGTH = 120;
@@ -73,6 +74,7 @@ function buildForm(startUrl) {
   const title = Object.assign(document.createElement("p"), { className: "invite-title app-dialog-title", id: "poll-dialog-title", textContent: "Ask the room" });
   const kinds = kindSwitch(showKind);
   const earlier = choice("Start from", [], "");
+  const paste = quizPaste({ countWritten, onRead: usePasted, onPick: goTo });
   const steps = quizSteps({ onBack: () => goTo(at - 1), onNext: addOrGoNext, onRemove: removeDraft });
   const question = field("Question", { maxLength: MAX_QUESTION_LENGTH, placeholder: "" });
   const options = Array.from({ length: MAX_OPTIONS }, (_, i) => optionField(i));
@@ -88,7 +90,7 @@ function buildForm(startUrl) {
   const cancel = Object.assign(document.createElement("button"), { type: "button", className: "invite-button", textContent: "Cancel" });
   const submit = Object.assign(document.createElement("button"), { type: "submit", className: "invite-button invite-button-primary" });
   actions.append(cancel, submit);
-  element.append(title, kinds.group, earlier.label, steps.heading, question.label, ...options.map((option) => option.row), explanation.label, steps.buttons, duration.label, timing.label, questionTime.label, status, actions);
+  element.append(title, kinds.group, earlier.label, paste.box, paste.review, steps.heading, question.label, ...options.map((option) => option.row), explanation.label, steps.buttons, duration.label, timing.label, questionTime.label, status, actions);
   dialog.append(element);
   document.body.append(dialog);
 
@@ -113,7 +115,23 @@ function buildForm(startUrl) {
     questionTime.label.hidden = kind !== "quiz";
     earlier.label.hidden = kind !== "quiz" || keptQuizzes.length === 0;
     steps.show(kind === "quiz", at, drafts.length);
+    paste.show(kind === "quiz", drafts);
     status.hidden = true;
+  }
+
+  function countWritten() {
+    drafts[at] = readFields();
+    return drafts.filter((draft) => !isBlank(draft)).length;
+  }
+
+  function usePasted({ drafts: pasted, seconds, minutes }) {
+    drafts = pasted;
+    unfinished = null;
+    earlier.select.value = "";
+    // Times the form doesn't offer are left as they were.
+    if (minutes !== undefined) pick(timing.select, minutes === null ? UNTIL_CLOSED : String(minutes));
+    if (seconds !== null) pick(questionTime.select, String(seconds));
+    show(0);
   }
 
   // The form's fields and the question they hold.
@@ -140,6 +158,7 @@ function buildForm(startUrl) {
     at = index;
     fillFields(drafts[at]);
     steps.show(true, at, drafts.length);
+    paste.show(true, drafts);
     status.hidden = true;
     question.input.focus();
   }
@@ -207,11 +226,18 @@ function buildForm(startUrl) {
     questionTime.select.value = DEFAULT_QUESTION_TIME;
     earlier.select.value = "";
     unfinished = null;
+    paste.reset();
     drafts = [blankDraft()];
     at = 0;
     showKind(element.dataset.kind);
   }
 
+  // So the list of right answers never disagrees with the fields below it.
+  element.addEventListener("change", () => {
+    if (!isQuiz()) return;
+    drafts[at] = readFields();
+    paste.show(true, drafts);
+  });
   timing.select.addEventListener("change", () => {
     questionTime.select.value = timing.select.value === LIVE ? DEFAULT_QUESTION_TIME : DEFAULT_OPEN_QUESTION_TIME;
   });
@@ -254,6 +280,10 @@ function buildForm(startUrl) {
 function openFor(timing) {
   if (timing === LIVE) return {};
   return { minutes: timing === UNTIL_CLOSED ? null : Number(timing) };
+}
+
+function pick(select, value) {
+  if ([...select.options].some((option) => option.value === value)) select.value = value;
 }
 
 const blankDraft = () => ({ question: "", options: Array(MAX_OPTIONS).fill(""), right: null, explanation: "" });

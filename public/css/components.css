@@ -1567,7 +1567,7 @@
   font-weight: 600;
 }
 
-:is(.quiz-form-step, .quiz-form-buttons, .poll-field)[hidden] {
+:is(.quiz-form-step, .quiz-form-buttons, .poll-field, .quiz-paste, .quiz-paste-review)[hidden] {
   display: none;
 }
 
@@ -1585,6 +1585,95 @@
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
+/* "Paste a whole quiz", and what it read. */
+.quiz-paste {
+  margin-top: var(--space-3);
+}
+
+.quiz-paste > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--outline);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.quiz-paste > summary:hover {
+  color: var(--signal);
+}
+
+.quiz-paste-hint,
+.quiz-paste-problem,
+.quiz-paste-review > p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.poll-dialog .quiz-paste textarea {
+  height: auto;
+  margin-block: var(--space-2);
+  padding-block: var(--space-3);
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.quiz-paste-problem {
+  margin-bottom: var(--space-2);
+  color: var(--signal);
+}
+
+.quiz-paste-review {
+  margin-top: var(--space-3);
+}
+
+.quiz-paste-review ol {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quiz-paste-review button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--outline);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.quiz-paste-review button:hover {
+  color: var(--signal);
+}
+
+.quiz-paste-answer {
+  flex: none;
+  max-width: 45%;
+  font-weight: 600;
+  color: var(--right);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.quiz-paste-answer.is-missing {
+  color: var(--signal);
+}
+
   background: transparent;
   color: var(--ink-soft);
   font: inherit;
