@@ -899,7 +899,7 @@
 .move-position {
   width: 4ch;
   min-height: 44px;
-  padding: 4px 2px;
+  padding: var(--space-1) 2px;
   border: 1px solid transparent;
   border-radius: var(--radius);
   background: none;
@@ -1387,7 +1387,7 @@
 
 .poll-dialog .poll-kinds {
   gap: var(--space-1);
-  padding: 4px;
+  padding: var(--space-1);
   border-radius: var(--radius-pill);
   background: var(--paper-deep);
 }
